@@ -1,5 +1,6 @@
 import { usePage, usePoll } from '@inertiajs/react';
 import { DashboardPanel } from '@/components/dashboard-panel';
+import { MarcoUtilizadores } from '@/components/marco-utilizadores';
 import { getGreeting, getTodayFormatted } from '@/utils/greeting';
 import { GreetingHeader } from './components/greeting-header';
 import { GrowthChart } from './components/growth-chart';
@@ -21,10 +22,11 @@ export default function CentralDashboard({ dashboard = {} }) {
     utilizadores = {},
     logins = null,
     online = null,
+    total_utilizadores = 0,
   } = dashboard;
 
-  // Actualiza os números sozinho a cada 30 segundos
-  usePoll(30000, { only: ['dashboard'] });
+  // Actualiza os números sozinho a cada 5 segundos
+  usePoll(5000, { only: ['dashboard'] });
 
   const lista = utilizadores.por_instituicao ?? [];
   const utilizadoresPorInstituicao = lista.slice(0, 5).map((item) => ({
@@ -46,11 +48,15 @@ export default function CentralDashboard({ dashboard = {} }) {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <GreetingHeader
-        greeting={getGreeting()}
-        userName={auth.user?.nome}
-        todayFormatted={getTodayFormatted()}
-      />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <GreetingHeader
+          greeting={getGreeting()}
+          userName={auth.user?.nome}
+          todayFormatted={getTodayFormatted()}
+        />
+
+        <MarcoUtilizadores total={total_utilizadores} />
+      </div>
 
       <KpiStrip
         kpis={kpis}

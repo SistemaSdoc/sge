@@ -35,30 +35,34 @@ class HandleInertiaRequests extends Middleware
      *
      * @return array<string, mixed>
      */
+   
     public function share(Request $request): array
-    {
-        $isTenant = tenancy()->initialized;
+{
+    $isTenant = tenancy()->initialized;
 
-        $guard = $isTenant ? 'tenant' : 'web';
+    $guard = $isTenant ? 'tenant' : 'web';
 
-        $user = $request->user($guard)?->load('roles.permissions');
+    $user = $request->user($guard)?->load('roles.permissions');
 
-        return [
-            ...parent::share($request),
-            'name' => config('app.name'),
-            'isTenant' => $isTenant,
-            'auth' => [
-                'user' => $user ? [
-                    'id' => $user->id,
-                    'nome' => $user->nome,
-                    'email' => $user->email,
-                    'avatar' => $user->avatar,
-                ] : null,
-            ],
-            'sidebar' => fn () => $isTenant
-                ? app(TenantSidebarMenu::class)->build()
-                : app(CentralSidebarMenu::class)->build(),
-            'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
-        ];
-    }
+    return [
+        ...parent::share($request),
+        'name' => config('app.name'),
+        'isTenant' => $isTenant,
+        'auth' => [
+            'user' => $user ? [
+                'id' => $user->id,
+                'nome' => $user->nome,
+                'email' => $user->email,
+                'avatar' => $user->avatar,
+            ] : null,
+            'isMinisterio' => $guard === 'web'
+                && (bool) $request->user('web')?->hasRole('ministerio'),
+        ],
+        'sidebar' => fn () => $isTenant
+            ? app(TenantSidebarMenu::class)->build()
+            : app(CentralSidebarMenu::class)->build(),
+        'sidebarOpen' => ! $request->hasCookie('sidebar_state')
+            || $request->cookie('sidebar_state') === 'true',
+    ];
+}
 }

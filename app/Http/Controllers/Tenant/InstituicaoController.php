@@ -74,6 +74,7 @@ class InstituicaoController extends Controller
             'can' => [
                 'create' => $user->can('create', Instituicao::class),
             ],
+            'localizacao' => $this->localizacao(),
         ]);
     }
 
@@ -173,6 +174,8 @@ class InstituicaoController extends Controller
                 'email' => $instituicao->email,
                 'telefone' => $instituicao->telefone,
                 'endereco' => $instituicao->endereco,
+                'provincia' => $instituicao->provincia,
+                'municipio' => $instituicao->municipio,
                 'logo' => $instituicao->logo,
                 'logo_url' => $instituicao->logo_url,
                 'descricao' => $instituicao->descricao,
@@ -195,6 +198,7 @@ class InstituicaoController extends Controller
             ],
             'instituicao' => $instituicao,
             'logoUrl' => $instituicao->logo_url,
+            'localizacao' => $this->localizacao(),
         ]);
     }
 
@@ -222,5 +226,18 @@ class InstituicaoController extends Controller
             'type' => 'success',
             'message' => 'Instituição excluída com sucesso!',
         ]);
+    }
+
+    /**
+     * Listas de província e município usadas nos formulários.
+     *
+     * @return array{provincias: array<int, string>, municipios: array<string, array<int, string>>}
+     */
+    private function localizacao(): array
+    {
+        return [
+            'provincias' => config('angola.provincias'),
+            'municipios' => config('angola.municipios'),
+        ];
     }
 }

@@ -43,7 +43,10 @@ class TenantController extends Controller
      */
     public function create()
     {
-        return Inertia::render('central/tenants/create');
+       return Inertia::render('central/tenants/create', [
+    'provincias' => config('angola.provincias'),
+    'municipiosPorProvincia' => config('angola.municipios'),
+]);
     }
 
     /**
@@ -134,24 +137,28 @@ class TenantController extends Controller
      * Exibe formulário de edição de tenant.
      */
     public function edit(Tenant $tenant)
-    {
-        $tenant->load('domains');
-        $pendingData = $tenant->pendingData()->first();
-        $instituicao = $pendingData ? null : $this->tenantService->getInstituicao($tenant);
-        $adminUser = $pendingData ? null : $this->tenantService->getTenantAdminUser($tenant);
+{
+    $tenant->load('domains');
+    $pendingData = $tenant->pendingData()->first();
+    $instituicao = $pendingData ? null : $this->tenantService->getInstituicao($tenant);
+    $adminUser = $pendingData ? null : $this->tenantService->getTenantAdminUser($tenant);
 
-        return Inertia::render('central/tenants/edit', [
-            'tenant' => [
-                'id' => $tenant->id,
-                'domain' => $tenant->domains?->first()?->domain,
-                'nome' => $pendingData?->nome ?? $instituicao?->nome,
-                'sigla' => $pendingData?->sigla ?? $instituicao?->sigla,
-                'tipo' => $pendingData?->tipo ?? $instituicao?->tipo,
-                'user_nome' => $pendingData?->user_nome ?? $adminUser?->nome,
-                'user_email' => $pendingData?->user_email ?? $adminUser?->email,
-            ],
-        ]);
-    }
+    return Inertia::render('central/tenants/edit', [
+        'tenant' => [
+            'id' => $tenant->id,
+            'domain' => $tenant->domains?->first()?->domain,
+            'nome' => $pendingData?->nome ?? $instituicao?->nome,
+            'sigla' => $pendingData?->sigla ?? $instituicao?->sigla,
+            'tipo' => $pendingData?->tipo ?? $instituicao?->tipo,
+            'provincia' => $pendingData?->provincia ?? $tenant->provincia,
+            'municipio' => $pendingData?->municipio ?? $tenant->municipio,
+            'user_nome' => $pendingData?->user_nome ?? $adminUser?->nome,
+            'user_email' => $pendingData?->user_email ?? $adminUser?->email,
+        ],
+        'provincias' => config('angola.provincias'),
+        'municipiosPorProvincia' => config('angola.municipios'),
+    ]);
+}
 
     /**
      * Actualiza tenant e instituição.

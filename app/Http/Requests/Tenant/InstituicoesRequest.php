@@ -4,6 +4,7 @@ namespace App\Http\Requests\Tenant;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class InstituicoesRequest extends FormRequest
 {
@@ -30,7 +31,19 @@ class InstituicoesRequest extends FormRequest
             'tipo' => 'required|in:instituto,colegio',
             'email' => 'required|email|max:255|unique:instituicoes,email,'.$id,
             'telefone' => 'nullable|max:20',
-            'provincia' => 'nullable|string|max:100',
+            'provincia' => ['required', 'string', Rule::in(config('angola.provincias'))],
+            'municipio' => [
+                'required',
+                'string',
+                'max:100',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $validos = config('angola.municipios')[$this->input('provincia')] ?? [];
+
+                    if (! in_array($value, $validos, true)) {
+                        $fail('O município não pertence à província seleccionada.');
+                    }
+                },
+            ],
             'endereco' => 'nullable|string|max:255',
             'logo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'descricao' => 'nullable|string|max:1000',
@@ -48,6 +61,9 @@ class InstituicoesRequest extends FormRequest
             'email.required' => 'O email é obrigatório.',
             'email.email' => 'O email deve ser um endereço de email válido.',
             'email.unique' => 'O email já está em uso.',
+            'provincia.required' => 'A província é obrigatória.',
+            'provincia.in' => 'A província seleccionada é inválida.',
+            'municipio.required' => 'O município é obrigatório.',
             'logo.image' => 'O logo deve ser uma imagem.',
             'logo.mimes' => 'O logo deve ser um arquivo do tipo: jpg, jpeg, png, webp.',
             'logo.max' => 'O logo não pode ser maior que 2MB.',

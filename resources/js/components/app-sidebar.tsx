@@ -20,16 +20,12 @@ const footerNavItems: LocalNavItem[] = [
     title: 'Outro item 1',
     href: '/dashboard',
     icon: BoxSelectIcon,
-  },
-  {
-    title: 'Outro item 2',
-    href: '/dashboard',
-    icon: BoxSelectIcon,
   },*/
 ];
 
 export function AppSidebar() {
-  const { sidebar } = usePage().props;
+  const { sidebar, auth } = usePage().props;
+  const isMinisterio = Boolean(auth?.isMinisterio);
 
   return (
     <Sidebar collapsible="icon" variant="sidebar">
@@ -46,11 +42,13 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        <NavMain groups={sidebar} />
+        {!isMinisterio && <NavMain groups={sidebar} />}
       </SidebarContent>
 
       <SidebarFooter>
-        <NavFooter items={footerNavItems} className="mt-auto" />
+        {!isMinisterio && (
+          <NavFooter items={footerNavItems} className="mt-auto" />
+        )}
         <NavUser />
       </SidebarFooter>
     </Sidebar>

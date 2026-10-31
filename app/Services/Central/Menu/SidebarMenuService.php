@@ -18,6 +18,19 @@ final class SidebarMenuService
 
         $gate = Gate::forUser($user);
 
+        $ministerio = new MenuItem(
+            key: 'ministerio',
+            title: 'Relatório Nacional',
+            href: url('/ministerio'),
+            icon: 'BarChart3',
+            can: true,
+        );
+
+        // O utilizador do Ministério só vê o relatório
+        if ($user?->perfil === 'ministerio') {
+            return [(new MenuGroup('Ministério', [$ministerio]))->toArray()];
+        }
+
         $groups = [
 
             new MenuGroup('Gestão de Clientes', [
@@ -26,6 +39,14 @@ final class SidebarMenuService
                     title: 'Dashboard',
                     href: route('central.dashboard'),
                     icon: 'LayoutGrid',
+                    can: true,
+                ),
+
+                new MenuItem(
+                    key: 'estatisticas',
+                    title: 'Painel geral',
+                    href: url('/estatisticas'),
+                    icon: 'BarChart3',
                     can: true,
                 ),
 
@@ -79,6 +100,8 @@ final class SidebarMenuService
                     can: true,
                 ),
             ]),
+
+            new MenuGroup('Ministério', [$ministerio]),
         ];
 
         return array_values(array_filter(

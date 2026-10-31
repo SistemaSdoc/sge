@@ -5,6 +5,7 @@ use App\Http\Middleware\CheckTenantStatus;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireNotesTwoFactor;
+use App\Http\Middleware\RestringirMinisterio;
 use App\Http\Middleware\Tenant\EnsurePerfilCompleto;
 use App\Http\Middleware\ValidateCrossTenantAccess;
 use App\Http\Middleware\VerificarPropinaEmDia;
@@ -30,11 +31,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
@@ -44,14 +47,21 @@ return Application::configure(basePath: dirname(__DIR__))
             'cross.tenant' => ValidateCrossTenantAccess::class,
             'perfil.completo' => EnsurePerfilCompleto::class,
             'notes.two-factor' => RequireNotesTwoFactor::class,
+            'ministerio' => RestringirMinisterio::class,
         ]);
 
         $middleware->redirectGuestsTo(function () {
             return tenancy()->initialized ? route('tenant.login') : route('central.login');
         });
 
-        $middleware->redirectUsersTo(function () {
-            return tenancy()->initialized ? route('tenant.dashboard') : route('central.dashboard');
+        $middleware->redirectUsersTo(function (Request $request) {
+            if (tenancy()->initialized) {
+                return route('tenant.dashboard');
+            }
+
+            return $request->user('web')?->hasRole('ministerio')
+                ? route('central.ministerio')
+                : route('central.dashboard');
         });
 
         /**
