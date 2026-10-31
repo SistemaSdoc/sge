@@ -19,12 +19,13 @@ use Throwable;
     'tipo',
     'email',
     'telefone',
-    'provincia',
     'endereco',
     'status',
     'logo',
     'descricao',
     'tenant_id',
+    'provincia',
+    'municipio',
 ])]
 
 class Instituicao extends Model

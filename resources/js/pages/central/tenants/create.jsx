@@ -16,6 +16,8 @@ export default function Create({ can = {} }) {
     sigla: '',
     domain: '',
     tipo: '',
+    provincia: '',
+    municipio: '',
     user_nome: '',
     user_email: '',
   });
@@ -35,6 +37,8 @@ export default function Create({ can = {} }) {
         e.preventDefault();
         post(store().url);
       }}
+       provincias={provincias}
+       municipiosPorProvincia={municipiosPorProvincia}
     />
   );
 }

@@ -19,6 +19,7 @@ return new class extends Migration
             $table->string('email')->nullable();
             $table->string('telefone')->nullable();
             $table->string('provincia')->nullable();
+            $table->string('municipio', 100)->nullable();
             $table->string('endereco')->nullable();
             $table->string('logo')->nullable();
             $table->integer('status')->default(1);
