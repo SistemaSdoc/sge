@@ -12,7 +12,6 @@ use App\Http\Controllers\Tenant\Auth\NewPasswordController;
 use App\Http\Controllers\Tenant\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Tenant\AvaliacaoProvaController;
 use App\Http\Controllers\Tenant\AvisoController;
-use App\Http\Controllers\Tenant\BancaJuriPapController;
 use App\Http\Controllers\Tenant\CalendarioAnualController;
 use App\Http\Controllers\Tenant\CertificadoController;
 use App\Http\Controllers\Tenant\ClasseController as ClasseControllerGeral;
@@ -30,7 +29,6 @@ use App\Http\Controllers\Tenant\DashboardController;
 use App\Http\Controllers\Tenant\DesempenhoAlunoController;
 use App\Http\Controllers\Tenant\DesempenhoProfessorController;
 use App\Http\Controllers\Tenant\DocumentosController;
-use App\Http\Controllers\Tenant\ElementoGrupoPapController;
 use App\Http\Controllers\Tenant\FichaMatriculaController;
 use App\Http\Controllers\Tenant\FolhaAprovacaoController;
 use App\Http\Controllers\Tenant\GrelhaCurricularController;
@@ -50,9 +48,11 @@ use App\Http\Controllers\Tenant\Pap\Aprovacao\Coordenacao\ReprovarTemaPapControl
 use App\Http\Controllers\Tenant\Pap\Aprovacao\Coordenacao\SolicitarMelhoriaTemaPapController as SolicitarMelhoriaTemaPapCoordenacaoController;
 use App\Http\Controllers\Tenant\Pap\Aprovacao\Tutor\AprovarTemaPapController as AprovarTemaPapTutorController;
 use App\Http\Controllers\Tenant\Pap\Aprovacao\Tutor\SolicitarMelhoriaTemaPapController as SolicitarMelhoriaTemaPapTutorController;
+use App\Http\Controllers\Tenant\Pap\BancaJuriPapController;
 use App\Http\Controllers\Tenant\Pap\DefesaPapController;
+use App\Http\Controllers\Tenant\Pap\ElementoGrupoPapController;
 use App\Http\Controllers\Tenant\Pap\GrupoPapController;
-use App\Http\Controllers\Tenant\Pap\TemaPapController as GrupoPapTemaController;
+use App\Http\Controllers\Tenant\Pap\TemaPapController;
 use App\Http\Controllers\Tenant\Pap\Trabalho\Coordenacao\AprovarTrabalhoPapController as AprovarTrabalhoPapCoordenacaoController;
 use App\Http\Controllers\Tenant\Pap\Trabalho\Coordenacao\SolicitarCorrecaoTrabalhoPapController as SolicitarCorrecaoTrabalhoPapCoordenacaoController;
 use App\Http\Controllers\Tenant\Pap\Trabalho\SubmeterTrabalhoPapController;
@@ -196,6 +196,7 @@ Route::middleware([
             require base_path('routes/modules/certificado.php');
             require base_path('routes/modules/pautas.php');
             require base_path('routes/modules/notas.php');
+            require base_path('routes/modules/pap-grupo-detalhes.php');
             require base_path('routes/settings.php');
 
             // ─────────────────────────────────────────────────────────────
@@ -574,6 +575,7 @@ Route::middleware([
                 ->name('turma.pap.alunos-disponiveis');
 
             Route::resource('instituicoes.cursos-tutelados.classes.turnos.turmas.pap', GrupoPapController::class)
+                ->except(['show'])
                 ->parameters([
                     'instituicoes' => 'instituicao',
                     'cursos-tutelados' => 'cursoTutelado',
@@ -608,7 +610,7 @@ Route::middleware([
             |--------------------------------------------------------------------------
             */
 
-            Route::resource('instituicoes.cursos-tutelados.classes.turnos.turmas.pap.tema', GrupoPapTemaController::class)
+            Route::resource('instituicoes.cursos-tutelados.classes.turnos.turmas.pap.tema', TemaPapController::class)
                 ->parameters([
                     'instituicoes' => 'instituicao',
                     'cursos-tutelados' => 'cursoTutelado',
@@ -646,9 +648,6 @@ Route::middleware([
             | Trabalho PAP (Submissão e Aprovação)
             |--------------------------------------------------------------------------
             */
-
-            Route::get('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/classes/{cursoClasse}/turnos/{cursoClasseTurno}/turmas/{turma}/pap/{grupoPap}/trabalho', [TrabalhoPapLeituraController::class, 'show'])
-                ->name('pap.trabalho.show');
 
             Route::post('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/classes/{cursoClasse}/turnos/{cursoClasseTurno}/turmas/{turma}/pap/{grupoPap}/trabalho/submeter', [SubmeterTrabalhoPapController::class, 'store'])
                 ->name('pap.trabalho.submeter');
@@ -738,10 +737,10 @@ Route::middleware([
             Route::post('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/classes/{cursoClasse}/turnos/{cursoClasseTurno}/turmas/{turma}/pap/{grupoPap}/solicitar-melhoria-tutor', [SolicitarMelhoriaTemaPapTutorController::class, 'store'])
                 ->name('grupo-pap-aprovacao.solicitar-melhoria-tutor');
 
-            Route::get('grupo-pap-aprovacao/{grupoPap}/editar', [GrupoPapTemaController::class, 'edit'])
+            Route::get('grupo-pap-aprovacao/{grupoPap}/editar', [TemaPapController::class, 'edit'])
                 ->name('grupo-pap-aprovacao.editar');
 
-            Route::put('grupo-pap-aprovacao/{grupoPap}', [GrupoPapTemaController::class, 'update'])
+            Route::put('grupo-pap-aprovacao/{grupoPap}', [TemaPapController::class, 'update'])
                 ->name('grupo-pap-aprovacao.atualizar');
 
             Route::post('grupo-pap-aprovacao/{grupoPap}/reenviar', [ReenviarTemaPapCoordenacaoController::class, 'store'])

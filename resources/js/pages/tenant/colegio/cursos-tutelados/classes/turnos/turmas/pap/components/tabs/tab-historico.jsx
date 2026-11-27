@@ -1,6 +1,6 @@
+import { usePage } from '@inertiajs/react';
 import { FileText, Landmark } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
-import { Badge } from '@/components/ui/badge';
 import {
   Card,
   CardContent,
@@ -8,6 +8,7 @@ import {
   CardTitle,
   CardDescription,
 } from '@/components/ui/card';
+import { PapStatusBadge } from '@/pages/tenant/pap/components/pap-status-badge';
 import { getStatusHistorico } from '@/pages/tenant/pap/config/status-historico';
 
 const formatDate = (d) =>
@@ -25,6 +26,8 @@ const formatDate = (d) =>
     : null;
 
 export function TabHistorico({ historico = [] }) {
+  const { papStatuses } = usePage().props;
+
   return (
     <Card className="gap-0">
       <CardHeader className="border-b">
@@ -45,19 +48,15 @@ export function TabHistorico({ historico = [] }) {
         ) : (
           <div className="divide-y">
             {historico.map((item) => {
-              const config = getStatusHistorico(item.estado_novo);
-              const Icon = config.icon;
+              const config = getStatusHistorico(
+                item.estado_novo,
+                papStatuses.temaHistorico,
+              );
 
               return (
                 <div key={item.id} className="px-6 py-4">
                   <div className="flex items-start justify-between gap-4">
-                    <Badge
-                      variant="outline"
-                      className={`gap-1.5 text-xs font-normal ${config.badgeClass}`}
-                    >
-                      <Icon className="size-3.5" />
-                      {config.label}
-                    </Badge>
+                    <PapStatusBadge config={config} />
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {formatDate(item.created_at)}
                     </span>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TemaPapStatus;
 use App\Models\Tenant\Classe;
 use App\Models\Tenant\Curso;
 use App\Models\Tenant\CursoClasse;
@@ -130,5 +131,5 @@ test('um professor tutor consegue corrigir e reenviar o tema sem alterar o nome 
         ->and($grupoPap->problema)->toBe('Problema reenviado')
         ->and($grupoPap->objectivo_geral)->toBe('Objectivo geral reenviado')
         ->and($grupoPap->objectivos_especificos)->toBe('Objectivos específicos reenviados')
-        ->and($grupoPap->status_aprovacao)->toBe(GrupoPap::APROVACAO_SUBMETIDO);
+        ->and($grupoPap->status_aprovacao)->toBe(TemaPapStatus::SUBMETIDO);
 });

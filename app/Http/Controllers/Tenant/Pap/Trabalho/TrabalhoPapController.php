@@ -28,30 +28,32 @@ class TrabalhoPapController extends Controller
     /**
      * Apresenta o estado, as versões e o histórico de feedback do trabalho.
      */
-    public function show(
-        Instituicao $instituicao,
-        CursoTutelado $cursoTutelado,
-        CursoClasse $cursoClasse,
-        CursoClasseTurno $cursoClasseTurno,
-        Turma $turma,
-        GrupoPap $grupoPap,
-    ): InertiaResponse {
+    public function show(GrupoPap $grupoPap): InertiaResponse
+    {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
 
         Gate::forUser($user)->authorize('view', $grupoPap);
 
-        $trabalho = $grupoPap->trabalhoPap;
+        $grupoPap->loadMissing([
+            'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao',
+            'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.curso',
+        ]);
 
-        if (! $trabalho) {
-            return inertia('cursos-tutelados/classes/turnos/turmas/pap/trabalho/indisponivel', [
-                'grupoPap' => $grupoPap->only('id', 'nome_grupo', 'status_aprovacao'),
-            ]);
-        }
+        $turma = $grupoPap->turma;
+        $cursoClasseTurno = $turma?->cursoClasseTurno;
+        $cursoClasse = $cursoClasseTurno?->cursoClasse;
+        $cursoTutelado = $cursoClasse?->cursoTutelado;
+        $instituicaoCurso = $cursoTutelado?->instituicaoCurso;
+        $instituicao = $instituicaoCurso?->instituicao;
+
+        abort_if(
+            ! $turma || ! $cursoClasseTurno || ! $cursoClasse || ! $cursoTutelado || ! $instituicaoCurso || ! $instituicao,
+            404,
+        );
 
         $instituicaoTutora = $cursoTutelado->instituicaoTutora;
-
-        $nomeCurso = $cursoTutelado->instituicaoCurso?->curso?->nome;
+        $nomeCurso = $instituicaoCurso->curso?->nome;
 
         $trabalhoDetalhes = $this->prepararDetalheGrupoPapService->detalhesTrabalho(
             $grupoPap,
@@ -61,11 +63,24 @@ class TrabalhoPapController extends Controller
                 ?? $this->prepararDetalheGrupoPapService->siglaTutoraExterna($cursoTutelado),
         );
 
-        return inertia('cursos-tutelados/classes/turnos/turmas/pap/trabalho/show', [
-            'instituicao' => $instituicao->only('id', 'nome'),
-            'cursoTutelado' => $cursoTutelado->only('id'),
-            'cursoClasse' => $cursoClasse->only('id'),
-            'cursoClasseTurno' => $cursoClasseTurno->only('id'),
+        return inertia('tenant/cursos-tutelados/classes/turnos/turmas/pap/trabalho/index', [
+            'grupo' => [
+                'id' => $grupoPap->id,
+                'nome' => $grupoPap->nome_grupo,
+                'curso' => [
+                    'nome' => $nomeCurso ?? '',
+                    'sigla' => $instituicaoCurso->curso?->sigla ?? '',
+                ],
+                'turma' => ['nome' => $turma->nome],
+            ],
+            'params' => [
+                'instituicao' => $instituicao->id,
+                'cursoTutelado' => $cursoTutelado->id,
+                'cursoClasse' => $cursoClasse->id,
+                'cursoClasseTurno' => $cursoClasseTurno->id,
+                'turma' => $turma->id,
+                'grupoPap' => $grupoPap->id,
+            ],
             'turma' => $turma->only('id', 'nome'),
             'grupoPap' => $grupoPap->only('id', 'nome_grupo'),
             'trabalho' => $trabalhoDetalhes,

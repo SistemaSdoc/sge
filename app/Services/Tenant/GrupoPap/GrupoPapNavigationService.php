@@ -21,25 +21,9 @@ class GrupoPapNavigationService
             ];
         }
 
-        $grupoPap = $user->aluno?->grupoPap()
-            ->with('turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao')
-            ->first();
+        $grupoPap = $user->aluno?->grupoPap()->first();
 
         if (! $grupoPap) {
-            return [
-                'title' => 'Meu Grupo PAP',
-                'href' => $indexUrl,
-                'visible' => false,
-            ];
-        }
-
-        $turma = $grupoPap->turma;
-        $cursoClasseTurno = $turma?->cursoClasseTurno;
-        $cursoClasse = $cursoClasseTurno?->cursoClasse;
-        $cursoTutelado = $cursoClasse?->cursoTutelado;
-        $instituicao = $cursoTutelado?->instituicaoCurso?->instituicao;
-
-        if (! $turma || ! $cursoClasseTurno || ! $cursoClasse || ! $cursoTutelado || ! $instituicao) {
             return [
                 'title' => 'Meu Grupo PAP',
                 'href' => $indexUrl,
@@ -50,11 +34,6 @@ class GrupoPapNavigationService
         return [
             'title' => 'Meu Grupo PAP',
             'href' => route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', [
-                'instituicao' => $instituicao->getKey(),
-                'cursoTutelado' => $cursoTutelado->getKey(),
-                'cursoClasse' => $cursoClasse->getKey(),
-                'cursoClasseTurno' => $cursoClasseTurno->getKey(),
-                'turma' => $turma->getKey(),
                 'grupoPap' => $grupoPap->getKey(),
             ]),
             'visible' => true,

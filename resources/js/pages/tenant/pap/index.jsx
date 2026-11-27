@@ -3,8 +3,8 @@ import { index as grupoPapIndex } from '@/actions/App/Http/Controllers/Tenant/Pa
 import { useDrawer } from '@/hooks/use-drawer';
 import { useTableSearch } from '@/hooks/use-table-search';
 import GrupoPapForm from './components/grupo-pap-form';
-import { GrupoPapCards } from './components/listagem/grupo-pap-cards/grupo-pap-cards';
-import { Header } from './components/listagem/header';
+import { GrupoPapCards } from './components/grupo-pap-cards';
+import { Header } from './components/header';
 
 export default function Index({
   instituicao,

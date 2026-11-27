@@ -37,17 +37,10 @@ class SubmeterTrabalhoPapController extends Controller
         Gate::forUser($user)->authorize('submeterTrabalho', $grupoPap);
         $validated = $request->validated();
         $trabalho = $grupoPap->trabalhoPap;
-        $params = compact(
-            'instituicao',
-            'cursoTutelado',
-            'cursoClasse',
-            'cursoClasseTurno',
-            'turma',
-            'grupoPap',
-        );
-
         if (! $trabalho || ! $trabalho->podeSerSubmetido()) {
-            return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.pap.grupos.trabalho', [
+                'grupoPap' => $grupoPap,
+            ])
                 ->withErrors(['ficheiro' => 'O trabalho não pode ser submetido neste momento.']);
         }
 
@@ -57,7 +50,9 @@ class SubmeterTrabalhoPapController extends Controller
             $validated['ficheiro'],
         );
 
-        return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.pap.grupos.trabalho', [
+            'grupoPap' => $grupoPap,
+        ])
             ->with('toast', [
                 'type' => 'success',
                 'message' => 'Trabalho submetido com sucesso. Aguarda revisão do professor tutor.',

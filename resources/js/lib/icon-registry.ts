@@ -23,6 +23,7 @@ import {
   UserCog,
   BellDot,
   BookIcon,
+  ArrowLeft,
 } from 'lucide-react';
 
 import type { LucideIcon } from 'lucide-react';
@@ -51,6 +52,7 @@ export const iconRegistry: Record<string, LucideIcon> = {
   UserCog,
   BellDot,
   BookIcon,
+  ArrowLeft,
 };
 
 export function resolveIcon(name: string): LucideIcon {

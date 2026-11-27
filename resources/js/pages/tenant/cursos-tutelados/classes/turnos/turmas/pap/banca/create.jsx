@@ -1,8 +1,10 @@
-import { Form, useForm } from '@inertiajs/react';
-import { router, usePage } from '@inertiajs/react';
-import { store } from '@/actions/App/Http/Controllers/Tenant/BancaJuriPapController';
-import { show } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
-import { CreateForm } from './components/create.form';
+import { Form, useForm, usePage } from '@inertiajs/react';
+import {
+  index as bancaIndex,
+  store,
+} from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
+import { BancaJuriForm } from './components/banca-juri-form';
+import PapGroupLayout from '@/layouts/pap-group-layout';
 
 export default function Create() {
   const {
@@ -36,25 +38,14 @@ export default function Create() {
         professor_id: data.professor_id,
         funcao: data.funcao,
       })}
-      onSuccess={() =>
-        router.visit(
-          show.url({
-            instituicao: instituicao.id,
-            cursoTutelado: cursoTutelado.id,
-            cursoClasse: cursoClasse.id,
-            cursoClasseTurno: cursoClasseTurno.id,
-            turma: turma.id,
-            grupoPap: grupoPap.id,
-          }),
-        )
-      }
     >
       {({ errors: formErrors, processing: formProcessing }) => (
-        <CreateForm
+        <BancaJuriForm
           data={data}
           setData={setData}
           errors={{ ...formErrors, ...errors }}
           processing={formProcessing || processing}
+          canSubmit={Boolean(data.professor_id && data.funcao)}
           professores={professores}
           funcoes={funcoes}
           grupoPapUrl={show.url({
@@ -65,8 +56,17 @@ export default function Create() {
             turma: turma.id,
             grupoPap: grupoPap.id,
           })}
+          // title="Adicionar membro à banca de defesa"
+          // description="Selecione um professor e defina a sua função na banca de defesa do grupo PAP."
+          // submitLabel="Adicionar"
+          // processingLabel="A adicionar..."
+          // backUrl={bancaIndex.url(grupoPap.id)}
         />
       )}
     </Form>
   );
 }
+
+Create.layout = (page) => (
+  <PapGroupLayout grupo={page?.props?.grupoPap ?? {}}>{page}</PapGroupLayout>
+);

@@ -11,7 +11,6 @@ use App\Http\Requests\Tenant\Pap\Grupo\CriarGrupoPapIndependenteRequest;
 use App\Http\Requests\Tenant\Pap\Grupo\CriarGrupoPapRequest;
 use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapCriacaoIndependentePageResource;
 use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapCriacaoPageResource;
-use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapDetalhePageResource;
 use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapEdicaoPageResource;
 use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapIndexPageResource;
 use App\Models\Central\AnoLectivo;
@@ -27,11 +26,13 @@ use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\Pap\Consultas\ListarGruposPapService;
 use App\Services\Tenant\Pap\Consultas\PrepararDetalheGrupoPapService;
 use App\Services\Tenant\Pap\Consultas\PrepararFormularioGrupoPapService;
+use App\Services\Tenant\Pap\Consultas\PrepararGrupoPapDetalhePageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class GrupoPapController extends Controller
 {
@@ -43,6 +44,7 @@ class GrupoPapController extends Controller
         private readonly ListarGruposPapService $listarGruposPapService,
         private readonly PrepararFormularioGrupoPapService $prepararFormularioGrupoPapService,
         private readonly PrepararDetalheGrupoPapService $prepararDetalheGrupoPapService,
+        private readonly PrepararGrupoPapDetalhePageService $prepararGrupoPapDetalhePageService,
         private readonly CreateGrupoPap $createGrupoPap,
         private readonly UpdateGrupoPap $updateGrupoPap,
         private readonly DeleteGrupoPap $deleteGrupoPap,
@@ -179,69 +181,13 @@ class GrupoPapController extends Controller
     /**
      * Apresenta os detalhes, elementos e banca de um grupo PAP.
      */
-    public function show(
-        Instituicao $instituicao,
-        CursoTutelado $cursoTutelado,
-        CursoClasse $cursoClasse,
-        CursoClasseTurno $cursoClasseTurno,
-        Turma $turma,
-        GrupoPap $grupoPap,
-    ) {
+    public function show(GrupoPap $grupoPap): Response
+    {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('view', $grupoPap);
-
-        /** @var User $user */
-        $user = Auth::guard('tenant')->user();
-
-        $this->prepararDetalheGrupoPapService->prepararDetalhe($grupoPap);
-
-        $instituicaoTutora = $grupoPap->instituicaoTutora();
-
-        $nomeCurso = $cursoTutelado->instituicaoCurso?->curso?->nome;
-
-        $detalhes = $this->prepararDetalheGrupoPapService->detalhesPaginados($grupoPap);
-
-        $historico = $this->prepararDetalheGrupoPapService->historico(
-            $grupoPap,
-            $instituicaoTutora?->id,
-            $nomeCurso,
-            $instituicaoTutora?->sigla,
-        );
-
-        $trabalho = $this->prepararDetalheGrupoPapService->detalhesTrabalho(
-            $grupoPap,
-            $instituicaoTutora,
-            $nomeCurso,
-            $instituicaoTutora?->sigla,
-        );
-
-        $anosLectivos = AnoLectivo::all();
-
-        $canUpdateElementNotes = ! $user->hasRole('Secretario do Curso')
-            && $user->can('elementogrupopap.atualizarNota')
-            && $instituicaoTutora?->id === $user->instituicao_id
-            && $grupoPap->data_defesa !== null
-            && ! $grupoPap->data_defesa->isFuture()
-            && $grupoPap->jurados()->exists();
-
-        $dadosPagina = compact(
-            'instituicao',
-            'cursoTutelado',
-            'cursoClasse',
-            'cursoClasseTurno',
-            'turma',
-            'anosLectivos',
-            'grupoPap',
-            'user',
-            'instituicaoTutora',
-            'historico',
-            'trabalho',
-            'detalhes',
-            'canUpdateElementNotes',
-        );
 
         return Inertia::render(
             'tenant/cursos-tutelados/classes/turnos/turmas/pap/show',
-            (new GrupoPapDetalhePageResource($dadosPagina))->resolve(request()),
+            $this->prepararGrupoPapDetalhePageService->preparar($grupoPap, request()),
         );
     }
 

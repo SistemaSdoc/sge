@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenant\Pap\Consultas;
 
+use App\Enums\TemaPapStatus;
 use App\Helpers\PapHelper;
 use App\Models\Central\Tenant;
 use App\Models\Tenant\CursoTutelado;
@@ -34,7 +35,7 @@ class PrepararDetalheGrupoPapService
     {
         return [
             'banca' => $grupoPap->jurados()
-                ->with('professor.user:id,nome,email')
+                ->with('professor.user:id,nome,email,avatar')
                 ->orderByDesc('created_at')
                 ->paginate(10, ['*'], 'page_banca'),
             'elementos' => $grupoPap->elementos()
@@ -71,7 +72,7 @@ class PrepararDetalheGrupoPapService
 
         return [
             'id' => $trabalho->id,
-            'status' => $trabalho->status,
+            'status' => $trabalho->status?->value,
             'data_aprovacao' => $trabalho->data_aprovacao?->toIso8601String(),
             'aprovado_por' => $this->rotuloDecisor(
                 $trabalho->aprovadoPor,
@@ -84,7 +85,7 @@ class PrepararDetalheGrupoPapService
                 'id' => $versao->id,
                 'numero_versao' => $versao->numero_versao,
                 'nome_original' => $versao->nome_original,
-                'status_quando_submetido' => $versao->status_quando_submetido,
+                'status_quando_submetido' => $versao->status_quando_submetido?->value,
                 'submetido_por' => $versao->submetidoPor?->nome,
                 'created_at' => $versao->created_at?->toIso8601String(),
                 'feedbacks' => $versao->feedbacks->map(fn ($feedback): array => [
@@ -129,18 +130,18 @@ class PrepararDetalheGrupoPapService
             $siglaInstituto,
         ): array {
             $mostrarNomeDoUtilizador = in_array($item->estado_novo, [
-                GrupoPap::APROVACAO_MELHORIA_TUTOR,
-                GrupoPap::APROVACAO_SUBMETIDO,
+                TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
+                TemaPapStatus::SUBMETIDO,
             ], true);
-            $ehTutora = $item->estado_novo !== 'pendente' && (
+            $ehTutora = $item->estado_novo !== TemaPapStatus::PENDENTE && (
                 $item->utilizador_externo_tenant_id !== null
                 || ($instituicaoTutoraId !== null && $item->utilizador?->instituicao_id === $instituicaoTutoraId)
             );
 
             return [
                 'id' => $item->id,
-                'estado_anterior' => $item->estado_anterior,
-                'estado_novo' => $item->estado_novo,
+                'estado_anterior' => $item->estado_anterior?->value,
+                'estado_novo' => $item->estado_novo?->value,
                 'comentario' => $item->comentario,
                 'tema' => $item->tema,
                 'problema' => $item->problema,

@@ -30,6 +30,7 @@ export function NavMain({ groups = [] }: { groups: NavGroup[] }) {
           <SidebarMenu>
             {group.items.map((item) => {
               const Icon = item.icon ? resolveIcon(item.icon) : null;
+              const isBackToGroups = item.key === 'listaGrupos';
 
               return (
                 <SidebarMenuItem key={item.key}>
@@ -51,9 +52,21 @@ export function NavMain({ groups = [] }: { groups: NavGroup[] }) {
                       <Link
                         href={item.href}
                         prefetch
-                        className="[&_span]:text-sidebar-foreground hover:[&_span]:font-bold hover:[&_span]:text-sidebar-foreground hover:[&>svg]:text-ring"
+                        className={cn(
+                          '[&_span]:text-sidebar-foreground hover:[&_span]:font-bold hover:[&_span]:text-sidebar-foreground hover:[&>svg]:text-ring',
+                          isBackToGroups && 'hover:[&>svg]:rotate-45',
+                        )}
                       >
-                        {Icon && <Icon />}
+                        {Icon && (
+                          <Icon
+                            className={
+                              isBackToGroups
+                                ? 'transition-transform'
+                                : undefined
+                            }
+                          />
+                        )}
+
                         <span
                           className={cn(
                             isCurrentUrl(item.href) && 'font-bold',

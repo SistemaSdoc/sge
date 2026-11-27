@@ -42,7 +42,7 @@ export function GrupoPapCards({
             <Card
               key={grupo.id}
               className="flex flex-col gap-5 hover:cursor-pointer"
-              onClick={() => router.visit(`/dashboard/pap/${grupo.id}`)}
+              onClick={() => router.visit(show(grupo.id).url)}
             >
               <CardHeader>
                 <CardTitle>{grupo.nome_grupo}</CardTitle>
@@ -65,7 +65,7 @@ export function GrupoPapCards({
                       <DropdownMenuItem
                         onClick={(e) => {
                           e.stopPropagation();
-                          router.push(`/dashboard/pap/grupos/${grupo.id}`);
+                          router.visit(show(grupo.id).url);
                         }}
                       >
                         Ver grupo

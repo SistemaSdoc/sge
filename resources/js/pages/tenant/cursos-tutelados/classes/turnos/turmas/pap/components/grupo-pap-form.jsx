@@ -1,7 +1,14 @@
 import { Link } from '@inertiajs/react';
-import { ArrowUpLeft, Loader2 } from 'lucide-react';
+import { ArrowUpLeft } from 'lucide-react';
+import { Spinner } from '@/components/spinner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import {
   Field,
   FieldError,
@@ -24,6 +31,7 @@ import MultipleSelect from '@/components/multiple-select';
 
 export default function GrupoPapForm({
   title,
+  description,
   errors,
   processing,
   professores = [],
@@ -35,7 +43,10 @@ export default function GrupoPapForm({
   alunoIds,
   setAlunoIds,
   grupoPap,
-  turmaUrl,
+  backUrl,
+  backLabel = 'Voltar à turma',
+  submitLabel = 'Guardar',
+  processingLabel = 'A guardar...',
   podeAlterarTutor = false,
 }) {
   return (
@@ -43,6 +54,7 @@ export default function GrupoPapForm({
       <Card className="overflow-visible">
         <CardHeader className="border-b">
           <CardTitle>{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
         </CardHeader>
 
         <CardContent>
@@ -124,16 +136,16 @@ export default function GrupoPapForm({
                 >
                   {processing ? (
                     <>
-                      <Loader2 className="animate-spin" /> A guardar...
+                      <Spinner className="size-4" /> {processingLabel}
                     </>
                   ) : (
-                    <>Guardar</>
+                    submitLabel
                   )}
                 </Button>
                 <Button asChild variant="outline">
-                  <Link href={turmaUrl}>
+                  <Link href={backUrl}>
                     <ArrowUpLeft aria-hidden="true" />
-                    Voltar à turma
+                    {backLabel}
                   </Link>
                 </Button>
               </Field>

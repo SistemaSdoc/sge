@@ -58,6 +58,7 @@ class SolicitarMelhoriaTemaPapController extends Controller
                         'id',
                         'nome_grupo',
                         'tema_grupo',
+                        'estudo_caso',
                         'problema',
                         'objectivo_geral',
                         'objectivos_especificos',
@@ -68,7 +69,7 @@ class SolicitarMelhoriaTemaPapController extends Controller
             $tenantTutoraId,
         );
 
-        return Inertia::render('tenant/pap/decisao-coordenacao/solicitar-melhoria', [
+        return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/coordenacao/solicitar-melhoria', [
             ...$proposta,
             'routeContext' => 'colegio',
             'routeParams' => [

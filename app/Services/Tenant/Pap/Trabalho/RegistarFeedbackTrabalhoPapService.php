@@ -31,7 +31,7 @@ class RegistarFeedbackTrabalhoPapService
             $ficheiroCorrecao,
             $actorTenantId,
         ) {
-            $estadoAnterior = $trabalho->status;
+            $estadoAnterior = $trabalho->status?->value;
             $versaoAtual = $trabalho->versaoAtual;
 
             $trabalho->update(['status' => $novoEstado]);

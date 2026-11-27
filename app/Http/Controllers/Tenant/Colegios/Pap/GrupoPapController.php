@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant\Colegios\Pap;
 
 use App\Actions\Tenant\GrupoPap\CreateGrupoPap;
 use App\Actions\Tenant\Pap\Defesa\DefinirDataDefesa;
+use App\Enums\TemaPapStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\GrupoPap\StoreRequest;
 use App\Http\Requests\Tenant\Pap\Defesa\DefinirDataDefesaRequest;
@@ -275,7 +276,7 @@ class GrupoPapController extends Controller
                 ->where('turma_id', $turmaModel->id)
                 ->firstOrFail();
 
-            abort_unless($grupoPapModel->status_aprovacao === GrupoPap::APROVACAO_APROVADO, 422);
+            abort_unless($grupoPapModel->status_aprovacao === TemaPapStatus::APROVADO, 422);
 
             $this->definirDataDefesa->handle($grupoPapModel, $request->validated());
 

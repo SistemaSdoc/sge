@@ -2,6 +2,7 @@
 
 namespace App\Models\Tenant;
 
+use App\Enums\TrabalhoPapStatus;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,7 @@ class TrabalhoPapVersao extends Model
     protected function casts(): array
     {
         return [
+            'status_quando_submetido' => TrabalhoPapStatus::class,
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];

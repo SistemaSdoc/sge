@@ -1,6 +1,6 @@
 import { Form } from '@inertiajs/react';
 import { router, usePage } from '@inertiajs/react';
-import { store } from '@/actions/App/Http/Controllers/Tenant/ElementoGrupoPapController';
+import { store } from '@/actions/App/Http/Controllers/Tenant/Pap/ElementoGrupoPapController';
 import { show } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import { useState } from 'react';
 import { CreateForm } from './components/create.form';

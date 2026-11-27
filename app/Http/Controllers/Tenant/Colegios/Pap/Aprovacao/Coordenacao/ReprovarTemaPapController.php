@@ -62,6 +62,7 @@ class ReprovarTemaPapController extends Controller
                         'id',
                         'nome_grupo',
                         'tema_grupo',
+                        'estudo_caso',
                         'problema',
                         'objectivo_geral',
                         'objectivos_especificos',
@@ -72,7 +73,7 @@ class ReprovarTemaPapController extends Controller
             $tenantTutoraId,
         );
 
-        return Inertia::render('tenant/pap/decisao-coordenacao/reprovar', [
+        return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/coordenacao/reprovar', [
             ...$proposta,
             'routeContext' => 'colegio',
             'routeParams' => [

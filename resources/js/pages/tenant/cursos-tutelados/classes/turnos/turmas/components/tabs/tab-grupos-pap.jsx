@@ -198,16 +198,7 @@ export function TabGruposPAP({
                         return;
                       }
 
-                      router.visit(
-                        show({
-                          instituicao: params.instituicao.id,
-                          cursoTutelado: params.cursoTutelado.id,
-                          cursoClasse: params.cursoClasse.id,
-                          cursoClasseTurno: params.cursoClasseTurno.id,
-                          turma: params.turma,
-                          grupoPap: grupo.id,
-                        }),
-                      );
+                      router.visit(show(grupo.id).url);
                     }}
                   >
                     <TableCell className="px-4 font-medium">

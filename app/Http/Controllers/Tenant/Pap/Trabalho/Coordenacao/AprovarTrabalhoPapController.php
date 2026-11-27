@@ -44,17 +44,10 @@ class AprovarTrabalhoPapController extends Controller
         $validated = $request->validated();
 
         $trabalho = $grupoPap->trabalhoPap;
-        $params = compact(
-            'instituicao',
-            'cursoTutelado',
-            'cursoClasse',
-            'cursoClasseTurno',
-            'turma',
-            'grupoPap',
-        );
-
         if (! $trabalho || ! $trabalho->podeSerAnalisadoPelaCoordenacao()) {
-            return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.pap.grupos.trabalho', [
+                'grupoPap' => $grupoPap,
+            ])
                 ->withErrors(['trabalho' => 'O trabalho não está disponível para análise da coordenação.']);
         }
 
@@ -64,7 +57,9 @@ class AprovarTrabalhoPapController extends Controller
             $validated['comentario'] ?? null,
         );
 
-        return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.pap.grupos.trabalho', [
+            'grupoPap' => $grupoPap,
+        ])
             ->with('toast', [
                 'type' => 'success',
                 'message' => 'Trabalho aprovado com sucesso.',

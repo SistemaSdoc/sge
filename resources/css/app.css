@@ -139,8 +139,8 @@
   --color-info: oklch(0.3102 0.0749 253.59); /* Azul info */
   --success: var(--color-emerald-500);
   --success-foreground: var(--color-emerald-900);
-  --info: var(--color-violet-500);
-  --info-foreground: var(--color-violet-900);
+  --info: var(--sidebar-primary);
+  --info-foreground: var(--sidebar-primary-foreground);
   --warning: var(--color-yellow-500);
   --warning-foreground: var(--color-yellow-900);
   --invert: var(--color-zinc-900);
@@ -188,8 +188,8 @@
   --color-info: oklch(0.3102 0.0749 253.59);
   --success: var(--color-emerald-500);
   --success-foreground: var(--color-emerald-600);
-  --info: var(--color-violet-500);
-  --info-foreground: var(--color-violet-600);
+  --info: var(--sidebar-primary);
+  --info-foreground: var(--sidebar-primary-foreground);
   --warning: var(--color-yellow-500);
   --warning-foreground: var(--color-yellow-600);
   --invert: var(--color-zinc-700);

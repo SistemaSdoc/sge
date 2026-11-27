@@ -2,12 +2,14 @@
 
 namespace App\Services\Tenant;
 
+use App\Enums\TemaPapStatus;
 use App\Models\Central\AnoLectivo;
+use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Nota;
 use App\Models\Tenant\PautaStatus;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
-use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Collection;
 
 class DesempenhoProfessorService
@@ -100,7 +102,7 @@ class DesempenhoProfessorService
     // ------------------------------------------------------------
 
     /** Conexão do tenant (a mesma usada pelos models do tenant). */
-    private function conexao(): ConnectionInterface
+    private function conexao(): Connection
     {
         return (new Nota)->getConnection();
     }
@@ -357,7 +359,9 @@ class DesempenhoProfessorService
 
         return [
             'total' => $grupos->count(),
-            'por_estado' => $grupos->countBy('status_aprovacao'),
+            'por_estado' => $grupos->countBy(
+                fn (GrupoPap $grupoPap) => $grupoPap->status_aprovacao?->value ?? TemaPapStatus::PENDENTE->value,
+            ),
         ];
     }
 

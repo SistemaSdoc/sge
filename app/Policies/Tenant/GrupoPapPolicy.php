@@ -2,6 +2,7 @@
 
 namespace App\Policies\Tenant;
 
+use App\Enums\TemaPapStatus;
 use App\Models\Tenant\CursoTuteladoProfessor;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\User;
@@ -241,7 +242,7 @@ class GrupoPapPolicy
      */
     public function definirData(User $user, GrupoPap $grupoPap): bool
     {
-        if ($user->hasRole('Secretario do Curso') || $grupoPap->status_aprovacao !== 'aprovado') {
+        if ($user->hasRole('Secretario do Curso') || $grupoPap->status_aprovacao !== TemaPapStatus::APROVADO) {
             return false;
         }
 

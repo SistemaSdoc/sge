@@ -47,7 +47,8 @@ export default function Create() {
       {({ errors, processing }) => (
         <GrupoPapForm
           title="Criar grupo PAP"
-          turmaUrl={
+          description="Defina o nome do grupo PAP e selecione os alunos que farão parte dele."
+          backUrl={
             show({
               instituicao: instituicao.id,
               cursoTutelado: cursoTutelado.id,
@@ -58,10 +59,7 @@ export default function Create() {
           }
           errors={errors}
           processing={processing}
-          //professores={form.professores}
           alunos={form.alunos}
-          //professorTutorId={professorTutorId}
-          //setProfessorTutorId={setProfessorTutorId}
           alunoIds={alunoIds}
           setAlunoIds={setAlunoIds}
         />

@@ -14,8 +14,10 @@ use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Services\Tenant\Pap\Consultas\PrepararFormularioTemaPapService;
+use App\Services\Tenant\Pap\Consultas\PrepararGrupoPapDetalhePageService;
 use App\Services\Tenant\Pap\Tema\TemaPapUnicidadeService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -29,8 +31,20 @@ class TemaPapController extends Controller
     public function __construct(
         private readonly TemaPapUnicidadeService $temaPapUnicidadeService,
         private readonly PrepararFormularioTemaPapService $prepararFormularioTemaPapService,
+        private readonly PrepararGrupoPapDetalhePageService $prepararGrupoPapDetalhePageService,
         private readonly DefinirTemaPap $definirTemaPap,
     ) {}
+
+    /**
+     * Apresenta a página de tema do grupo PAP.
+     */
+    public function index(Request $request, GrupoPap $grupoPap): Response
+    {
+        return Inertia::render(
+            'tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/index',
+            $this->prepararGrupoPapDetalhePageService->preparar($grupoPap, $request),
+        );
+    }
 
     /**
      * Apresenta o formulário para definir a proposta de tema do grupo.

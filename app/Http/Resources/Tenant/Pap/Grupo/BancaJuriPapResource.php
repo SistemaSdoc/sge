@@ -24,7 +24,7 @@ class BancaJuriPapResource extends JsonResource
 
         if ($professor === null && $this->professor_externo_id && $this->professor_externo_tenant_id) {
             $tenant = Tenant::find($this->professor_externo_tenant_id);
-            $professorExterno = $tenant?->run(fn (): ?Professor => Professor::with('user:id,nome,email')
+            $professorExterno = $tenant?->run(fn (): ?Professor => Professor::with('user:id,nome,email,avatar')
                 ->find($this->professor_externo_id));
         }
 
@@ -40,6 +40,7 @@ class BancaJuriPapResource extends JsonResource
                 || $user?->can('view', $professor)),
             'nome' => $professorUser?->nome ?? $professorExterno?->user?->nome,
             'email' => $professorUser?->email ?? $professorExterno?->user?->email,
+            'avatar' => $professorUser?->avatar_url ?? $professorExterno?->user?->avatar_url,
             'funcao' => $this->funcao,
         ];
     }

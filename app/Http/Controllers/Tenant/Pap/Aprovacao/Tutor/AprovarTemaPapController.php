@@ -42,11 +42,12 @@ class AprovarTemaPapController extends Controller
 
         Gate::forUser($user)->authorize('aprovarComoTutor', $grupoPap);
 
-        return Inertia::render('tenant/pap/decisao-tutor/enviar-para-coordenacao', [
+        return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/tutor/enviar-para-coordenacao', [
             'grupoPap' => $grupoPap->only(
                 'id',
                 'nome_grupo',
                 'tema_grupo',
+                'estudo_caso',
                 'problema',
                 'objectivo_geral',
                 'objectivos_especificos'

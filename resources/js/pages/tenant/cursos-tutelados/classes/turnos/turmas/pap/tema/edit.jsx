@@ -5,6 +5,7 @@ import { update as atualizarTemaColegio } from '@/actions/App/Http/Controllers/T
 import { store as reenviarTemaInstituicao } from '@/actions/App/Http/Controllers/Tenant/Pap/Aprovacao/Coordenacao/ReenviarTemaPapController';
 import { update as atualizarTemaInstituicao } from '@/actions/App/Http/Controllers/Tenant/Pap/TemaPapController';
 import { Button } from '@/components/ui/button';
+import { getStatusOption } from '@/pages/tenant/pap/config/get-status-option';
 import { TemaForm } from './components/tema-form';
 
 const STATUS_CONFIG = {
@@ -14,19 +15,19 @@ const STATUS_CONFIG = {
       'Defina a nova proposta de tema do grupo e complete os dados para submeter novamente.',
     botaoReenviar: 'Enviar Proposta',
   },
-  'melhoria-solicitada': {
+  melhoria_solicitada: {
     titulo: 'Corrigir Proposta de Tema',
     descricao:
       'Actualize a proposta de acordo com as melhorias solicitadas e reenvie-a para análise.',
     botaoReenviar: 'Corrigir e Reenviar',
   },
-  'melhoria-solicitada-tutor': {
+  melhoria_solicitada_tutor: {
     titulo: 'Corrigir Proposta de Tema',
     descricao:
       'Actualize a proposta de acordo com as melhorias solicitadas e reenvie-a para análise.',
     botaoReenviar: 'Corrigir e Reenviar',
   },
-  'melhoria-solicitada-coordenacao': {
+  melhoria_solicitada_coordenacao: {
     titulo: 'Corrigir Proposta de Tema',
     descricao:
       'Actualize a proposta de acordo com as melhorias solicitadas e reenvie-a para análise.',
@@ -46,11 +47,20 @@ const ROTAS_POR_CONTEXTO = {
 };
 
 export default function Edit() {
-  const { grupoPap, routeContext, routeParams, rotaAtualizar, rotaReenviar } =
-    usePage().props;
-  const statusKey = String(grupoPap?.status_aprovacao || '').toLowerCase();
-  const config =
-    STATUS_CONFIG[statusKey] ?? STATUS_CONFIG['melhoria-solicitada'];
+  const {
+    grupoPap,
+    papStatuses,
+    routeContext,
+    routeParams,
+    rotaAtualizar,
+    rotaReenviar,
+  } = usePage().props;
+  const statusKey = getStatusOption(
+    grupoPap?.status_aprovacao,
+    papStatuses.tema,
+    'melhoria_solicitada',
+  ).key;
+  const config = STATUS_CONFIG[statusKey] ?? STATUS_CONFIG.melhoria_solicitada;
   const rotas = ROTAS_POR_CONTEXTO[routeContext];
   const urlAtualizar = rotas ? rotas.atualizar.url(routeParams) : rotaAtualizar;
   const urlReenviar = rotas ? rotas.reenviar.url(routeParams) : rotaReenviar;
@@ -90,7 +100,7 @@ export default function Edit() {
       actions={
         <div className="flex flex-col-reverse gap-3 sm:flex-row">
           <Button type="submit" variant="outline" disabled={processing}>
-            {processing ? 'A guardar...' : 'Guardar Alterações'}
+            {processing ? 'A salvar alterações...' : 'Salvar alterações'}
           </Button>
           <Button type="button" onClick={reenviar} disabled={processing}>
             {processing ? 'A processar...' : config.botaoReenviar}

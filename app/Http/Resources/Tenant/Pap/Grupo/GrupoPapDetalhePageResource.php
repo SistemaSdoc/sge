@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Tenant\Pap\Grupo;
 
+use App\Enums\TemaPapStatus;
 use App\Models\Tenant\BancaJuriPap;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
@@ -47,9 +48,17 @@ class GrupoPapDetalhePageResource extends JsonResource
             'trabalho' => $this->resource['trabalho'],
             'banca' => BancaJuriPapResource::collection($this->resource['detalhes']['banca']),
             'elementos' => ElementoGrupoPapResource::collection($this->resource['detalhes']['elementos']),
+            'cartoesResumo' => $this->prepararCartoesResumo(
+                $grupoPap,
+                $this->resource['trabalho'],
+                $this->resource['detalhes']['elementos']->total(),
+            ),
             'can' => [
                 'update' => $can('update'),
                 'definirData' => $can('definirData'),
+                'definirDataQuandoTemaAprovado' => ! $isReadOnlyCourseSecretary
+                    && $user->can('grupopap.definirData')
+                    && $instituicaoTutora?->id === $user->instituicao_id,
                 'delete' => $can('delete'),
                 'corrigirTema' => $can('corrigirTema'),
                 'aprovar' => $can('aprovar'),
@@ -74,6 +83,9 @@ class GrupoPapDetalhePageResource extends JsonResource
                     'create' => ! $isReadOnlyCourseSecretary
                         && $user->can('create', [BancaJuriPap::class, $grupoPap])
                         && $instituicaoTutora?->id === $user->instituicao_id,
+                    'createQuandoDataDefinida' => ! $isReadOnlyCourseSecretary
+                        && $user->can('bancajuripap.create')
+                        && $instituicaoTutora?->id === $user->instituicao_id,
                     'update' => ! $isReadOnlyCourseSecretary
                         && $user->can('bancajuripap.update')
                         && $instituicaoTutora?->id === $user->instituicao_id,
@@ -81,6 +93,54 @@ class GrupoPapDetalhePageResource extends JsonResource
                         && $user->can('bancajuripap.delete')
                         && $instituicaoTutora?->id === $user->instituicao_id,
                 ],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $trabalho
+     * @return list<array{chave: string, titulo: string, descricao: string}>
+     */
+    private function prepararCartoesResumo(
+        GrupoPap $grupoPap,
+        ?array $trabalho,
+        int $totalElementos,
+    ): array {
+        $estadoTema = $grupoPap->status_aprovacao;
+        $descricaoTema = $estadoTema?->label() ?? TemaPapStatus::UNKNOWN_LABEL;
+
+        $versoesTrabalho = collect($trabalho['versoes'] ?? []);
+        $totalVersoes = $versoesTrabalho->count();
+        $descricaoTrabalho = match ($totalVersoes) {
+            0 => 'Ainda não submetido',
+            1 => '1 ficheiro entregue',
+            default => $totalVersoes.' ficheiros entregues',
+        };
+        $dataDefesa = $grupoPap->data_defesa;
+        $descricaoDefesa = $dataDefesa
+            ? $dataDefesa->format('d/m/Y \\à\\s H:i').' · '.($grupoPap->local_defesa ?: 'Por definir')
+            : 'Por definir';
+
+        return [
+            [
+                'chave' => 'tema',
+                'titulo' => 'Tema',
+                'descricao' => $descricaoTema,
+            ],
+            [
+                'chave' => 'trabalho',
+                'titulo' => 'Trabalho teórico',
+                'descricao' => $descricaoTrabalho,
+            ],
+            [
+                'chave' => 'integrantes',
+                'titulo' => 'Integrantes',
+                'descricao' => $totalElementos.' '.($totalElementos === 1 ? 'aluno' : 'alunos'),
+            ],
+            [
+                'chave' => 'banca',
+                'titulo' => 'Defesa',
+                'descricao' => $descricaoDefesa,
             ],
         ];
     }

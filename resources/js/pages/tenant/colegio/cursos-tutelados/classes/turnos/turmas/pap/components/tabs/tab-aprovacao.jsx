@@ -1,56 +1,22 @@
-import { Link } from '@inertiajs/react';
-import { CheckCircle, XCircle, AlertCircle, Clock } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { CheckCircle, XCircle, AlertCircle } from 'lucide-react';
 import { create as formAprovarCoordenacao } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Coordenacao/AprovarTemaPapController';
 import { create as formReprovarCoordenacao } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Coordenacao/ReprovarTemaPapController';
 import { create as formSolicitarMelhoriaCoordenacao } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Coordenacao/SolicitarMelhoriaTemaPapController';
 import { create as formAprovarTutor } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Tutor/AprovarTemaPapController';
 import { create as formSolicitarMelhoriaTutor } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Tutor/SolicitarMelhoriaTemaPapController';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-
-const STATUS = {
-  rascunho: {
-    label: 'Rascunho',
-    icon: Clock,
-    badgeClass: 'bg-muted text-muted-foreground border-transparent',
-  },
-  submetido: {
-    label: 'Aguarda tutor',
-    icon: Clock,
-    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-  },
-  pendente: {
-    label: 'Pendente',
-    icon: AlertCircle,
-    badgeClass: 'bg-muted text-muted-foreground border-transparent',
-  },
-  aprovado: {
-    label: 'Aprovado',
-    icon: CheckCircle,
-    badgeClass: 'bg-green-50 text-green-700 border-green-200',
-  },
-  reprovado: {
-    label: 'Reprovado',
-    icon: XCircle,
-    badgeClass: 'bg-red-50 text-red-700 border-red-200',
-  },
-  'melhoria-solicitada': {
-    label: 'Melhoria Solicitada',
-    icon: AlertCircle,
-    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
-  },
-};
-
-const getStatus = (status) => STATUS[status?.toLowerCase()] || STATUS.pendente;
+import { getTemaStatus } from '@/pages/tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/components/tema-status';
+import { PapStatusBadge } from '@/pages/tenant/pap/components/pap-status-badge';
 
 export function TabAprovacao({ params, grupoPap, can }) {
+  const { papStatuses } = usePage().props;
   const statusAtual = (grupoPap.status_aprovacao || '').toLowerCase();
-  const config = getStatus(statusAtual);
-  const StatusIcon = config.icon;
+  const config = getTemaStatus(statusAtual, papStatuses.tema);
 
   const renderAreaDecisao = () => {
-    if (statusAtual === 'rascunho') {
+    if (statusAtual === papStatuses.tema.rascunho.value) {
       return (
         <p className="text-sm text-muted-foreground">
           Os alunos ainda não submeteram o tema.
@@ -58,7 +24,7 @@ export function TabAprovacao({ params, grupoPap, can }) {
       );
     }
 
-    if (statusAtual === 'submetido') {
+    if (statusAtual === papStatuses.tema.submetido.value) {
       return (
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
@@ -135,13 +101,7 @@ export function TabAprovacao({ params, grupoPap, can }) {
         <CardHeader className="border-b">
           <div className="flex items-center justify-between">
             <CardTitle>Aprovação do Tema</CardTitle>
-            <Badge
-              variant="outline"
-              className={`gap-1.5 text-xs font-normal ${config.badgeClass}`}
-            >
-              <StatusIcon className="size-3.5" />
-              {config.label}
-            </Badge>
+            <PapStatusBadge config={config} />
           </div>
         </CardHeader>
 

@@ -12,6 +12,7 @@ use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Traits\NotificaGrupoPap;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
@@ -25,6 +26,14 @@ class DefesaPapController extends Controller
     public function __construct(private readonly DefinirDataDefesa $definirDataDefesa) {}
 
     /**
+     * Redireciona a antiga página de defesa para a página combinada de banca.
+     */
+    public function index(GrupoPap $grupoPap): RedirectResponse
+    {
+        return to_route('tenant.dashboard.pap.grupos.banca', ['grupoPap' => $grupoPap]);
+    }
+
+    /**
      * Define a data, hora e local da defesa do grupo PAP.
      */
     public function definirData(
@@ -35,19 +44,14 @@ class DefesaPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
-    ) {
+    ): RedirectResponse {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('definirData', $grupoPap);
 
         $this->definirDataDefesa->handle($grupoPap, $request->validated());
 
         $this->notificarDataDefesaDefinida($grupoPap);
 
-        return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', [
-            'instituicao' => $instituicao->id,
-            'cursoTutelado' => $cursoTutelado->id,
-            'cursoClasse' => $cursoClasse->id,
-            'cursoClasseTurno' => $cursoClasseTurno->id,
-            'turma' => $turma->id,
+        return to_route('tenant.dashboard.pap.grupos.banca', [
             'grupoPap' => $grupoPap->id,
         ])->with('toast', [
             'type' => 'success',

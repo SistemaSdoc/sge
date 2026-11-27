@@ -42,11 +42,12 @@ class ReprovarTemaPapController extends Controller
 
         Gate::forUser($user)->authorize('reprovar', $grupoPap);
 
-        return Inertia::render('tenant/pap/decisao-coordenacao/reprovar', [
+        return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/coordenacao/reprovar', [
             'grupoPap' => $grupoPap->only(
                 'id',
                 'nome_grupo',
                 'tema_grupo',
+                'estudo_caso',
                 'problema',
                 'objectivo_geral',
                 'objectivos_especificos'

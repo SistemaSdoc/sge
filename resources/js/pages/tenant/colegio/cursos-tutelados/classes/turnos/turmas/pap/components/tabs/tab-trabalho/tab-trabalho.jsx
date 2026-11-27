@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import {
   CheckCircle,
   AlertCircle,
@@ -23,18 +23,19 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ModalDecisao } from '@/pages/tenant/pap/components/trabalho/modal-decisao';
-import { VersaoCard } from '@/pages/tenant/pap/components/trabalho/versao-card';
+import { useDialog } from '@/hooks/use-dialog';
+import { ModalDecisao } from '@/pages/tenant/cursos-tutelados/classes/turnos/turmas/pap/trabalho/components/modal-decisao';
+import { getModalDecisaoConfig } from '@/pages/tenant/cursos-tutelados/classes/turnos/turmas/pap/trabalho/components/modal-decisao-config';
+import { VersaoCard } from '@/pages/tenant/cursos-tutelados/classes/turnos/turmas/pap/trabalho/components/versao-card';
 import { getStatusTrabalho } from '@/pages/tenant/pap/config/status-trabalho';
 
 // ── TabTrabalho ──────────────────────────────────────────────────────────────
 
 export function TabTrabalho({ params, trabalho, can, errors = {} }) {
+  const { openForm, closeDialog } = useDialog();
+  const { trabalho: estadosTrabalho } = usePage().props.papStatuses;
   const [ficheiro, setFicheiro] = useState(null);
   const [loadingSubmissao, setLoadingSubmissao] = useState(false);
-  const [modalAberto, setModalAberto] = useState(false);
-  const [action, setAction] = useState(null);
-  const [loadingDecisao, setLoadingDecisao] = useState(false);
 
   if (!trabalho) {
     return (
@@ -49,7 +50,7 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
     );
   }
 
-  const statusConfig = getStatusTrabalho(trabalho.status);
+  const statusConfig = getStatusTrabalho(trabalho.status, estadosTrabalho);
   const StatusIcon = statusConfig.icon;
 
   // Última correcção pendente — para mostrar no banner
@@ -61,9 +62,11 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
   // O aluno pode submeter nestes estados
   const podeSubmeter =
     can?.submeter &&
-    ['pendente_entrega', 'correcao_tutor', 'correcao_coordenacao'].includes(
-      trabalho.status,
-    );
+    [
+      estadosTrabalho.pendente_entrega.value,
+      estadosTrabalho.correcao_tutor.value,
+      estadosTrabalho.correcao_coordenacao.value,
+    ].includes(trabalho.status);
 
   const handleSubmeter = () => {
     if (!ficheiro) {
@@ -87,22 +90,25 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
   };
 
   const abrirModal = (tipo) => {
-    setAction(tipo);
-    setModalAberto(true);
+    const config = getModalDecisaoConfig(tipo);
+
+    openForm({
+      title: config.titulo,
+      description: config.descricao,
+      size: 'md',
+      content: (
+        <ModalDecisao
+          action={tipo}
+          onCancel={closeDialog}
+          onConfirmar={(comentario, ficheiroCorrecao, callbacks) =>
+            confirmarDecisao(tipo, comentario, ficheiroCorrecao, callbacks)
+          }
+        />
+      ),
+    });
   };
 
-  const fecharModal = () => {
-    if (loadingDecisao) {
-      return;
-    }
-
-    setModalAberto(false);
-    setAction(null);
-  };
-
-  const confirmarDecisao = (comentario, ficheiro) => {
-    setLoadingDecisao(true);
-
+  const confirmarDecisao = (tipo, comentario, ficheiroCorrecao, callbacks) => {
     const rotaMap = {
       aprovarTutor: aprovarComoTutor.url(params),
       correcaoTutor: solicitarCorrecaoComoTutor.url(params),
@@ -113,15 +119,21 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
       reprovarCoordenacao: solicitarCorrecaoComoCoordenacao.url(params),
     };
 
-    const formData = new FormData();
-
     const payload = {
       aprovarTutor: { comentario: comentario || '' },
       correcaoTutor: { comentario },
       aprovarCoordenacao: { comentario: comentario || '' },
       correcaoCoordenacao: { comentario },
       reprovarCoordenacao: { comentario },
-    }[action];
+    }[tipo];
+
+    const rota = rotaMap[tipo];
+
+    if (!rota || !payload) {
+      throw new Error(`Acção de trabalho inválida: ${tipo}`);
+    }
+
+    const formData = new FormData();
 
     Object.entries(payload).forEach(([k, v]) => {
       if (v != null) {
@@ -130,19 +142,18 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
     });
 
     // Anexar ficheiro se existir
-    if (ficheiro) {
-      formData.append('ficheiro', ficheiro);
+    if (ficheiroCorrecao) {
+      formData.append('ficheiro', ficheiroCorrecao);
     }
 
-    router.post(rotaMap[action], formData, {
+    router.post(rota, formData, {
       forceFormData: true,
       preserveScroll: true,
       onSuccess: () => {
-        setLoadingDecisao(false);
-        fecharModal();
+        callbacks.onSuccess();
         router.reload();
       },
-      onError: () => setLoadingDecisao(false),
+      onError: callbacks.onError,
     });
   };
 
@@ -165,14 +176,15 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
 
         <CardContent className="space-y-4 pt-6">
           {/* Banner — correcção pendente */}
-          {['correcao_tutor', 'correcao_coordenacao'].includes(
-            trabalho.status,
-          ) &&
+          {[
+            estadosTrabalho.correcao_tutor.value,
+            estadosTrabalho.correcao_coordenacao.value,
+          ].includes(trabalho.status) &&
             ultimaCorrecao && (
               <Alert variant="default">
                 <AlertCircle className="h-4 w-4" />
                 <AlertTitle>
-                  {trabalho.status === 'correcao_tutor'
+                  {trabalho.status === estadosTrabalho.correcao_tutor.value
                     ? 'O professor tutor solicitou correções'
                     : 'A coordenação solicitou correções'}
                 </AlertTitle>
@@ -196,7 +208,7 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
             )}
 
           {/* Banner — aprovado */}
-          {trabalho.status === 'aprovado' && (
+          {trabalho.status === estadosTrabalho.aprovado.value && (
             <Alert>
               <CheckCircle className="h-4 w-4 text-green-600" />
               <AlertTitle className="text-green-700">
@@ -214,7 +226,7 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
           )}
 
           {/* Banner — reprovado */}
-          {trabalho.status === 'reprovado' && (
+          {trabalho.status === estadosTrabalho.reprovado.value && (
             <Alert variant="destructive">
               <XCircle className="h-4 w-4" />
               <AlertTitle>Trabalho reprovado</AlertTitle>
@@ -228,7 +240,7 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
           {podeSubmeter && (
             <div className="space-y-3 border p-4">
               <p className="text-sm font-medium">
-                {trabalho.status === 'pendente_entrega'
+                {trabalho.status === estadosTrabalho.pendente_entrega.value
                   ? 'Submete o trabalho em formato PDF'
                   : 'Submete a versão corrigida em formato PDF'}
               </p>
@@ -267,7 +279,7 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
           )}
 
           {/* ── Área de decisão — Tutor ────────────────────────────────── */}
-          {trabalho.status === 'em_analise_tutor' &&
+          {trabalho.status === estadosTrabalho.em_analise_tutor.value &&
             (can?.aprovarTrabalhoComoTutor ||
               can?.solicitarCorrecaoComoTutor) && (
               <div className="space-y-3 rounded-lg border p-4">
@@ -295,7 +307,7 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
             )}
 
           {/* ── Área de decisão — Coordenação ─────────────────────────── */}
-          {trabalho.status === 'em_analise_coordenacao' &&
+          {trabalho.status === estadosTrabalho.em_analise_coordenacao.value &&
             (can?.aprovarComoCoordenacao ||
               can?.solicitarCorrecaoComoCoordenacao) && (
               <div className="space-y-3 rounded-lg border p-4">
@@ -333,16 +345,19 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
 
           {/* ── Estado neutro — aguarda outra parte ───────────────────── */}
           {!podeSubmeter &&
-            !['aprovado', 'reprovado'].includes(trabalho.status) &&
-            trabalho.status !== 'em_analise_tutor' &&
-            trabalho.status !== 'em_analise_coordenacao' && (
+            ![
+              estadosTrabalho.aprovado.value,
+              estadosTrabalho.reprovado.value,
+              estadosTrabalho.em_analise_tutor.value,
+              estadosTrabalho.em_analise_coordenacao.value,
+            ].includes(trabalho.status) && (
               <p className="text-sm text-muted-foreground">
                 Aguarda a submissão do trabalho pelos alunos.
               </p>
             )}
 
           {/* Aguarda sem acção (tutor/coordenação a ver mas sem permissão) */}
-          {trabalho.status === 'em_analise_tutor' &&
+          {trabalho.status === estadosTrabalho.em_analise_tutor.value &&
             !can?.aprovarTrabalhoComoTutor &&
             !can?.solicitarCorrecaoComoTutor && (
               <p className="text-sm text-muted-foreground">
@@ -350,7 +365,7 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
               </p>
             )}
 
-          {trabalho.status === 'em_analise_coordenacao' &&
+          {trabalho.status === estadosTrabalho.em_analise_coordenacao.value &&
             !can?.aprovarComoCoordenacao &&
             !can?.solicitarCorrecaoComoCoordenacao && (
               <p className="text-sm text-muted-foreground">
@@ -392,15 +407,6 @@ export function TabTrabalho({ params, trabalho, can, errors = {} }) {
           </CardContent>
         </Card>
       )}
-
-      {/* ── Modal de decisão ─────────────────────────────────────────────── */}
-      <ModalDecisao
-        open={modalAberto}
-        onClose={fecharModal}
-        action={action}
-        onConfirmar={confirmarDecisao}
-        loading={loadingDecisao}
-      />
     </div>
   );
 }

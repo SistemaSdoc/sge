@@ -2,6 +2,7 @@
 
 namespace App\Models\Tenant;
 
+use App\Enums\TemaPapStatus;
 use App\Traits\HasSearch;
 use App\Traits\HasUuid;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -47,23 +48,28 @@ class GrupoPap extends Model
 
     protected $primaryKey = 'id';
 
-    const APROVACAO_RASCUNHO = 'rascunho';
+    const APROVACAO_RASCUNHO = TemaPapStatus::RASCUNHO->value;
 
-    const APROVACAO_SUBMETIDO = 'submetido';
+    const APROVACAO_SUBMETIDO = TemaPapStatus::SUBMETIDO->value;
 
-    const APROVACAO_PENDENTE = 'pendente';
+    const APROVACAO_PENDENTE = TemaPapStatus::PENDENTE->value;
 
-    const APROVACAO_APROVADO = 'aprovado';
+    const APROVACAO_APROVADO = TemaPapStatus::APROVADO->value;
 
-    const APROVACAO_REPROVADO = 'reprovado';
+    const APROVACAO_REPROVADO = TemaPapStatus::REPROVADO->value;
 
-    const APROVACAO_MELHORIA_TUTOR = 'melhoria-solicitada-tutor';
+    const APROVACAO_MELHORIA = TemaPapStatus::MELHORIA_SOLICITADA->value;
 
-    const APROVACAO_MELHORIA_COORDENACAO = 'melhoria-solicitada-coordenacao';
+    const APROVACAO_MELHORIA_TUTOR = TemaPapStatus::MELHORIA_SOLICITADA_TUTOR->value;
+
+    const APROVACAO_MELHORIA_COORDENACAO = TemaPapStatus::MELHORIA_SOLICITADA_COORDENACAO->value;
+
+    const APROVACAO_ARQUIVADO = TemaPapStatus::ARQUIVADO->value;
 
     protected function casts(): array
     {
         return [
+            'status_aprovacao' => TemaPapStatus::class,
             'data_defesa' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
@@ -73,7 +79,7 @@ class GrupoPap extends Model
 
     public function tutelaEncerrada(): bool
     {
-        return $this->encerrado_em !== null || $this->status_aprovacao === 'arquivado';
+        return $this->encerrado_em !== null || $this->status_aprovacao === TemaPapStatus::ARQUIVADO;
     }
 
     public function assertTutelaActiva(): void
@@ -149,77 +155,80 @@ class GrupoPap extends Model
     // Scopes
     public function scopePendentes($query)
     {
-        return $query->where('status_aprovacao', 'pendente');
+        return $query->where('status_aprovacao', self::APROVACAO_PENDENTE);
     }
 
     public function scopeAprovados($query)
     {
-        return $query->where('status_aprovacao', 'aprovado');
+        return $query->where('status_aprovacao', self::APROVACAO_APROVADO);
     }
 
     public function scopeReprovados($query)
     {
-        return $query->where('status_aprovacao', 'reprovado');
+        return $query->where('status_aprovacao', self::APROVACAO_REPROVADO);
     }
 
     public function scopeMelhoriaSolicitada($query)
     {
         return $query->whereIn('status_aprovacao', [
-            'melhoria-solicitada-tutor',
-            'melhoria-solicitada-coordenacao',
+            self::APROVACAO_MELHORIA_TUTOR,
+            self::APROVACAO_MELHORIA_COORDENACAO,
         ]);
     }
 
     /*public function podeSerAprovado(): bool
     {
         // Pode aprovar se ainda não foi finalizado (aprovado ou reprovado)
-        return in_array($this->status_aprovacao, ['pendente', 'melhoria-solicitada']);
+        return in_array($this->status_aprovacao, [
+            TemaPapStatus::PENDENTE,
+            TemaPapStatus::MELHORIA_SOLICITADA,
+        ], true);
     }*/
 
     public function podeSerReenviado(): bool
     {
         return in_array($this->status_aprovacao, [
-            'reprovado',
-            'melhoria-solicitada',
-            'melhoria-solicitada-tutor',
-            'melhoria-solicitada-coordenacao',
-        ]);
+            TemaPapStatus::REPROVADO,
+            TemaPapStatus::MELHORIA_SOLICITADA,
+            TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
+            TemaPapStatus::MELHORIA_SOLICITADA_COORDENACAO,
+        ], true);
     }
 
     public function podeSerEditado(): bool
     {
         return in_array($this->status_aprovacao, [
-            'reprovado',
-            'melhoria-solicitada',
-            'melhoria-solicitada-tutor',
-            'melhoria-solicitada-coordenacao',
-        ]);
+            TemaPapStatus::REPROVADO,
+            TemaPapStatus::MELHORIA_SOLICITADA,
+            TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
+            TemaPapStatus::MELHORIA_SOLICITADA_COORDENACAO,
+        ], true);
     }
 
     public function podeDefinirTema(): bool
     {
         return in_array($this->status_aprovacao, [
-            'rascunho',
-            'melhoria-solicitada',
-            'melhoria-solicitada-tutor',
-            'melhoria-solicitada-coordenacao',
-        ]);
+            TemaPapStatus::RASCUNHO,
+            TemaPapStatus::MELHORIA_SOLICITADA,
+            TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
+            TemaPapStatus::MELHORIA_SOLICITADA_COORDENACAO,
+        ], true);
     }
 
     public function podeSermitidoAoTutor(): bool
     {
         return ! $this->tutelaEncerrada()
-            && $this->status_aprovacao === 'rascunho'
+            && $this->status_aprovacao === TemaPapStatus::RASCUNHO
             && ! is_null($this->tema_grupo);
     }
 
     public function podeSerAprovadoPeloTutor(): bool
     {
-        return ! $this->tutelaEncerrada() && $this->status_aprovacao === 'submetido';
+        return ! $this->tutelaEncerrada() && $this->status_aprovacao === TemaPapStatus::SUBMETIDO;
     }
 
     public function podeSerAprovado(): bool  // pela coordenação
     {
-        return ! $this->tutelaEncerrada() && $this->status_aprovacao === 'pendente';
+        return ! $this->tutelaEncerrada() && $this->status_aprovacao === TemaPapStatus::PENDENTE;
     }
 }

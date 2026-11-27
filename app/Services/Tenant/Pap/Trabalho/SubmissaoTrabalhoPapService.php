@@ -65,7 +65,7 @@ class SubmissaoTrabalhoPapService
                 'numero_versao' => $numeroVersao,
                 'caminho_ficheiro' => $caminho,
                 'nome_original' => $ficheiro->getClientOriginalName(),
-                'status_quando_submetido' => $trabalho->status,
+                'status_quando_submetido' => $trabalho->status?->value,
             ]);
 
             $trabalho->update(['status' => TrabalhoPap::STATUS_EM_ANALISE_TUTOR]);

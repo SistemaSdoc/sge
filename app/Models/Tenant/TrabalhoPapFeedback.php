@@ -2,6 +2,7 @@
 
 namespace App\Models\Tenant;
 
+use App\Enums\TrabalhoPapStatus;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -37,6 +38,8 @@ class TrabalhoPapFeedback extends Model
     protected function casts(): array
     {
         return [
+            'estado_anterior' => TrabalhoPapStatus::class,
+            'estado_novo' => TrabalhoPapStatus::class,
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];

@@ -83,6 +83,7 @@ function createGrupoPapTutorDecisionContext(): array
         'professor_tutor_id' => $professor->id,
         'nome_grupo' => 'Grupo PAP',
         'tema_grupo' => 'Tema de teste',
+        'estudo_caso' => 'Estudo de caso de teste',
         'problema' => 'Problema de teste',
         'objectivo_geral' => 'Objectivo geral de teste',
         'objectivos_especificos' => 'Objectivos específicos de teste',
@@ -103,11 +104,11 @@ function createGrupoPapTutorDecisionContext(): array
 dataset('tutor decision forms', [
     'sending theme to coordination' => [
         'tenant.dashboard.grupo-pap-aprovacao.aprovar-tutor.form',
-        'tenant/pap/decisao-tutor/enviar-para-coordenacao',
+        'tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/tutor/enviar-para-coordenacao',
     ],
     'requesting theme improvement' => [
         'tenant.dashboard.grupo-pap-aprovacao.solicitar-melhoria-tutor.form',
-        'tenant/pap/decisao-tutor/solicitar-melhoria',
+        'tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/tutor/solicitar-melhoria',
     ],
 ]);
 
@@ -133,6 +134,7 @@ it('renders the dedicated tutor decision page with the group and route context',
             ->component($component)
             ->where('grupoPap.nome_grupo', 'Grupo PAP')
             ->where('grupoPap.tema_grupo', 'Tema de teste')
+            ->where('grupoPap.estudo_caso', 'Estudo de caso de teste')
             ->where('turma.nome', 'Turma 1')
             ->where('routeContext', 'instituicao')
             ->where('routeParams', $params)
@@ -181,8 +183,9 @@ it('renders the coordination improvement page for an authorized coordinator', fu
 
     $response->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('tenant/pap/decisao-coordenacao/solicitar-melhoria')
+            ->component('tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/coordenacao/solicitar-melhoria')
             ->where('grupoPap.tema_grupo', 'Tema de teste')
+            ->where('grupoPap.estudo_caso', 'Estudo de caso de teste')
             ->where('grupoPap.problema', 'Problema de teste')
             ->where('routeContext', 'instituicao')
             ->where('routeParams', $params)
@@ -291,12 +294,12 @@ it('redirects a rejected coordination improvement request to the PAP show page w
 dataset('coordination decision forms', [
     'approve theme' => [
         'tenant.dashboard.grupo-pap-aprovacao.aprovar-coordenacao.form',
-        'tenant/pap/decisao-coordenacao/aprovar',
+        'tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/coordenacao/aprovar',
         'grupopap.aprovar',
     ],
     'reject theme' => [
         'tenant.dashboard.grupo-pap-aprovacao.reprovar-coordenacao.form',
-        'tenant/pap/decisao-coordenacao/reprovar',
+        'tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/coordenacao/reprovar',
         'grupopap.reprovar',
     ],
 ]);
@@ -324,6 +327,7 @@ it('renders dedicated coordination decision pages with the correct proposal and 
         ->assertInertia(fn (Assert $page) => $page
             ->component($component)
             ->where('grupoPap.tema_grupo', 'Tema de teste')
+            ->where('grupoPap.estudo_caso', 'Estudo de caso de teste')
             ->where('grupoPap.problema', 'Problema de teste')
             ->where('grupoPap.objectivo_geral', 'Objectivo geral de teste')
             ->where('grupoPap.objectivos_especificos', 'Objectivos específicos de teste')

@@ -1,9 +1,12 @@
 import { Form } from '@inertiajs/react';
 import { usePage } from '@inertiajs/react';
-import { update } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
-import { show } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
+import {
+  show as grupoPapShow,
+  update,
+} from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import GrupoPapForm from './components/grupo-pap-form';
 import { useState } from 'react';
+import PapGroupLayout from '@/layouts/pap-group-layout';
 
 export default function Edit() {
   const {
@@ -13,7 +16,6 @@ export default function Edit() {
     cursoClasseTurno,
     turma,
     form,
-    grupoPap,
     podeAlterarTutor,
   } = usePage().props;
   console.log({ podeAlterarTutor, grupoPap: form?.grupoPap });
@@ -47,15 +49,18 @@ export default function Edit() {
       {({ errors, processing }) => (
         <GrupoPapForm
           title="Editar grupo PAP"
-          turmaUrl={
-            show({
-              instituicao: instituicao.id,
-              cursoTutelado: cursoTutelado.id,
-              cursoClasse: cursoClasse.id,
-              cursoClasseTurno: cursoClasseTurno.id,
-              turma: turma.id,
-            }).url
-          }
+          description="Altere o nome do grupo PAP, os alunos e, se tiver autorização, o professor tutor."
+          backLabel="Voltar à visão geral"
+          submitLabel="Salvar alterações"
+          processingLabel="A salvar alterações..."
+          backUrl={grupoPapShow.url({
+            instituicao: instituicao.id,
+            cursoTutelado: cursoTutelado.id,
+            cursoClasse: cursoClasse.id,
+            cursoClasseTurno: cursoClasseTurno.id,
+            turma: turma.id,
+            grupoPap: form.grupoPap.id,
+          })}
           errors={errors}
           processing={processing}
           professores={form.professores}
@@ -73,3 +78,16 @@ export default function Edit() {
     </Form>
   );
 }
+
+Edit.layout = (page) => {
+  const grupoPap = page.props?.form?.grupoPap;
+  const grupo = grupoPap
+    ? {
+        id: grupoPap.id,
+        nome: grupoPap.nome_grupo,
+        turma: page.props?.turma,
+      }
+    : {};
+
+  return <PapGroupLayout grupo={grupo}>{page}</PapGroupLayout>;
+};

@@ -1,4 +1,4 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Minus, MoreHorizontalIcon, FileText } from 'lucide-react';
 import { AlertCircle } from 'lucide-react';
 import { useState } from 'react';
@@ -52,6 +52,8 @@ export default function Show({
   can,
   errors: pageErrors = {},
 }) {
+  const { papStatuses } = usePage().props;
+  const estadosTema = papStatuses.tema;
   const [notas, setNotas] = useState({});
   const [dialogDataAberto, setDialogDataAberto] = useState(false);
   const bancaPagination = usePagination('banca');
@@ -364,21 +366,23 @@ export default function Show({
       </Dialog>
       {/* Banner de ação — reprovado ou melhoria solicitada */}
       {[
-        'reprovado',
-        'melhoria-solicitada',
-        'melhoria-solicitada-tutor',
-        'melhoria-solicitada-coordenacao',
+        estadosTema.reprovado.value,
+        estadosTema.melhoria_solicitada.value,
+        estadosTema.melhoria_solicitada_tutor.value,
+        estadosTema.melhoria_solicitada_coordenacao.value,
       ].includes((grupoPap.status_aprovacao || '').toLowerCase()) && (
         <Alert
           variant={
-            (grupoPap.status_aprovacao || '').toLowerCase() === 'reprovado'
+            (grupoPap.status_aprovacao || '').toLowerCase() ===
+            estadosTema.reprovado.value
               ? 'destructive'
               : 'default'
           }
         >
           <AlertCircle className="h-4 w-4" />
           <AlertTitle>
-            {(grupoPap.status_aprovacao || '').toLowerCase() === 'reprovado'
+            {(grupoPap.status_aprovacao || '').toLowerCase() ===
+            estadosTema.reprovado.value
               ? 'Tema reprovado'
               : 'Melhoria solicitada'}
           </AlertTitle>
@@ -391,7 +395,7 @@ export default function Show({
                 size="sm"
                 variant={
                   (grupoPap.status_aprovacao || '').toLowerCase() ===
-                  'reprovado'
+                  estadosTema.reprovado.value
                     ? 'destructive'
                     : 'default'
                 }
@@ -404,7 +408,8 @@ export default function Show({
                   )
                 }
               >
-                {(grupoPap.status_aprovacao || '').toLowerCase() === 'reprovado'
+                {(grupoPap.status_aprovacao || '').toLowerCase() ===
+                estadosTema.reprovado.value
                   ? 'Enviar Novo Tema'
                   : 'Corrigir Tema'}
               </Button>
@@ -423,12 +428,12 @@ export default function Show({
               Integrantes da banca
             </TabsTrigger>
           )}
-          {grupoPap.status_aprovacao !== 'rascunho' && (
+          {grupoPap.status_aprovacao !== estadosTema.rascunho.value && (
             <TabsTrigger value="aprovacao">Aprovação do tema</TabsTrigger>
           )}
 
           {/* ← NOVO */}
-          {grupoPap.status_aprovacao === 'aprovado' && (
+          {grupoPap.status_aprovacao === estadosTema.aprovado.value && (
             <TabsTrigger value="trabalho">Trabalho PAP</TabsTrigger>
           )}
 
@@ -466,7 +471,7 @@ export default function Show({
         </TabsContent>
 
         {/* ← NOVO */}
-        {grupoPap.status_aprovacao === 'aprovado' && (
+        {grupoPap.status_aprovacao === estadosTema.aprovado.value && (
           <TabsContent value="trabalho">
             <TabTrabalho
               params={params}

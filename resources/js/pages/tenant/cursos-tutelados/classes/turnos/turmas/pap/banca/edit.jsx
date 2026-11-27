@@ -1,8 +1,10 @@
-import { Form, useForm } from '@inertiajs/react';
-import { router, usePage } from '@inertiajs/react';
-import { update } from '@/actions/App/Http/Controllers/Tenant/BancaJuriPapController';
-import { show } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
-import { CreateForm } from './components/create.form';
+import { Form, useForm, usePage } from '@inertiajs/react';
+import {
+  index as bancaIndex,
+  update,
+} from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
+import { BancaJuriForm } from './components/banca-juri-form';
+import PapGroupLayout from '@/layouts/pap-group-layout';
 
 export default function Edit() {
   const {
@@ -38,29 +40,26 @@ export default function Edit() {
         professor_id: data.professor_id,
         funcao: data.funcao,
       })}
-      onSuccess={() =>
-        router.visit(
-          show.url({
-            instituicao: instituicao.id,
-            cursoTutelado: cursoTutelado.id,
-            cursoClasse: cursoClasse.id,
-            cursoClasseTurno: cursoClasseTurno.id,
-            turma: turma.id,
-            grupoPap: grupoPap.id,
-          }),
-        )
-      }
     >
       {({ errors: formErrors, processing: formProcessing }) => (
-        <CreateForm
+        <BancaJuriForm
           data={data}
           setData={setData}
           errors={{ ...formErrors, ...errors }}
           processing={formProcessing || processing}
           professores={professores}
           funcoes={funcoes}
+          title="Editar membro da banca de defesa"
+          description="Altere o professor ou a função atribuída na banca de defesa do grupo PAP."
+          submitLabel="Salvar alterações"
+          processingLabel="A salvar alterações..."
+          backUrl={bancaIndex.url(grupoPap.id)}
         />
       )}
     </Form>
   );
 }
+
+Edit.layout = (page) => (
+  <PapGroupLayout grupo={page?.props?.grupoPap ?? {}}>{page}</PapGroupLayout>
+);

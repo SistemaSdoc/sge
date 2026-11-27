@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenant\Tutela;
 
+use App\Enums\TemaPapStatus;
 use App\Enums\TutelaStatus;
 use App\Jobs\Tenant\Tutela\SincronizarDocumentosPapTutelados;
 use App\Models\Central\CursoTuteladoShared;
@@ -162,9 +163,9 @@ class TutelaTenantService
                     fn ($query) => $query->whereKey($cursoTutelado->getKey())
                 )
                 ->where('status', '!=', 'concluido')
-                ->where('status_aprovacao', '!=', 'arquivado')
+                ->where('status_aprovacao', '!=', TemaPapStatus::ARQUIVADO->value)
                 ->update([
-                    'status_aprovacao' => 'arquivado',
+                    'status_aprovacao' => TemaPapStatus::ARQUIVADO,
                     'encerrado_em' => now(),
                 ]);
 

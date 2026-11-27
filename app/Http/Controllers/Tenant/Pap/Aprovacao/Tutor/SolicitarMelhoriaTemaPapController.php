@@ -37,11 +37,12 @@ class SolicitarMelhoriaTemaPapController extends Controller
     ): Response {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('solicitarMelhoriaComoTutor', $grupoPap);
 
-        return Inertia::render('tenant/pap/decisao-tutor/solicitar-melhoria', [
+        return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/tutor/solicitar-melhoria', [
             'grupoPap' => $grupoPap->only(
                 'id',
                 'nome_grupo',
                 'tema_grupo',
+                'estudo_caso',
                 'problema',
                 'objectivo_geral',
                 'objectivos_especificos'
