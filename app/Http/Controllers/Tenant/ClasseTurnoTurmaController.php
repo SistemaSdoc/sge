@@ -14,13 +14,13 @@ use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
-use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Models\Tenant\User;
 use App\Rules\CentralAnoLectivoExists;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\Pauta\PautaService;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -342,19 +342,25 @@ class ClasseTurnoTurmaController extends Controller
             return $grupo;
         });
 
-        $temAlunosEmRecurso = ! $user->hasRole('Secretario do Curso') && TurmaAluno::query()
-            ->where('turma_id', $turma->id)
-            ->where('activo', true)
-            ->where(function ($query): void {
-                $query
-                    ->whereIn('resultado', ['recurso', 'aprovado_recurso', 'reprovado_recurso'])
-                    ->orWhereHas('notas', fn ($notas) => $notas->where('periodo', 4));
-            })
-            ->exists();
-
-        $pautaRecurso = $temAlunosEmRecurso
+        $pautaRecurso = ! $user->hasRole('Secretario do Curso')
             ? $this->pautaService->gerarPauta($turma, 4, 5)
             : ['alunos' => [], 'resumo' => ['total' => 0]];
+        if (isset($pautaRecurso['disciplinas'])) {
+            $disciplinasRecurso = $pautaRecurso['disciplinas'];
+            $paginaDisciplinasRecurso = LengthAwarePaginator::resolveCurrentPage('page_disciplinas_recurso');
+
+            $pautaRecurso['disciplinas'] = new LengthAwarePaginator(
+                $disciplinasRecurso->forPage($paginaDisciplinasRecurso, 5)->values(),
+                $disciplinasRecurso->count(),
+                5,
+                $paginaDisciplinasRecurso,
+                [
+                    'path' => LengthAwarePaginator::resolveCurrentPath(),
+                    'query' => request()->query(),
+                    'pageName' => 'page_disciplinas_recurso',
+                ],
+            );
+        }
         $podeLancarRecurso = $user->hasAnyRole(['Director', 'Subdirector'])
             || collect($pautaRecurso['alunos'] ?? [])
                 ->contains(fn ($aluno) => is_null($aluno['nota_recurso'] ?? null));
@@ -431,9 +437,9 @@ class ClasseTurnoTurmaController extends Controller
     ) {
         abort_unless(
             (string) $cursoTutelado->instituicaoCurso?->instituicao_id === (string) $instituicao->getKey()
-                && (string) $cursoClasse->curso_tutelado_id === (string) $cursoTutelado->getKey()
-                && (string) $cursoClasseTurno->curso_classe_id === (string) $cursoClasse->getKey()
-                && (string) $turma->curso_classe_turno_id === (string) $cursoClasseTurno->getKey(),
+            && (string) $cursoClasse->curso_tutelado_id === (string) $cursoTutelado->getKey()
+            && (string) $cursoClasseTurno->curso_classe_id === (string) $cursoClasse->getKey()
+            && (string) $turma->curso_classe_turno_id === (string) $cursoClasseTurno->getKey(),
             404,
         );
 
@@ -562,9 +568,11 @@ class ClasseTurnoTurmaController extends Controller
             ->whereNull('professor_id')
             ->get();
 
-        if ($atribuicoesSemProfessor->contains(
-            fn (TurmaDisciplinaProfessor $atribuicao): bool => $atribuicao->temHistorico()
-        )) {
+        if (
+            $atribuicoesSemProfessor->contains(
+                fn (TurmaDisciplinaProfessor $atribuicao): bool => $atribuicao->temHistorico()
+            )
+        ) {
             return back()->withErrors([
                 'turma' => 'Não é possível remover uma turma que tem histórico académico associado às disciplinas.',
             ]);

@@ -7,12 +7,13 @@ use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use App\Services\Tenant\Pauta\Concerns\CarregaDisciplinas;
 use App\Services\Tenant\Pauta\Concerns\ResolveSituacaoNota;
+use App\Services\Tenant\Pauta\Concerns\VerificaClasseSeguinte;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 class PautaFinalGenerator
 {
-    use CarregaDisciplinas, ResolveSituacaoNota;
+    use CarregaDisciplinas, ResolveSituacaoNota, VerificaClasseSeguinte;
 
     public function gerar(Turma $turma, int $perPage = 20, ?string $filtro = null): array
     {
@@ -69,18 +70,31 @@ class PautaFinalGenerator
     {
         $notasPorTdp = $ta->notas->groupBy('turma_disciplina_professor_id');
 
+        $disciplinasClasseSeguinte = $this->disciplinasNaClasseSeguinte($ta);
+
         $notas = $disciplinas->mapWithKeys(
-            function ($disc) use ($notasPorTdp) {
-                $notasDisciplina = $notasPorTdp->get($disc['tdp_id'], collect());
+            function ($disc) use ($notasPorTdp, $disciplinasClasseSeguinte) {
+                $notasDisciplina = collect($disc['tdp_ids'] ?? [$disc['tdp_id']])
+                    ->flatMap(fn ($tdpId) => $notasPorTdp->get($tdpId, collect()))
+                    ->unique('periodo')
+                    ->values();
 
                 $notasTrimestrais = collect([1, 2, 3])
                     ->map(fn (int $periodo) => $notasDisciplina->firstWhere('periodo', $periodo)?->media_trimestral);
+
                 $mediaFinalTrimestral = $notasTrimestrais->contains(fn ($media): bool => $media === null)
                     ? null
                     : round($notasTrimestrais->avg(), 1, PHP_ROUND_HALF_UP);
-                $situacaoDisciplina = $mediaFinalTrimestral === null
-                    ? null
-                    : ($mediaFinalTrimestral >= Nota::NOTA_MINIMA_APTO ? 'transita' : 'recurso');
+
+                if ($mediaFinalTrimestral === null) {
+                    $situacaoDisciplina = null;
+                } elseif ($mediaFinalTrimestral >= Nota::NOTA_MINIMA_APTO) {
+                    $situacaoDisciplina = 'transita';
+                } elseif ($disciplinasClasseSeguinte->contains($disc['id'])) {
+                    $situacaoDisciplina = 'deficiencia';
+                } else {
+                    $situacaoDisciplina = 'recurso';
+                }
 
                 return [
                     $disc['id'] => [
@@ -94,9 +108,16 @@ class PautaFinalGenerator
                 ];
             }
         );
-        $resultado = $notas->isEmpty() || $notas->contains(fn (array $nota): bool => $nota['mf'] === null)
-            ? 'incompleto'
-            : ($notas->contains('situacao', 'recurso') ? 'recurso' : 'transita');
+
+        if ($notas->isEmpty() || $notas->contains(fn (array $nota): bool => $nota['mf'] === null)) {
+            $resultado = 'incompleto';
+        } elseif ($notas->contains('situacao', 'recurso')) {
+            $resultado = 'recurso';
+        } elseif ($notas->contains('situacao', 'deficiencia')) {
+            $resultado = 'transita_com_deficiencia';
+        } else {
+            $resultado = 'transita';
+        }
 
         return [
             'numero' => $numero,
@@ -105,11 +126,8 @@ class PautaFinalGenerator
             'situacao' => $ta->situacao,
             'notas' => $notas,
             'resultado' => $resultado,
-            'deficiencias' => collect(),
-            'disciplinas_recurso' => $notas
-                ->where('situacao', 'recurso')
-                ->keys()
-                ->values(),
+            'deficiencias' => $notas->filter(fn ($n) => $n['situacao'] === 'deficiencia')->keys()->values(),
+            'disciplinas_recurso' => $notas->where('situacao', 'recurso')->keys()->values(),
         ];
     }
 

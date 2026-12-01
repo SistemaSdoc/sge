@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Helpers\ArredondamentoHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\ClasseTurnoDisciplina;
 use App\Models\Tenant\CursoClasse;
@@ -79,7 +80,9 @@ class NotaDisciplinaRecursoController extends Controller
             'aluno_id' => $ta->aluno->id,
             'nome' => $ta->aluno->inscricao?->candidato?->nome,
             'tdp_id' => $tdp->id,
-            'media_final_p3' => $ta->notas->firstWhere('periodo', 3)?->media_final,
+            'media_final_p3' => ArredondamentoHelper::roundToHalf(
+                $ta->notas->firstWhere('periodo', 3)?->media_final,
+            ),
             'nota_recurso' => $ta->notas->firstWhere('periodo', 4)?->media_trimestral,
         ])->all();
 

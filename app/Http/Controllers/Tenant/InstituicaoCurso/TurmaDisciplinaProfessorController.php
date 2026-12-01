@@ -100,10 +100,17 @@ class TurmaDisciplinaProfessorController extends Controller
             ?? AnoLectivo::activo()?->id;
 
         DB::transaction(function () use ($request, $classeTurnoDisciplina, $turma) {
-            $turmaDisciplinaProfessor = TurmaDisciplinaProfessor::where('classe_turno_disciplina_id', $classeTurnoDisciplina->id)
+            $turmaDisciplinaProfessor = TurmaDisciplinaProfessor::query()
+                ->where('classe_turno_disciplina_id', $classeTurnoDisciplina->id)
                 ->where('turma_id', $turma->id)
                 ->whereNotNull('professor_id')
-                ->first();
+                ->first()
+                ?? TurmaDisciplinaProfessor::query()
+                    ->where('classe_turno_disciplina_id', $classeTurnoDisciplina->id)
+                    ->where('turma_id', $turma->id)
+                    ->whereNull('professor_id')
+                    ->oldest('created_at')
+                    ->first();
 
             if ($turmaDisciplinaProfessor) {
                 $turmaDisciplinaProfessor->update([
