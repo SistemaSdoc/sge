@@ -17,7 +17,7 @@ const obterTotal = (paginacao) =>
 export function AlertaBancaPap({ banca, can, params }) {
   const { alert } = useDialog();
 
-  if (obterTotal(banca) !== 0) {
+  if (!can?.verBanca || obterTotal(banca) !== 0) {
     return null;
   }
 

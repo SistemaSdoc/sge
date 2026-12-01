@@ -4,6 +4,8 @@ import { store } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapControl
 import { show } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
 import GrupoPapForm from './components/grupo-pap-form';
 import { useState } from 'react';
+import { index as mobileHeaderPapIndex } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create() {
   const {
@@ -18,6 +20,13 @@ export default function Create() {
   const [professorTutorId, setProfessorTutorId] = useState(undefined);
   const [alunoIds, setAlunoIds] = useState([]);
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Criar grupo PAP',
+    backUrl: mobileHeaderPapIndex.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <Form
       action={store({

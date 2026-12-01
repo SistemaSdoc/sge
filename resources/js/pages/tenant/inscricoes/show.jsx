@@ -5,6 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
 import { formatStatusInscricao } from '@/utils/format-status';
 import { pdf as fichaMatriculaPdf } from '@/actions/App/Http/Controllers/Tenant/FichaMatriculaController';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/inscricoes';
 
 export default function Show() {
   const {
@@ -43,6 +46,10 @@ export default function Show() {
       .filter(Boolean);
   };
 
+  setMobileHeader({
+    title: 'Inscrição',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
       <Card className="overflow-hidden pt-0!">

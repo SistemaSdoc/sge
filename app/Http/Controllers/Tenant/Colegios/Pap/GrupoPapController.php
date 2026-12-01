@@ -15,6 +15,7 @@ use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapDetalheResource;
 use App\Models\Central\AnoLectivo;
 use App\Models\Central\CursoTuteladoShared;
 use App\Models\Central\Tenant;
+use App\Models\Tenant\BancaJuriPap;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -335,6 +336,7 @@ class GrupoPapController extends Controller
         $canViewWorkVersions = $user?->can('grupopap.view') && $trabalho !== null;
 
         $detalhesPaginados = $this->prepararDetalheGrupoPapService->detalhesPaginados($grupoPap);
+        $canViewBanca = $user->can('viewInGroup', [BancaJuriPap::class, $grupoPap]);
 
         return Inertia::render('tenant/colegio/cursos-tutelados/classes/turnos/turmas/pap/show', [
             'instituicao' => [
@@ -369,7 +371,9 @@ class GrupoPapController extends Controller
                 $nomeCurso,
                 $instituicaoTutoraModel->sigla,
             ),
-            'banca' => BancaJuriPapResource::collection($detalhesPaginados['banca']),
+            'banca' => $canViewBanca
+                ? BancaJuriPapResource::collection($detalhesPaginados['banca'])
+                : [],
             'elementos' => ElementoGrupoPapResource::collection($detalhesPaginados['elementos']),
             'can' => [
                 'update' => !$isReadOnlyCourseSecretary && $user?->can('update', $grupoPap),
@@ -395,7 +399,7 @@ class GrupoPapController extends Controller
                         && $grupoPap->jurados()->exists(),
                     'delete' => false,
                 ],
-                'verBanca' => $isReadOnlyCourseSecretary || $instituicaoTutoraModel?->id === $user->instituicao_id,
+                'verBanca' => $canViewBanca,
                 'banca' => [
                     'create' => !$isReadOnlyCourseSecretary && $canBancaCreate
                         && !is_null($grupoPap->data_defesa)

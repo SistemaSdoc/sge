@@ -5,6 +5,8 @@ import { useTableSearch } from '@/hooks/use-table-search';
 import GrupoPapForm from './components/grupo-pap-form';
 import { GrupoPapCards } from './components/grupo-pap-cards';
 import { Header } from './components/header';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({
   instituicao,
@@ -80,6 +82,7 @@ export default function Index({
     visitarFiltros({ ano_lectivo_id: anoLectivoId });
   };
 
+  setMobileHeader({ title: 'Grupos PAP', backUrl: mobileHeaderParent().url });
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
       <Head title="Grupos PAP" />

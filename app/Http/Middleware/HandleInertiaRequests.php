@@ -5,7 +5,7 @@ namespace App\Http\Middleware;
 use App\Enums\TemaPapStatus;
 use App\Enums\TrabalhoPapStatus;
 use App\Services\Central\Menu\SidebarMenuService as CentralSidebarMenu;
-use App\Services\Tenant\Menu\SidebarMenuService as TenantSidebarMenu;
+use App\Services\Tenant\Menu\ServicoMenuLateral as TenantSidebarMenu;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 

@@ -9,12 +9,7 @@ import {
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { resolveIcon } from '@/lib/icon-registry';
 import { cn } from '@/lib/utils';
-import type { NavItem } from '@/types';
-
-interface NavGroup {
-  label: string;
-  items: NavItem[];
-}
+import type { NavGroup } from '@/types';
 
 export function NavMain({ groups = [] }: { groups: NavGroup[] }) {
   const { isCurrentUrl } = useCurrentUrl();

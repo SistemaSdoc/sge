@@ -45,6 +45,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/professor/aulas';
 
 interface Slot {
   id: string;
@@ -205,6 +208,10 @@ export default function Form({
   const horaInicio = slot?.hora_inicio ?? aula?.hora_inicio;
   const horaFim = slot?.hora_fim ?? aula?.hora_fim;
 
+  setMobileHeader({
+    title: editando ? 'Editar aula' : 'Nova aula',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title={editando ? 'Editar aula' : 'Nova aula'} />

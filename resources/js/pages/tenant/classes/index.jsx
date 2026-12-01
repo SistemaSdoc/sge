@@ -5,6 +5,8 @@ import {
   destroy,
 } from '@/actions/App/Http/Controllers/Tenant/ClasseController';
 import { useDialog } from '@/hooks/use-dialog';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ classes, can, filters }) {
   const { deleteConfirm } = useDialog();
@@ -28,6 +30,8 @@ export default function Index({ classes, can, filters }) {
       preserveScroll: true,
     });
   };
+
+  setMobileHeader({ title: 'Classes', backUrl: mobileHeaderParent().url });
 
   return (
     <>

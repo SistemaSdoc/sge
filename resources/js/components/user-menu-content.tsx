@@ -17,9 +17,10 @@ import type { User } from '@/types';
 
 type Props = {
   user: User;
+  onNavigate?: () => void;
 };
 
-export function UserMenuContent({ user }: Props) {
+export function UserMenuContent({ user, onNavigate }: Props) {
   const cleanup = useMobileNavigation();
   const { isTenant } = usePage<{ isTenant: boolean }>().props;
   const logout = isTenant ? tenantLogout : centralLogout;
@@ -29,7 +30,13 @@ export function UserMenuContent({ user }: Props) {
 
   const handleLogout = () => {
     cleanup();
+    onNavigate?.();
     router.flushAll();
+  };
+
+  const handleNavigation = () => {
+    cleanup();
+    onNavigate?.();
   };
 
   return (
@@ -48,7 +55,8 @@ export function UserMenuContent({ user }: Props) {
             className="block w-full cursor-pointer"
             href={appearanceEdit()}
             prefetch
-            onClick={cleanup}
+            replace={Boolean(onNavigate)}
+            onClick={handleNavigation}
           >
             <Settings2 className="mr-2" />
             Configurações
@@ -63,7 +71,8 @@ export function UserMenuContent({ user }: Props) {
               className="block w-full cursor-pointer"
               href={show(user.id)}
               prefetch
-              onClick={cleanup}
+              replace={Boolean(onNavigate)}
+              onClick={handleNavigation}
             >
               <UserCircleIcon className="mr-2" />
               Meu Perfil
@@ -79,6 +88,7 @@ export function UserMenuContent({ user }: Props) {
           className="block w-full cursor-pointer"
           href={logout()}
           as="button"
+          replace={Boolean(onNavigate)}
           onClick={handleLogout}
           data-test="logout-button"
         >

@@ -1,6 +1,9 @@
-import PapGroupLayout from '@/layouts/pap-group-layout';
+import PapGroupLayout from '@/layouts/pap-group/index';
 import { DocumentosCard } from './components/documentos-card';
 import { download as downloadDocumento } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapDocumentosController';
+import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
+import { usePage } from '@inertiajs/react';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 function Documentos({ grupoPap }) {
   const documentos = [
@@ -29,6 +32,16 @@ function Documentos({ grupoPap }) {
       }),
     }));
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Documentos',
+    backUrl: mobileHeaderPapShow.url(
+      mobileHeaderPage.grupoPap?.id ??
+        mobileHeaderPage.form?.grupoPap?.id ??
+        mobileHeaderPage.params?.grupoPap ??
+        mobileHeaderPage.grupo?.id,
+    ),
+  });
   return (
     <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
       <DocumentosCard documentos={documentos} />
@@ -36,8 +49,6 @@ function Documentos({ grupoPap }) {
   );
 }
 
-Documentos.layout = (page) => (
-  <PapGroupLayout grupo={page.props?.grupo ?? {}}>{page}</PapGroupLayout>
-);
+Documentos.layout = (props) => [PapGroupLayout, { grupo: props?.grupo ?? {} }];
 
 export default Documentos;

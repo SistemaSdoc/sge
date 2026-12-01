@@ -4,7 +4,9 @@ import {
   store,
 } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
 import { BancaJuriForm } from './components/banca-juri-form';
-import PapGroupLayout from '@/layouts/pap-group-layout';
+import PapGroupLayout from '@/layouts/pap-group/index';
+import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create() {
   const {
@@ -23,6 +25,16 @@ export default function Create() {
     funcao: '',
   });
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Adicionar banca',
+    backUrl: mobileHeaderPapShow.url(
+      mobileHeaderPage.grupoPap?.id ??
+        mobileHeaderPage.form?.grupoPap?.id ??
+        mobileHeaderPage.params?.grupoPap ??
+        mobileHeaderPage.grupo?.id,
+    ),
+  });
   return (
     <Form
       {...store.form({
@@ -67,6 +79,4 @@ export default function Create() {
   );
 }
 
-Create.layout = (page) => (
-  <PapGroupLayout grupo={page?.props?.grupoPap ?? {}}>{page}</PapGroupLayout>
-);
+Create.layout = (props) => [PapGroupLayout, { grupo: props?.grupoPap ?? {} }];

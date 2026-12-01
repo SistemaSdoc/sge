@@ -24,6 +24,7 @@ final class SidebarMenuService
                 new MenuItem(
                     key: 'dashboard',
                     title: 'Dashboard',
+                    shortTitle: 'Início',
                     href: route('central.dashboard'),
                     icon: 'LayoutGrid',
                     can: true,
@@ -32,6 +33,7 @@ final class SidebarMenuService
                 new MenuItem(
                     key: 'tenants',
                     title: 'Instituições',
+                    shortTitle: 'Tenants',
                     href: action([TenantController::class, 'index']),
                     icon: 'Building2',
                     can: true,
@@ -40,6 +42,7 @@ final class SidebarMenuService
                 new MenuItem(
                     key: 'cursos',
                     title: 'Cursos',
+                    shortTitle: 'Cursos',
                     href: action([CursoController::class, 'index']),
                     icon: 'BookOpen',
                     can: true,
@@ -48,8 +51,9 @@ final class SidebarMenuService
                 new MenuItem(
                     key: 'anos-lectivos',
                     title: 'Anos Lectivos',
+                    shortTitle: 'Anos',
                     href: action([AnoLectivoController::class, 'index']),
-                    icon: 'CalendarClock',
+                    icon: 'LibraryBig',
                     can: true,
                 ),
 
@@ -57,7 +61,7 @@ final class SidebarMenuService
                     key: 'disciplinas',
                     title: 'Disciplinas',
                     href: action([DisciplinaController::class, 'index']),
-                    icon: 'BookOpen',
+                    icon: 'BookText',
                     can: true,
                 ),
 
@@ -65,7 +69,7 @@ final class SidebarMenuService
                     key: 'calendario-anual',
                     title: 'Calendários',
                     href: route('central.dashboard.calendario-anual'),
-                    icon: 'Calendar1',
+                    icon: 'CalendarDays',
                     can: true,
                 ),
             ]),

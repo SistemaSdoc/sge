@@ -1,9 +1,14 @@
 import { Form } from '@inertiajs/react';
 import { router, usePage } from '@inertiajs/react';
-import { store } from '@/actions/App/Http/Controllers/Tenant/Pap/ElementoGrupoPapController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/Pap/ElementoGrupoPapController';
 import { show } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import { useState } from 'react';
 import { CreateForm } from './components/create.form';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/colegios/cursos/classes/turnos/turmas/pap';
 
 export default function Create() {
   const {
@@ -18,6 +23,13 @@ export default function Create() {
 
   const [alunoIds, setAlunoIds] = useState([]);
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Adicionar elemento ao grupo',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <Form
       {...store.form({

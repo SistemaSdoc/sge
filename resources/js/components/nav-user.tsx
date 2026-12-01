@@ -14,8 +14,25 @@ import {
 import { UserInfo } from '@/components/user-info';
 import { UserMenuContent } from '@/components/user-menu-content';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { cn } from '@/lib/utils';
 
-export function NavUser() {
+type Props = {
+  compact?: boolean;
+  dropdownSide?: 'top' | 'right' | 'bottom' | 'left';
+  dropdownAlign?: 'start' | 'center' | 'end';
+  onNavigate?: () => void;
+  triggerClassName?: string;
+  triggerHelperText?: string;
+};
+
+export function NavUser({
+  compact = false,
+  dropdownSide,
+  dropdownAlign = 'end',
+  onNavigate,
+  triggerClassName,
+  triggerHelperText,
+}: Props) {
   const { auth } = usePage().props;
   const { state } = useSidebar();
   const isMobile = useIsMobile();
@@ -31,23 +48,33 @@ export function NavUser() {
           <DropdownMenuTrigger asChild className="hover:cursor-pointer">
             <SidebarMenuButton
               size="lg"
-              className="group text-sidebar-foreground hover:text-sidebar-foreground data-[state=open]:bg-sidebar-accent"
+              className={cn(
+                'group text-sidebar-foreground hover:text-sidebar-foreground data-[state=open]:bg-sidebar-accent',
+                triggerClassName,
+              )}
               data-test="sidebar-menu-button"
             >
-              <UserInfo user={auth.user} />
+              <UserInfo
+                user={auth.user}
+                compact={compact}
+                helperText={triggerHelperText}
+              />
 
               <ChevronsUpDown className="ml-auto size-4" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
 
           <DropdownMenuContent
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
-            align="end"
+            className={`w-(--radix-dropdown-menu-trigger-width) ${
+              compact ? 'min-w-0' : 'min-w-56'
+            }`}
+            align={dropdownAlign}
             side={
-              isMobile ? 'bottom' : state === 'collapsed' ? 'left' : 'bottom'
+              dropdownSide ??
+              (isMobile ? 'bottom' : state === 'collapsed' ? 'left' : 'bottom')
             }
           >
-            <UserMenuContent user={auth.user} />
+            <UserMenuContent user={auth.user} onNavigate={onNavigate} />
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

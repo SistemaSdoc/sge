@@ -4,7 +4,9 @@ import {
   update,
 } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
 import { BancaJuriForm } from './components/banca-juri-form';
-import PapGroupLayout from '@/layouts/pap-group-layout';
+import PapGroupLayout from '@/layouts/pap-group/index';
+import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit() {
   const {
@@ -24,6 +26,16 @@ export default function Edit() {
     funcao: bancaJuriPap.funcao ?? '',
   });
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Editar banca',
+    backUrl: mobileHeaderPapShow.url(
+      mobileHeaderPage.grupoPap?.id ??
+        mobileHeaderPage.form?.grupoPap?.id ??
+        mobileHeaderPage.params?.grupoPap ??
+        mobileHeaderPage.grupo?.id,
+    ),
+  });
   return (
     <Form
       {...update.form({
@@ -60,6 +72,4 @@ export default function Edit() {
   );
 }
 
-Edit.layout = (page) => (
-  <PapGroupLayout grupo={page?.props?.grupoPap ?? {}}>{page}</PapGroupLayout>
-);
+Edit.layout = (props) => [PapGroupLayout, { grupo: props?.grupoPap ?? {} }];

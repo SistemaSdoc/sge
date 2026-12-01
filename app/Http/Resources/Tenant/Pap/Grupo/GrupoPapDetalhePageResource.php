@@ -31,6 +31,7 @@ class GrupoPapDetalhePageResource extends JsonResource
         $instituicaoTutora = $this->resource['instituicaoTutora'];
 
         $isReadOnlyCourseSecretary = $user->hasRole('Secretario do Curso');
+        $canViewBanca = $user->can('viewInGroup', [BancaJuriPap::class, $grupoPap]);
 
         $can = fn (string $ability): bool => ! $isReadOnlyCourseSecretary && $user->can($ability, $grupoPap);
 
@@ -46,7 +47,9 @@ class GrupoPapDetalhePageResource extends JsonResource
             'currentUserId' => (string) $user->getKey(),
             'historico' => $this->resource['historico'],
             'trabalho' => $this->resource['trabalho'],
-            'banca' => BancaJuriPapResource::collection($this->resource['detalhes']['banca']),
+            'banca' => $canViewBanca
+                ? BancaJuriPapResource::collection($this->resource['detalhes']['banca'])
+                : [],
             'elementos' => ElementoGrupoPapResource::collection($this->resource['detalhes']['elementos']),
             'cartoesResumo' => $this->prepararCartoesResumo(
                 $grupoPap,
@@ -77,8 +80,7 @@ class GrupoPapDetalhePageResource extends JsonResource
                     'atualizarNota' => $this->resource['canUpdateElementNotes'],
                     'delete' => ! $isReadOnlyCourseSecretary && $user->can('elementogrupopap.delete'),
                 ],
-                'verBanca' => $isReadOnlyCourseSecretary
-                    || ($instituicaoTutora?->id === $user->instituicao_id && ! $user->hasRole('Aluno')),
+                'verBanca' => $canViewBanca,
                 'banca' => [
                     'create' => ! $isReadOnlyCourseSecretary
                         && $user->can('create', [BancaJuriPap::class, $grupoPap])

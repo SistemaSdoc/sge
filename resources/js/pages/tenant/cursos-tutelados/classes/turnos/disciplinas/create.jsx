@@ -2,8 +2,12 @@ import { Form, usePage } from '@inertiajs/react';
 import { store } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoDisciplinaController';
 import DisciplinaForm from './components/disciplina-form';
 import { useState } from 'react';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/cursos-tutelados/classes';
 
 export default function Create() {
+  const mobileHeaderPage = usePage().props;
   const {
     instituicao,
     cursoTutelado,
@@ -28,6 +32,12 @@ export default function Create() {
     setAnoLectivoId(val);
   }
 
+  setMobileHeader({
+    title: 'Adicionar disciplina',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <Form
       {...store.form(params)}

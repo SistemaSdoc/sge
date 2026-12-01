@@ -35,6 +35,9 @@ import { TabBanca } from './components/tabs/tab-banca';
 import { TabHistorico } from './components/tabs/tab-historico';
 import { TabIntegrantes } from './components/tabs/tab-integrantes';
 import { TabTrabalho } from './components/tabs/tab-trabalho/tab-trabalho';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/colegios/cursos/classes/turnos/turmas';
 
 export default function Show({
   instituicao,
@@ -118,6 +121,13 @@ export default function Show({
     });
   };
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Grupo PAP',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
       <Card className="overflow-hidden pt-0!">

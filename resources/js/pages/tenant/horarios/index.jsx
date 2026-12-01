@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
 import { HorarioTable } from './components/horario-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Horarios({
   aulas = [],
@@ -56,6 +58,7 @@ export default function Horarios({
     professores.find((professor) => professor.id === professorSeleccionado) ??
     null;
 
+  setMobileHeader({ title: 'Horários', backUrl: mobileHeaderParent().url });
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
       <Head title="Horários" />

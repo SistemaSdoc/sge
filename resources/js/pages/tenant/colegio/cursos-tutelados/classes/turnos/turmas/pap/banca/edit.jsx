@@ -3,6 +3,9 @@ import { router, usePage } from '@inertiajs/react';
 import { update } from '@/actions/App/Http/Controllers/Tenant/Colegios/BancaJuriPapController';
 import { show } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/GrupoPapController';
 import { CreateForm } from './components/create.form';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/colegios/cursos/classes/turnos/turmas/pap';
 
 export default function Edit() {
   const {
@@ -24,6 +27,13 @@ export default function Edit() {
     funcao: bancaJuriPap.funcao ?? '',
   });
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Editar jurado da banca',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <Form
       {...update.form({

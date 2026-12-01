@@ -1,6 +1,8 @@
 import { Head, router } from '@inertiajs/react';
 import { index } from '@/actions/App/Http/Controllers/Tenant/CalendarioAnualController';
 import CalendariosTable from './components/calendarios-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ calendarios, filters }) {
   const handlePageChange = (page) => {
@@ -12,6 +14,11 @@ export default function Index({ calendarios, filters }) {
       preserveScroll: true,
     });
   };
+
+  setMobileHeader({
+    title: 'Calendários anuais',
+    backUrl: mobileHeaderParent().url,
+  });
 
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">

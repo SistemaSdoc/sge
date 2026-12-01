@@ -1,9 +1,14 @@
 import { useForm } from '@inertiajs/react';
 import { Head } from '@inertiajs/react';
+import {
+  index,
+  update,
+} from '@/actions/App/Http/Controllers/Central/UserController';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { UserForm } from './components/user-form';
-import { update } from '@/actions/App/Http/Controllers/Central/UserController';
 
 export default function Edit({ user, roles }) {
+  setMobileHeader({ title: 'Editar Usuário', backUrl: index().url });
   const { put, data, setData, processing, errors } = useForm({
     nome: user.nome ?? '',
     email: user.email ?? '',

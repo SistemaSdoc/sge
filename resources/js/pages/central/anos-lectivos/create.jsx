@@ -1,8 +1,13 @@
 import { Head, useForm } from '@inertiajs/react';
+import {
+  index,
+  store,
+} from '@/actions/App/Http/Controllers/Central/AnoLectivoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 import AnoLectivoForm from './components/ano-lectivo-form';
-import { store } from '@/actions/App/Http/Controllers/Central/AnoLectivoController';
 
 export default function Create() {
+  setMobileHeader({ title: 'Adicionar ano lectivo', backUrl: index().url });
   const { post, data, setData, processing, errors } = useForm({
     ano_inicio: new Date().getFullYear(),
   });

@@ -14,6 +14,8 @@ import { Label } from '@/components/ui/label';
 import { edit } from '@/actions/App/Http/Controllers/Tenant/Settings/ProfileController';
 //rota errada temporaria
 import { create as send } from '@/actions/App/Http/Controllers/Tenant/Auth/AuthenticatedSessionController';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const currentProfileEdit = () => {
   if (typeof window === 'undefined') {
@@ -30,6 +32,10 @@ export default function Profile({ mustVerifyEmail, status }) {
   const profileUpdate = isTenant ? update : centralUpdate;
   const profileEdit = isTenant ? edit : centralEdit;
 
+  setMobileHeader({
+    title: 'Configurações do perfil',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Configurações do perfil" />

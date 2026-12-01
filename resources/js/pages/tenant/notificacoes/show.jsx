@@ -23,6 +23,7 @@ import {
   aprovarTutela,
   rejeitarTutela,
 } from '@/actions/App/Http/Controllers/Tenant/NotificacaoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 // ─────────────────────────────────────────────────────────────
 // Campos técnicos que NUNCA devem aparecer ao utilizador
@@ -201,6 +202,10 @@ export default function Show({ notificacao }) {
       })
     : [];
 
+  setMobileHeader({
+    title: notificacao.titulo ?? 'Notificação',
+    backUrl: index().url,
+  });
   return (
     <>
       <Head title={notificacao.titulo ?? 'Notificação'} />

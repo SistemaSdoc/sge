@@ -35,6 +35,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/professor/provas';
 
 export default function Submeter({
   prazo,
@@ -61,6 +64,10 @@ export default function Submeter({
     });
   };
 
+  setMobileHeader({
+    title: `Submeter: ${prazo.titulo}`,
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title={`Submeter: ${prazo.titulo}`} />

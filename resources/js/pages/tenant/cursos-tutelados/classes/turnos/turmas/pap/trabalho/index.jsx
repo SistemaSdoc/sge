@@ -36,7 +36,9 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import PapGroupLayout from '@/layouts/pap-group-layout';
+import PapGroupLayout from '@/layouts/pap-group/index';
+import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const VERSOES_VISIVEIS = 3;
 
@@ -48,6 +50,16 @@ function Trabalho({ grupoPap, params, trabalho, can, errors = {} }) {
   const [verTodasVersoes, setVerTodasVersoes] = useState(false);
 
   if (!trabalho) {
+    const mobileHeaderPage = usePage().props;
+    setMobileHeader({
+      title: 'Trabalho',
+      backUrl: mobileHeaderPapShow.url(
+        mobileHeaderPage.grupoPap?.id ??
+          mobileHeaderPage.form?.grupoPap?.id ??
+          mobileHeaderPage.params?.grupoPap ??
+          mobileHeaderPage.grupo?.id,
+      ),
+    });
     return (
       <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
         <Card>
@@ -398,8 +410,6 @@ function Trabalho({ grupoPap, params, trabalho, can, errors = {} }) {
   );
 }
 
-Trabalho.layout = (page) => (
-  <PapGroupLayout grupo={page.props?.grupo ?? {}}>{page}</PapGroupLayout>
-);
+Trabalho.layout = (props) => [PapGroupLayout, { grupo: props?.grupo ?? {} }];
 
 export default Trabalho;

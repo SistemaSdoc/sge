@@ -12,8 +12,13 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function ProvisioningFailed({ tenant }) {
+  setMobileHeader({
+    title: 'Falha na configuração',
+    backUrl: index().url,
+  });
   const canRetry = ['active', 'trial'].includes(tenant.target_status);
 
   const handleRetry = () => {

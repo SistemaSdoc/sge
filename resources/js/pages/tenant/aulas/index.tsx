@@ -37,6 +37,8 @@ import {
 } from '@/components/ui/table';
 import { EmptyState } from '@/components/empty-state';
 import TablePagination from '@/components/table-pagination';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 interface Aula {
   id: string;
@@ -160,6 +162,11 @@ export default function Index({
       to: Math.min(aulas.current_page * perPage, aulas.total),
     };
   }, [aulas.current_page, aulas.last_page, aulas.total, aulas.per_page]);
+
+  setMobileHeader({
+    title: 'Aulas & Sumários',
+    backUrl: mobileHeaderParent().url,
+  });
 
   return (
     <>

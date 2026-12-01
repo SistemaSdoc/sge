@@ -9,6 +9,7 @@ import { ProximasAulas } from './components/proximas-aulas';
 import { AvisosEventos } from './components/avisos-eventos';
 import { DashboardPanel } from '@/components/dashboard-panel';
 import { PrazosAlertaProfessor } from '@/components/prazos-alerta-professor';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function ProfessorDashboard({
   prazosAlerta = [],
@@ -21,6 +22,7 @@ export default function ProfessorDashboard({
 
   const alertas = Array.isArray(prazosAlerta) ? prazosAlerta : [];
 
+  setMobileHeader({ title: 'Dashboard' });
   return (
     <div className="space-y-6 p-6">
       <GreetingHeader

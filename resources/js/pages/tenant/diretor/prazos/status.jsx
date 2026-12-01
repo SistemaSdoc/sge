@@ -42,6 +42,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/empty-state';
 import { Spinner } from '@/components/spinner';
 import TablePagination from '@/components/table-pagination';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const POR_PAGINA = 15;
 
@@ -241,6 +243,10 @@ export default function Status({ prazo, professores = [] }) {
     };
   }, [professores.length, pagina]);
 
+  setMobileHeader({
+    title: `Status: ${prazo.titulo}`,
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title={`Status: ${prazo.titulo}`} />

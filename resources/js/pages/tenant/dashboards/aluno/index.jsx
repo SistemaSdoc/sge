@@ -9,11 +9,14 @@ import { Button } from '@/components/ui/button';
 import { CalendarDays } from 'lucide-react';
 import { index as horariosIndex } from '@/actions/App/Http/Controllers/Tenant/HorarioController';
 import { ArrowUpRight } from 'lucide-react';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function AlunoDashboard({ proximasAulas = [], avisos = [] }) {
   const { auth } = usePage().props;
   const greeting = getGreeting();
   const todayFormatted = getTodayFormatted();
+
+  setMobileHeader({ title: 'Dashboard' });
 
   return (
     <div className="space-y-4 p-4 sm:space-y-6 sm:p-6">

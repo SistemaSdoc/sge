@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import {
   Card,
   CardContent,
@@ -16,8 +16,13 @@ import {
   FieldSet,
 } from '@/components/ui/field';
 import MultipleSelect from '@/components/multiple-select';
-import { store } from '@/actions/App/Http/Controllers/Tenant/CursoClasseTurnoController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/CursoClasseTurnoController';
 import { ArrowUpLeft } from 'lucide-react';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados';
 
 export default function Create({
   instituicao,
@@ -25,6 +30,7 @@ export default function Create({
   cursoClasse,
   turnos,
 }) {
+  const mobileHeaderPage = usePage().props;
   const { data, setData, put, processing, errors } = useForm({
     turnos: [],
   });
@@ -43,6 +49,12 @@ export default function Create({
     );
   };
 
+  setMobileHeader({
+    title: 'Adicionar classe',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <div className="mx-auto w-full max-w-sm p-4 md:max-w-md md:p-6 lg:max-w-195">
       <form onSubmit={handleSubmit}>

@@ -3,8 +3,11 @@ import { ConfirmacaoTable } from './components/confirmacao-table';
 import { index } from '@/actions/App/Http/Controllers/Tenant/ConfirmacaoMatriculaController';
 import { useDialog } from '@/hooks/use-dialog';
 import { ConfirmarMatriculaModal } from './components/confirmar-matricula-modal';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas';
 
 export default function Index() {
+  const mobileHeaderPage = usePage().props;
   const {
     alunos,
     turma,
@@ -49,6 +52,12 @@ export default function Index() {
     });
   };
 
+  setMobileHeader({
+    title: 'Confirmação de matrículas',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <ConfirmacaoTable
       data={alunos.data}

@@ -21,7 +21,12 @@ import {
 } from '@/components/ui/card';
 import { EmptyState } from '@/components/empty-state';
 import { PeriodoBadge } from '@/components/periodo-badge';
-import { create as planificacoesCreate } from '@/actions/App/Http/Controllers/Tenant/PlanificacaoController';
+import {
+  create as planificacoesCreate,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/PlanificacaoController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/planificacoes';
 
 export default function Disciplina({
   disciplina,
@@ -84,6 +89,10 @@ export default function Disciplina({
     return { total, classes, ultima };
   }, [planificacoes]);
 
+  setMobileHeader({
+    title: `Planificações — ${disciplina.nome}`,
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title={`Planificações — ${disciplina.nome}`} />

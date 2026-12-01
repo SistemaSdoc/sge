@@ -1,6 +1,10 @@
 import { useForm } from '@inertiajs/react';
 import { InstituicaoForm } from './components/instituicao-form';
-import { store } from '@/actions/App/Http/Controllers/Tenant/InstituicaoController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/InstituicaoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create({ can = {} }) {
   const { post, data, setData, processing, errors } = useForm({
@@ -13,6 +17,10 @@ export default function Create({ can = {} }) {
     logo: null,
   });
 
+  setMobileHeader({
+    title: 'Adicionar instituição',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <InstituicaoForm
       title="Adicionar Instituição"

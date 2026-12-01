@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TabTurmas } from './components/tabs/tab-turmas';
 import { TabProfessores } from './components/tabs/tab-professores';
@@ -10,6 +10,7 @@ import { show as showClasse } from '@/actions/App/Http/Controllers/Tenant/CursoC
 import {
   edit,
   show as showCurso,
+  index as mobileHeaderParent,
 } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoController';
 import { destroy } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoProfessorController';
 import { destroy as destroyTurma } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
@@ -27,6 +28,8 @@ import {
 } from '@/components/ui/select';
 import { Header } from './components/curso-header';
 import { useState } from 'react';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados';
 
 export default function Show({
   instituicao,
@@ -123,6 +126,13 @@ export default function Show({
     });
   };
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: cursoTutelado?.nome ?? 'Curso tutelado',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
       <Header can={can} params={params} />

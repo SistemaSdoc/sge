@@ -30,6 +30,9 @@ import {
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Spinner } from '@/components/spinner';
 import { formatarDataHumana } from '@/utils/format-date';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/professor/aulas';
 
 interface Aula {
   id: string;
@@ -146,6 +149,10 @@ export default function Show({
 
   const temAcoes = podeEditar || podePublicar || podeCancelar || podeApagar;
 
+  setMobileHeader({
+    title: aula.titulo ?? 'Aula',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title={aula.titulo ?? 'Aula'} />

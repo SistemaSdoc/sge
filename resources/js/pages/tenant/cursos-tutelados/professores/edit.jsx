@@ -2,10 +2,14 @@ import { Form } from '@inertiajs/react';
 import { usePage, router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { update } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoProfessorController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoProfessorController';
 import { show } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoController';
 
 import ProfessorForm from './components/professor-form';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit() {
   const { vinculo, instituicaoId, cursoTuteladoId } = usePage().props;
@@ -17,6 +21,10 @@ export default function Edit() {
     vinculo.grupo_disciplinar ?? 'nenhum',
   );
 
+  setMobileHeader({
+    title: 'Editar professor',
+    backUrl: mobileHeaderParent.url(usePage().props.params ?? usePage().props),
+  });
   return (
     <Form
       {...update.form({

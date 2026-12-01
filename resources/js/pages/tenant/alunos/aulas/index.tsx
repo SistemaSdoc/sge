@@ -35,6 +35,8 @@ import {
 import { EmptyState } from '@/components/empty-state';
 import { cn } from '@/lib/utils';
 import { formatarDataHumana } from '@/utils/format-date';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 interface Slot {
   id: string;
@@ -245,6 +247,8 @@ export default function Index({ agenda = [], filtros }: Props) {
 
   const totalAulas = agenda.reduce((acc, d) => acc + d.aulas.length, 0);
 
+  setMobileHeader({ title: 'Sumários', backUrl: mobileHeaderParent().url });
+
   return (
     <>
       <Head title="Sumários" />
@@ -345,7 +349,7 @@ export default function Index({ agenda = [], filtros }: Props) {
                   key={i}
                   onClick={() => irParaSemana(s.de, s.ate)}
                   className={cn(
-                    'min-w-[68px] border px-2 py-1.5 text-center text-[11px] font-medium transition-all',
+                    'min-w-17 border px-2 py-1.5 text-center text-[11px] font-medium transition-all',
                     s.isAtual
                       ? 'border-foreground bg-foreground text-background'
                       : 'border-border bg-background text-muted-foreground hover:border-foreground/40 hover:bg-muted hover:text-foreground',

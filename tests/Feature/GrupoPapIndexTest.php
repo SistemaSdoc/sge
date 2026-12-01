@@ -16,9 +16,11 @@ use App\Models\Tenant\Turno;
 use App\Models\Tenant\User;
 use App\Services\Tenant\GrupoPap\GrupoPapService;
 use App\Services\Tenant\GrupoPapViewService;
-use App\Services\Tenant\Menu\SidebarMenuService;
+use App\Services\Tenant\Menu\ServicoMenuLateral;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
@@ -157,6 +159,10 @@ test('aluno can open the direct link to their own grupo pap', function () {
 
     $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
     $user->assignRole(Role::findOrCreate('Aluno', 'tenant'));
+    $user->givePermissionTo(
+        Permission::findOrCreate('bancajuripap.viewAny', 'tenant'),
+        Permission::findOrCreate('bancajuripap.view', 'tenant'),
+    );
     $aluno = $user->aluno()->create([
         'inscricao_id' => null,
         'instituicao_id' => $instituicao->id,
@@ -168,7 +174,7 @@ test('aluno can open the direct link to their own grupo pap', function () {
 
     $this->actingAs($user, 'tenant');
 
-    $sidebar = app(SidebarMenuService::class)->build();
+    $sidebar = app(ServicoMenuLateral::class)->build();
     $papItem = collect($sidebar)
         ->flatMap(fn (array $group) => $group['items'])
         ->firstWhere('key', 'grupos-pap');
@@ -176,7 +182,18 @@ test('aluno can open the direct link to their own grupo pap', function () {
     expect($papItem)->not->toBeNull()
         ->and($papItem['title'])->toBe('Meu Grupo PAP');
 
-    $this->get($papItem['href'])->assertOk();
+    $response = $this->get($papItem['href']);
+
+    $response->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('can.verBanca', false)
+            ->where('banca', [])
+            ->where('grupo.can.verBanca', false)
+            ->where('grupo.can.verListaGrupos', false)
+        );
+
+    $this->get(route('tenant.dashboard.pap.grupos.banca', ['grupoPap' => $grupoPap]))
+        ->assertForbidden();
 });
 
 test('grupo pap independente pode ser criado sem professor tutor', function () {

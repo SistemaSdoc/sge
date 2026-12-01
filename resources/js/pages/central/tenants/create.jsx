@@ -1,8 +1,16 @@
 import { useForm } from '@inertiajs/react';
+import {
+  index,
+  store,
+} from '@/actions/App/Http/Controllers/Central/TenantController';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { TenantForm } from './components/tenant-form';
-import { store } from '@/actions/App/Http/Controllers/Central/TenantController';
 
 export default function Create({ can = {} }) {
+  setMobileHeader({
+    title: 'Adicionar nova instituição',
+    backUrl: index().url,
+  });
   const { post, data, setData, processing, errors } = useForm({
     nome: '',
     sigla: '',

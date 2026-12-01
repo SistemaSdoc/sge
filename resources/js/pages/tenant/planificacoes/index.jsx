@@ -32,6 +32,8 @@ import {
   index as planificacoesIndex,
   create as planificacoesCreate,
 } from '@/actions/App/Http/Controllers/Tenant/PlanificacaoController';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({
   disciplinas = [],
@@ -118,6 +120,10 @@ export default function Index({
     aplicarFiltros(novos);
   };
 
+  setMobileHeader({
+    title: 'Planificações',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Planificações" />

@@ -36,6 +36,10 @@ it('returns the complete group detail page props contract', function (): void {
 
         public function can(string $ability, mixed $arguments = []): bool
         {
+            if ($ability === 'viewInGroup') {
+                return true;
+            }
+
             return in_array($ability, $this->permissions, true);
         }
     };

@@ -4,11 +4,13 @@ import { TabRecurso } from './components/tabs/tab-recurso';
 import { TabGruposPAP } from './components/tabs/tab-grupos-pap';
 import { TabDisciplinas } from './components/tabs/tab-disciplinas';
 import { destroy } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
+import { show as showCursoClasse } from '@/actions/App/Http/Controllers/Tenant/CursoClasseController';
 import { Header } from './components/turma-header';
 import { TurmaTabsList } from './components/tabs/tab-list';
 import { usePagination } from '@/hooks/use-pagination';
 import { useDialog } from '@/hooks/use-dialog';
 import { router } from '@inertiajs/react';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Show({
   instituicao,
@@ -45,6 +47,11 @@ export default function Show({
     cursoClasseTurno,
     turma: turma.data.id,
   };
+  const mobileHeaderParams = {
+    instituicao: instituicao.id,
+    cursoTutelado: cursoTutelado.id.id,
+    cursoClasse: cursoClasse.id.id,
+  };
 
   const classe = turma.data.classe;
   const totalRecurso = pautaRecurso?.resumo?.total ?? 0;
@@ -64,6 +71,11 @@ export default function Show({
     });
   };
 
+  setMobileHeader({
+    title: turma?.nome ?? 'Turma',
+    backUrl: showCursoClasse(mobileHeaderParams).url,
+    backMode: 'history',
+  });
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
       <Header

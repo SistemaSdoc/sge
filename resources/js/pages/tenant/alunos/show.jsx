@@ -6,6 +6,9 @@ import { AlunoActivity } from './components/show/aluno-activity';
 import { HistoricoPendenteAlert } from './components/show/historico-pendente-alert';
 import { useDialog } from '@/hooks/use-dialog';
 import Preencher from '../preencher-historico/components/preencher-modal';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/alunos';
 
 export default function Show() {
   const {
@@ -64,6 +67,11 @@ export default function Show() {
     );
     abrirModal(aluno, null, pendente);
   }, [aluno, abrirModal, classesFaltando]);
+
+  setMobileHeader({
+    title: aluno?.nome ?? 'Aluno',
+    backUrl: mobileHeaderDestination().url,
+  });
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">

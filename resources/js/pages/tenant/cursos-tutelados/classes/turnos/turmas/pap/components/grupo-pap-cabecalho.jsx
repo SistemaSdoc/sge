@@ -19,7 +19,6 @@ export function GrupoPapCabecalho({ grupoPap, can, onDefinirTema }) {
       {can?.definirTema && (
         <Button
           variant="outline"
-          size="xs"
           onClick={onDefinirTema}
           className="shrink-0 hover:cursor-pointer"
         >

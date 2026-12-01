@@ -5,6 +5,8 @@ import {
   destroy,
 } from '@/actions/App/Http/Controllers/Central/CursoController';
 import { useDialog } from '@/hooks/use-dialog';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ cursos, can }) {
   const { deleteConfirm } = useDialog();
@@ -25,6 +27,8 @@ export default function Index({ cursos, can }) {
       preserveScroll: true,
     });
   };
+
+  setMobileHeader({ title: 'Cursos', backUrl: mobileHeaderParent().url });
 
   return (
     <>

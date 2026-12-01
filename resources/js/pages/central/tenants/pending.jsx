@@ -10,9 +10,11 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import { useDialog } from '@/hooks/use-dialog';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { AlterarStatusDialog } from './components/alterar-status-dialog';
 
 export default function Pending({ tenant }) {
+  setMobileHeader({ title: 'Tenant pendente', backUrl: index().url });
   const { openForm, closeDialog } = useDialog();
 
   const handleActivate = () => {

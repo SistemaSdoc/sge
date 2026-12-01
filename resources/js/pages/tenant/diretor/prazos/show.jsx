@@ -44,6 +44,8 @@ import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/empty-state';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Show({ prazo, submissoes }) {
   const [loadingFechar, setLoadingFechar] = useState(false);
@@ -164,6 +166,10 @@ export default function Show({ prazo, submissoes }) {
     handleAvaliar(submissaoId, 'rejeitar', motivo.trim());
   };
 
+  setMobileHeader({
+    title: `Prazo: ${prazo.titulo}`,
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title={`Prazo: ${prazo.titulo}`} />

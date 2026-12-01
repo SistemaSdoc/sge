@@ -2,6 +2,8 @@ import { Head, router } from '@inertiajs/react';
 import { index } from '@/actions/App/Http/Controllers/Tenant/PautaController';
 import { PautasHeader } from './components/header';
 import { TurmasTable } from './components/turmas-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({
   instituicao,
@@ -65,6 +67,7 @@ export default function Index({
     );
   };
 
+  setMobileHeader({ title: 'Pautas', backUrl: mobileHeaderParent().url });
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6">
       <Head title="Pautas" />

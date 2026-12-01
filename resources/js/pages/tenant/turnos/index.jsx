@@ -5,6 +5,8 @@ import {
   destroy,
 } from '@/actions/App/Http/Controllers/Tenant/TurnoController';
 import { useDialog } from '@/hooks/use-dialog';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ turnos, can, filters }) {
   const { deleteConfirm } = useDialog();
@@ -29,6 +31,7 @@ export default function Index({ turnos, can, filters }) {
     });
   };
 
+  setMobileHeader({ title: 'Turnos', backUrl: mobileHeaderParent().url });
   return (
     <>
       <Head title="Turnos" />

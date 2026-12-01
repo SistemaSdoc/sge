@@ -1,9 +1,14 @@
 import { useForm } from '@inertiajs/react';
 import { Head } from '@inertiajs/react';
+import {
+  index,
+  store,
+} from '@/actions/App/Http/Controllers/Central/UserController';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { UserForm } from './components/user-form';
-import { store } from '@/actions/App/Http/Controllers/Central/UserController';
 
 export default function Create({ roles }) {
+  setMobileHeader({ title: 'Adicionar Usuário', backUrl: index().url });
   const { post, data, setData, processing, errors } = useForm({
     nome: '',
     email: '',

@@ -7,6 +7,8 @@ import { update as atualizarTemaInstituicao } from '@/actions/App/Http/Controlle
 import { Button } from '@/components/ui/button';
 import { getStatusOption } from '@/pages/tenant/pap/config/get-status-option';
 import { TemaForm } from './components/tema-form';
+import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const STATUS_CONFIG = {
   reprovado: {
@@ -86,6 +88,16 @@ export default function Edit() {
     post(urlReenviar);
   };
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Editar tema',
+    backUrl: mobileHeaderPapShow.url(
+      mobileHeaderPage.grupoPap?.id ??
+        mobileHeaderPage.form?.grupoPap?.id ??
+        mobileHeaderPage.params?.grupoPap ??
+        mobileHeaderPage.grupo?.id,
+    ),
+  });
   return (
     <TemaForm
       title={config.titulo}

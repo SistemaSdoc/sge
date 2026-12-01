@@ -1,7 +1,7 @@
-import AppLayout from '@/layouts/app-layout';
-import AuthLayout from '@/layouts/auth-layout';
-import SettingsLayout from '@/layouts/settings/layout';
-import UserProfileLayout from '@/layouts/user-profile/layout';
+import AppLayout from '@/layouts/app';
+import AuthLayout from '@/layouts/auth';
+import SettingsLayout from '@/layouts/settings';
+import UserProfileLayout from '@/layouts/user-profile';
 
 export function resolvePageLayout(name: string) {
   if (name.startsWith('errors/')) {

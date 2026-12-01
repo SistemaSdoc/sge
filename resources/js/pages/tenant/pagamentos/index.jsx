@@ -22,6 +22,9 @@ import {
   porTurma,
   pdf as pdfRelatorioTurma,
 } from '@/actions/App/Http/Controllers/Tenant/RelatorioPropinaController';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+
 export default function Index({
   pagamentos,
   turmas,
@@ -80,6 +83,7 @@ export default function Index({
     window.location.href = exportarRecibo(pagamentoId).url;
   };
 
+  setMobileHeader({ title: 'Pagamentos', backUrl: mobileHeaderParent().url });
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 p-6">
       <Head title="Pagamentos" />

@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
 import { useEffect } from 'react';
+import { index } from '@/actions/App/Http/Controllers/Central/TenantController';
 import {
   Empty,
   EmptyDescription,
@@ -9,8 +10,11 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import { Spinner } from '@/components/spinner';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Provisioning({ tenant }) {
+  setMobileHeader({ title: 'A configurar', backUrl: index().url });
+
   useEffect(() => {
     let checking = false;
 

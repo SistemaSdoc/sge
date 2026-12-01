@@ -1,6 +1,10 @@
 import { useForm } from '@inertiajs/react';
 import { PagamentosForm } from './components/pagamentos-form';
-import { update } from '@/actions/App/Http/Controllers/Tenant/AvisoController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/AvisoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({ pagamento, alunos = [], itensPagaveis = [] }) {
   const { put, data, setData, processing, errors } = useForm({
@@ -18,6 +22,10 @@ export default function Edit({ pagamento, alunos = [], itensPagaveis = [] }) {
     valor_total: pagamento?.valor_total ?? 0,
   });
 
+  setMobileHeader({
+    title: 'Editar pagamento',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <PagamentosForm
       title="Editar pagamento"

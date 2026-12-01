@@ -1,18 +1,30 @@
-import PapGroupLayout from '@/layouts/pap-group-layout';
+import PapGroupLayout from '@/layouts/pap-group/index';
 import FormularioDecisaoPap from '../components/formulario-decisao-pap';
+import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
+import { usePage } from '@inertiajs/react';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function EnviarParaCoordenacao(props) {
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Enviar tema para coordenação',
+    backUrl: mobileHeaderPapShow.url(
+      mobileHeaderPage.grupoPap?.id ??
+        mobileHeaderPage.form?.grupoPap?.id ??
+        mobileHeaderPage.params?.grupoPap ??
+        mobileHeaderPage.grupo?.id,
+    ),
+  });
   return <FormularioDecisaoPap {...props} tipo="coordenacao" />;
 }
 
-EnviarParaCoordenacao.layout = (page) => (
-  <PapGroupLayout
-    grupo={{
-      id: page.props?.grupoPap?.id,
-      nome: page.props?.grupoPap?.nome_grupo,
-      turma: page.props?.turma,
-    }}
-  >
-    {page}
-  </PapGroupLayout>
-);
+EnviarParaCoordenacao.layout = (props) => [
+  PapGroupLayout,
+  {
+    grupo: {
+      id: props?.grupoPap?.id,
+      nome: props?.grupoPap?.nome_grupo,
+      turma: props?.turma,
+    },
+  },
+];

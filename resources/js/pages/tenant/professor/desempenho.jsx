@@ -7,6 +7,8 @@ import PainelPap from '@/components/desempenho/painel-pap';
 import PainelResultados from '@/components/desempenho/painel-resultados';
 import TabelaTurmas from '@/components/desempenho/tabela-turmas';
 import { Button } from '@/components/ui/button';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function DesempenhoProfessor({
   resumo = {},
@@ -29,6 +31,10 @@ export default function DesempenhoProfessor({
 
   const temFiltros = filtrosActivos.ano_lectivo_id || filtrosActivos.periodo;
 
+  setMobileHeader({
+    title: 'Meu Desempenho',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <div className="mx-auto w-full max-w-7xl flex-col gap-6 p-4 md:p-6">
       <Head title="Meu Desempenho" />

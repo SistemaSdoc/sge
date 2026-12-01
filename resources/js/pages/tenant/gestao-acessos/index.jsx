@@ -3,6 +3,8 @@ import { UsuariosTable } from './components/usuarios-table';
 import { index } from '@/actions/App/Http/Controllers/Tenant/AccessManagementController';
 import { useDrawer } from '@/hooks/use-drawer';
 import { EditarAcessoDrawer } from './components/drawer';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ users, roles, allPermissions, filters }) {
   const { openForm, closeDrawer } = useDrawer();
@@ -30,6 +32,10 @@ export default function Index({ users, roles, allPermissions, filters }) {
     });
   };
 
+  setMobileHeader({
+    title: 'Gerir Acessos',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Gerir Acessos" />

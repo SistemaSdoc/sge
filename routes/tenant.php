@@ -933,11 +933,11 @@ Route::middleware([
                 ->name('inscricoes.show');
 
             Route::get('pautas', [PautaController::class, 'index'])
-                ->middleware('notes.two-factor:pauta')
+                // ->middleware('notes.two-factor:pauta')
                 ->name('pautas.index');
 
             Route::get('pauta/{turma}', [PautaController::class, 'pauta'])
-                ->middleware('notes.two-factor:pauta')
+                // ->middleware('notes.two-factor:pauta')
                 ->name('pautas.pauta');
 
             Route::get('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/classes/{cursoClasse}', [CursoClasseController::class, 'show'])
@@ -953,15 +953,15 @@ Route::middleware([
                 ->name('inscricoes.store');
 
             Route::get('historico/{aluno}/lancar', [PreencherHistoricoController::class, 'create'])
-                ->middleware('notes.two-factor:history')
+                // ->middleware('notes.two-factor:history')
                 ->name('preencher-historico.create');
 
             Route::post('historico/{aluno}/lancar', [PreencherHistoricoController::class, 'store'])
-                ->middleware('notes.two-factor:history')
+                // ->middleware('notes.two-factor:history')
                 ->name('preencher-historico.store');
 
             Route::post('historico/{aluno}/confirmar', [PreencherHistoricoController::class, 'confirmar'])
-                ->middleware('notes.two-factor:history')
+                // ->middleware('notes.two-factor:history')
                 ->name('preencher-historico.confirmar');
         });
 

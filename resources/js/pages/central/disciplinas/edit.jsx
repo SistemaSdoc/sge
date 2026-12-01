@@ -1,8 +1,13 @@
 import { Head, useForm } from '@inertiajs/react';
+import {
+  index,
+  update,
+} from '@/actions/App/Http/Controllers/Central/DisciplinaController';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { DisciplinaForm } from './components/disciplina-form';
-import { update } from '@/actions/App/Http/Controllers/Central/DisciplinaController';
 
 export default function Edit({ disciplina }) {
+  setMobileHeader({ title: 'Editar disciplina', backUrl: index().url });
   const { put, data, setData, processing, errors } = useForm({
     nome: disciplina.nome,
     sigla: disciplina.sigla ?? '',

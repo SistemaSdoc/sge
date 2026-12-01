@@ -36,6 +36,8 @@ class BancaJuriPapController extends Controller
      */
     public function index(Request $request, GrupoPap $grupoPap): Response
     {
+        $this->authorize('viewInGroup', [BancaJuriPap::class, $grupoPap]);
+
         return Inertia::render(
             'tenant/cursos-tutelados/classes/turnos/turmas/pap/banca/index',
             $this->prepararGrupoPapDetalhePageService->preparar($grupoPap, $request),

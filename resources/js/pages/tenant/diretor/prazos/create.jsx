@@ -36,6 +36,8 @@ import {
 } from '@/components/ui/select';
 import MultipleSelector from '@/components/ui/multiselect';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create({
   disciplinas = [],
@@ -95,6 +97,10 @@ export default function Create({
     });
   };
 
+  setMobileHeader({
+    title: 'Novo Prazo de Provas',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Novo Prazo de Provas" />

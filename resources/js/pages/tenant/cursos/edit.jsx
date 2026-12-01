@@ -1,6 +1,10 @@
 import { useForm } from '@inertiajs/react';
 import { CursoForm } from './components/curso-form';
-import { update } from '@/actions/App/Http/Controllers/Central/CursoController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Central/CursoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({ can = {}, curso }) {
   const { put, data, setData, processing, errors } = useForm({
@@ -8,6 +12,8 @@ export default function Edit({ can = {}, curso }) {
     duracao_anos: curso.duracao_anos,
     descricao: curso.descricao,
   });
+
+  setMobileHeader({ title: 'Editar curso', backUrl: mobileHeaderParent().url });
 
   return (
     <CursoForm

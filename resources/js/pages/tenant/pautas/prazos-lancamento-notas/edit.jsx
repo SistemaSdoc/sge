@@ -24,6 +24,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/pautas';
 
 const PERIODOS = [
   { value: '1', label: '1º Trimestre' },
@@ -152,6 +155,10 @@ export default function Edit({
     });
   };
 
+  setMobileHeader({
+    title: 'Prazos de lançamento de notas',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <div className="mx-auto w-full max-w-4xl px-6 py-6">
       <Head title="Prazos de lançamento de notas" />

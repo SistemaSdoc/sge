@@ -16,7 +16,12 @@ import {
 } from '@/components/ui/select';
 import { BookOpen } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
-import { pauta } from '@/actions/App/Http/Controllers/Tenant/PautaController';
+import {
+  pauta,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/PautaController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/pautas';
 
 export default function TurmasCurso({
   cursoTutelado,
@@ -33,6 +38,10 @@ export default function TurmasCurso({
     });
   };
 
+  setMobileHeader({
+    title: 'Turmas da pauta',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 p-6">
       <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">

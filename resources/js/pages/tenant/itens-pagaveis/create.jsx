@@ -1,6 +1,10 @@
 import { useForm } from '@inertiajs/react';
 import { ItensForm } from './components/itens-form';
-import { store } from '@/actions/App/Http/Controllers/Tenant/ItemPagavelController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/ItemPagavelController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create({ cursosClasse, instituicaoTipo }) {
   const isColegio = instituicaoTipo === 'colegio';
@@ -14,6 +18,10 @@ export default function Create({ cursosClasse, instituicaoTipo }) {
     ativo: true,
   });
 
+  setMobileHeader({
+    title: 'Adicionar item pagável',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <ItensForm
       title="Novo Emolumento Escolar"

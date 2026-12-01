@@ -1,6 +1,10 @@
 import { Head, useForm } from '@inertiajs/react';
-import { store } from '@/actions/App/Http/Controllers/Tenant/UserController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/UserController';
 import { UserForm } from './components/user-form';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create({ roles, currentUser }) {
   const form = useForm({
@@ -11,6 +15,7 @@ export default function Create({ roles, currentUser }) {
     roles: [],
   });
 
+  setMobileHeader({ title: 'Novo usuário', backUrl: mobileHeaderParent().url });
   return (
     <>
       <Head title="Novo usuário" />

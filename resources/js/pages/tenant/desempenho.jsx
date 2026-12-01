@@ -9,6 +9,8 @@ import { VariacaoDisciplinas } from '@/components/desempenho-aluno/variacao-disc
 import { FaltasTrimestre } from '@/components/desempenho-aluno/faltas-trimestre';
 import { PontosFortes } from '@/components/desempenho-aluno/pontos-fortes';
 import { AMelhorar } from '@/components/desempenho-aluno/a-melhorar';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Desempenho({
   evolucao,
@@ -33,6 +35,10 @@ export default function Desempenho({
     );
   };
 
+  setMobileHeader({
+    title: 'Meu Desempenho',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Meu Desempenho" />

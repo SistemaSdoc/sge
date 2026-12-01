@@ -4,6 +4,8 @@ import {
   storeIndependente,
 } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import GrupoPapForm from './components/grupo-pap-form';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function CreateIndependente({
   instituicao,
@@ -72,6 +74,10 @@ export default function CreateIndependente({
     post(storeIndependente(instituicao.id).url);
   };
 
+  setMobileHeader({
+    title: 'Novo grupo PAP',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <form onSubmit={handleSubmit}>
       <GrupoPapForm

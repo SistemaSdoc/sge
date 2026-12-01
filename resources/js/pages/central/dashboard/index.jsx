@@ -1,6 +1,7 @@
 import { usePage, usePoll } from '@inertiajs/react';
 import { DashboardPanel } from '@/components/dashboard-panel';
 import { getGreeting, getTodayFormatted } from '@/utils/greeting';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { GreetingHeader } from './components/greeting-header';
 import { GrowthChart } from './components/growth-chart';
 import { KpiStrip } from './components/kpi-strip';
@@ -25,6 +26,7 @@ export default function CentralDashboard({ dashboard = {} }) {
 
   // Actualiza os números sozinho a cada 30 segundos
   usePoll(30000, { only: ['dashboard'] });
+  setMobileHeader({ title: 'Início' });
 
   const lista = utilizadores.por_instituicao ?? [];
   const utilizadoresPorInstituicao = lista.slice(0, 5).map((item) => ({

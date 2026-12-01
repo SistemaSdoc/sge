@@ -11,6 +11,8 @@ import {
 import { Card, CardDescription, CardHeader } from '@/components/ui/card';
 import FiltrosPrazos from './components/filtros-prazos';
 import PrazosTable from './components/prazos-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const normalizar = (v) => {
   if (!v || v === 'todos' || v === 'todas') return '';
@@ -64,6 +66,10 @@ export default function Index({ prazos, filters, disciplinas }) {
     }
   };
 
+  setMobileHeader({
+    title: 'Gestão de Prazos de Provas',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Gestão de Prazos de Provas" />

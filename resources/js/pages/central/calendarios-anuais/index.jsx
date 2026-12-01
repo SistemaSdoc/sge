@@ -1,16 +1,19 @@
-import { useRef } from 'react';
 import { Head, router } from '@inertiajs/react';
+import { useRef } from 'react';
 import {
   destroy,
   update,
 } from '@/actions/App/Http/Controllers/Central/CalendarioAnualController';
-import { index } from '@/routes/central/dashboard/calendarios-anuais';
 import { useDialog } from '@/hooks/use-dialog';
+import { dashboard } from '@/routes/central';
+import { index } from '@/routes/central/dashboard/calendarios-anuais';
 import { useDrawerStore } from '@/stores/drawer.store';
+import { setMobileHeader } from '@/utils/mobile-header';
 import CalendarioForm from './components/calendario-form';
 import CalendariosTable from './components/calendarios-table';
 
 export default function Index({ calendarios, filters }) {
+  setMobileHeader({ title: 'Calendários anuais', backUrl: dashboard().url });
   const { deleteConfirm } = useDialog();
   const { openDrawer, closeDrawer } = useDrawerStore();
   const replaceInput = useRef(null);

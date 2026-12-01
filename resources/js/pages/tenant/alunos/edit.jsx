@@ -6,6 +6,7 @@ import {
   update,
   index,
 } from '@/actions/App/Http/Controllers/Tenant/AlunoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit() {
   const {
@@ -69,6 +70,8 @@ export default function Edit() {
     setCursoClasseTurnoId(value);
     setTurmaId(undefined);
   };
+
+  setMobileHeader({ title: 'Editar alunos', backUrl: index().url });
 
   return (
     <Form

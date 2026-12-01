@@ -101,6 +101,10 @@ class PrepararGrupoPapDetalhePageService
             'turma' => ['nome' => $turma->nome],
             'tema_status' => $grupoPap->status_aprovacao?->value,
             'total_alunos' => $grupoPap->elementos()->count(),
+            'can' => [
+                'verBanca' => $props['can']['verBanca'],
+                'verListaGrupos' => $user->can('viewAny', GrupoPap::class),
+            ],
         ];
         $props['params'] = [
             'instituicao' => $instituicao->id,

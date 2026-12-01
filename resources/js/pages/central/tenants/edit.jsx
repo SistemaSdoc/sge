@@ -1,8 +1,13 @@
 import { useForm } from '@inertiajs/react';
+import {
+  index,
+  update,
+} from '@/actions/App/Http/Controllers/Central/TenantController';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { TenantForm } from './components/tenant-form';
-import { update } from '@/actions/App/Http/Controllers/Central/TenantController';
 
 export default function Edit({ can = {}, tenant }) {
+  setMobileHeader({ title: 'Editar Instituição', backUrl: index().url });
   const { put, data, setData, processing, errors } = useForm({
     nome: tenant.nome,
     sigla: tenant.sigla,

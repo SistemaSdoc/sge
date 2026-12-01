@@ -14,6 +14,8 @@ import ManageTwoFactor from '@/components/manage-two-factor';
 import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const currentSecurityEdit = () => {
   if (typeof window === 'undefined') {
@@ -34,6 +36,10 @@ export default function Security(props) {
   const passwordInput = useRef(null);
   const currentPasswordInput = useRef(null);
 
+  setMobileHeader({
+    title: 'Configurações de segurança',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Configurações de segurança" />

@@ -17,6 +17,9 @@ import {
 } from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
 import { show } from '@/actions/App/Http/Controllers/Tenant/Colegios/CursoClasseController';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/colegios';
 
 export default function Show({ cursoTutelado, colegio }) {
   const instituicaoId = cursoTutelado.instituicao.id;
@@ -30,6 +33,10 @@ export default function Show({ cursoTutelado, colegio }) {
     );
   };
 
+  setMobileHeader({
+    title: colegio?.nome ?? 'Colégio',
+    backUrl: mobileHeaderDestination.url(colegio.id),
+  });
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
       {/* Header */}

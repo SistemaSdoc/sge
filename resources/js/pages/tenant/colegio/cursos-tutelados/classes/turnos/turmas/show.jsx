@@ -6,7 +6,10 @@ import { Header } from './components/turma-header';
 import { TurmaTabsList } from './components/tabs/tab-list';
 import { usePagination } from '@/hooks/use-pagination';
 import { useDialog } from '@/hooks/use-dialog';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/colegios/cursos/classes';
 
 export default function Show({
   instituicao,
@@ -56,6 +59,13 @@ export default function Show({
     });
   };
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: turma?.data?.nome ?? turma?.nome ?? 'Turma',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
       <Header

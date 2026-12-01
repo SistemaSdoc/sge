@@ -6,7 +6,9 @@ import {
 } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import GrupoPapForm from './components/grupo-pap-form';
 import { useState } from 'react';
-import PapGroupLayout from '@/layouts/pap-group-layout';
+import PapGroupLayout from '@/layouts/pap-group/index';
+import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit() {
   const {
@@ -29,6 +31,16 @@ export default function Edit() {
     form.grupoPap.alunos?.map((id) => String(id)) ?? [],
   );
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Editar grupo PAP',
+    backUrl: mobileHeaderPapShow.url(
+      mobileHeaderPage.grupoPap?.id ??
+        mobileHeaderPage.form?.grupoPap?.id ??
+        mobileHeaderPage.params?.grupoPap ??
+        mobileHeaderPage.grupo?.id,
+    ),
+  });
   return (
     <Form
       action={update({
@@ -79,15 +91,15 @@ export default function Edit() {
   );
 }
 
-Edit.layout = (page) => {
-  const grupoPap = page.props?.form?.grupoPap;
+Edit.layout = (props) => {
+  const grupoPap = props?.form?.grupoPap;
   const grupo = grupoPap
     ? {
         id: grupoPap.id,
         nome: grupoPap.nome_grupo,
-        turma: page.props?.turma,
+        turma: props?.turma,
       }
     : {};
 
-  return <PapGroupLayout grupo={grupo}>{page}</PapGroupLayout>;
+  return [PapGroupLayout, { grupo }];
 };

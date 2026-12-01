@@ -2,6 +2,8 @@ import { Head, Link, router } from '@inertiajs/react';
 import { Lock } from 'lucide-react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { index as dashboard } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { logout } from '@/routes/tenant';
 import {
   Empty,
@@ -42,6 +44,11 @@ const STATUS_MESSAGES = {
 
 export default function AccessDenied({ status }) {
   const messageConfig = STATUS_MESSAGES[status] || STATUS_MESSAGES.inactive;
+
+  setMobileHeader({
+    title: 'Acesso Negado',
+    backUrl: dashboard().url,
+  });
 
   const handleLogout = () => {
     router.flushAll();

@@ -13,6 +13,19 @@ export type NavItem = {
   icon?: string;
   isActive?: boolean;
   disabled?: boolean;
+  mobile_priority?: number | null;
+  short_title?: string | null;
+};
+
+export type NavGroup = {
+  label: string;
+  items: NavItem[];
+};
+
+export type MobileHeader = {
+  title: string;
+  backUrl?: NonNullable<InertiaLinkProps['href']>;
+  backMode?: 'history';
 };
 
 export interface LocalNavItem {

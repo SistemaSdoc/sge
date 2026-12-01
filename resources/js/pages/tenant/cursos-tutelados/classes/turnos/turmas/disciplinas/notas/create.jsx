@@ -1,9 +1,14 @@
 import { useForm } from '@inertiajs/react';
 import LancamentosTable from './components/create/lancamentos-table';
-import { store } from '@/actions/App/Http/Controllers/Tenant/NotaDisciplinaController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/NotaDisciplinaController';
 import { usePagination } from '@/hooks/use-pagination';
 import { usePage } from '@inertiajs/react';
 import { Header } from './components/create/lancamentos-header';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/disciplinas';
 
 export default function Create({
   instituicao,
@@ -14,6 +19,7 @@ export default function Create({
   classeTurnoDisciplina,
   can,
 }) {
+  const mobileHeaderPage = usePage().props;
   const { data } = usePage().props;
   const alunosPagination = usePagination('alunos');
 
@@ -47,6 +53,12 @@ export default function Create({
   };
 
   if (!data?.alunos || data.alunos.data.length === 0) {
+    setMobileHeader({
+      title: 'Lançar notas',
+      backUrl: mobileHeaderDestination.url(
+        mobileHeaderPage.params ?? mobileHeaderPage,
+      ),
+    });
     return (
       <div className="flex justify-center py-20">
         <span className="text-sm text-muted-foreground">

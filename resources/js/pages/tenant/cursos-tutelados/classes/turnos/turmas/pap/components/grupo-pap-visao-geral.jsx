@@ -27,7 +27,7 @@ export function GrupoPapVisaoGeral({
     tema: temaUrl.url(params),
     trabalho: trabalhoUrl.url(params),
     integrantes: elementosUrl.url(params),
-    banca: bancaUrl.url(params),
+    banca: can?.verBanca ? bancaUrl.url(params) : null,
   };
 
   return (

@@ -6,6 +6,7 @@ import { ProximosEventos } from './components/proximos-eventos';
 import { getGreeting, getTodayFormatted } from '@/utils/greeting';
 import { usePage } from '@inertiajs/react';
 import { DashboardPanel } from '@/components/dashboard-panel';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function DirectorDashboard({
   metricas = [],
@@ -17,6 +18,8 @@ export default function DirectorDashboard({
   const todayFormatted = getTodayFormatted();
   const { auth } = usePage().props;
   const acoesComPendencias = accoes.filter((acao) => Number(acao.count) > 0);
+
+  setMobileHeader({ title: 'Dashboard' });
 
   return (
     <div className="space-y-6 p-6">
