@@ -8,7 +8,7 @@ function Trabalho(props) {
   const mobileHeaderPage = usePage().props;
 
   setMobileHeader({
-    title: 'Trabalho PAP',
+    title: 'Trabalho',
     backUrl: mobileHeaderPapShow.url(
       mobileHeaderPage.grupoPap?.id ??
         mobileHeaderPage.form?.grupoPap?.id ??

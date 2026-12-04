@@ -194,7 +194,7 @@ export function TrabalhoPap({
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <header className="space-y-1">
             <h1 className="text-lg font-semibold tracking-tight">
-              Trabalho PAP
+              Trabalho
             </h1>
 
             <p className="text-sm text-muted-foreground">

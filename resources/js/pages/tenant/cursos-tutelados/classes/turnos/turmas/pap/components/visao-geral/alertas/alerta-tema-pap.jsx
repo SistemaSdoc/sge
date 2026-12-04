@@ -27,6 +27,8 @@ export function AlertaTemaPap({ grupoPap, can, params }) {
   const isReprovado = estado === tema.reprovado.value;
   const aguardandoAnalisePeloTutor =
     estado === tema.submetido.value && Boolean(can?.aprovarComoTutor);
+  const aguardandoAnalisePelaCoordenacao =
+    estado === tema.pendente.value && Boolean(can?.aprovar);
 
   if (aguardandoAnalisePeloTutor) {
     return (
@@ -47,6 +49,37 @@ export function AlertaTemaPap({ grupoPap, can, params }) {
           >
             <Link href={temaUrl.url(params)}>
               Ver versão submetida
+              <ArrowRight
+                aria-hidden="true"
+                strokeWidth={1.75}
+                className="size-3.5 shrink-0 transform-gpu text-foreground underline-offset-4 transition-transform duration-200 ease-in-out group-hover:-rotate-45"
+              />
+            </Link>
+          </Button>
+        </AlertAction>
+      </Alert>
+    );
+  }
+
+  if (aguardandoAnalisePelaCoordenacao) {
+    return (
+      <Alert variant="warning">
+        <AlertCircle className="size-4" />
+        <AlertTitle>Tema submetido à coordenação</AlertTitle>
+
+        <AlertDescription>
+          O professor tutor encaminhou o tema para análise da coordenação.
+        </AlertDescription>
+
+        <AlertAction>
+          <Button
+            variant="link"
+            size="xs"
+            className="group justify-center gap-1.5 underline underline-offset-4"
+            asChild
+          >
+            <Link href={temaUrl.url(params)}>
+              Ver tema submetido
               <ArrowRight
                 aria-hidden="true"
                 strokeWidth={1.75}
