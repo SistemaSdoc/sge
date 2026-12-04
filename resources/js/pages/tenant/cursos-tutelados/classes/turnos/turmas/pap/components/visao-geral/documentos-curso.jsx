@@ -1,18 +1,26 @@
 import { ExternalLink } from 'lucide-react';
 import { PDF } from '@/components/icons/pdf';
 import { Button } from '@/components/ui/button';
+import { urlDocumentoPap } from '@/utils/pap-group-routes';
 
-export function DocumentosCurso({ grupoPap }) {
+export function DocumentosCurso({
+  grupoPap,
+  params,
+  routeContext = 'instituicao',
+}) {
   const documentos = [
     {
+      tipo: 'criterios-pap',
       titulo: 'Critérios PAP',
       url: grupoPap?.criterios_pap_url,
     },
     {
+      tipo: 'manual-pt',
       titulo: 'Manual de PT',
       url: grupoPap?.manual_pt_url,
     },
     {
+      tipo: 'estrutura-trabalho-pap',
       titulo: 'Estrutura do trabalho PAP',
       url: grupoPap?.estrutura_trabalho_pap_url,
     },
@@ -38,7 +46,15 @@ export function DocumentosCurso({ grupoPap }) {
               className="group w-full justify-between"
               asChild
             >
-              <a href={documento.url} target="_blank" rel="noreferrer">
+              <a
+                href={urlDocumentoPap('visualizar', routeContext, {
+                  ...params,
+                  grupoPap: grupoPap.id,
+                  documento: documento.tipo,
+                })}
+                target="_blank"
+                rel="noreferrer"
+              >
                 <PDF className="h-4 w-auto shrink-0" aria-hidden="true" />
 
                 <span>{documento.titulo}</span>

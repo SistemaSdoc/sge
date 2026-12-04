@@ -13,6 +13,7 @@ export function BancaTable({
   hasActionsColumn,
   canAtualizarBanca,
   canRemoverBanca,
+  routeContext = 'instituicao',
   onRemove,
 }) {
   return (
@@ -36,6 +37,7 @@ export function BancaTable({
             hasActionsColumn={hasActionsColumn}
             canAtualizarBanca={canAtualizarBanca}
             canRemoverBanca={canRemoverBanca}
+            routeContext={routeContext}
             onRemove={() => onRemove(jurado)}
           />
         ))}

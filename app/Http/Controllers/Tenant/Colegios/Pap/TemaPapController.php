@@ -111,7 +111,7 @@ class TemaPapController extends Controller
 
         $grupoPap->update($validated);
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
             ->with('success', 'Tema atualizado com sucesso.');
     }
 }

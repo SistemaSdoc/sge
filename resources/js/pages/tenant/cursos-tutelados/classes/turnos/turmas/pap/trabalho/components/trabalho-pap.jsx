@@ -183,19 +183,11 @@ export function TrabalhoPap({
     rotas.downloadCorrecao.url({ ...params, feedbackId });
 
   return (
-    <main
-      className={
-        contexto === 'colegio'
-          ? 'w-full pb-8'
-          : 'mx-auto w-full max-w-6xl px-4 pt-4 pb-8 sm:px-6 sm:pt-6'
-      }
-    >
+    <main className="mx-auto w-full max-w-6xl px-4 pt-4 pb-8 sm:px-6 sm:pt-6">
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <header className="space-y-1">
-            <h1 className="text-lg font-semibold tracking-tight">
-              Trabalho
-            </h1>
+            <h1 className="text-lg font-semibold tracking-tight">Trabalho</h1>
 
             <p className="text-sm text-muted-foreground">
               {grupoPap?.nome_grupo

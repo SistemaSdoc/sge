@@ -1,6 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
 import { AlertCircle, ArrowRight } from 'lucide-react';
-import { show as trabalhoUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/Trabalho/TrabalhoPapController';
 import {
   Alert,
   AlertAction,
@@ -8,8 +7,15 @@ import {
   AlertTitle,
 } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
-export function AlertaTrabalhoPap({ grupoPap, trabalho, params, can = {} }) {
+export function AlertaTrabalhoPap({
+  grupoPap,
+  trabalho,
+  params,
+  can = {},
+  routeContext = 'instituicao',
+}) {
   const { trabalho: estadosTrabalho } = usePage().props.papStatuses;
 
   const versoes = trabalho?.versoes ?? [];
@@ -42,7 +48,7 @@ export function AlertaTrabalhoPap({ grupoPap, trabalho, params, can = {} }) {
             className="group justify-center gap-1.5 underline underline-offset-4"
             asChild
           >
-            <Link href={trabalhoUrl.url(params)}>
+            <Link href={urlGrupoPap('trabalho', routeContext, params)}>
               Submeter trabalho
               <ArrowRight
                 aria-hidden="true"
@@ -83,7 +89,7 @@ export function AlertaTrabalhoPap({ grupoPap, trabalho, params, can = {} }) {
             className="group justify-center gap-1.5 underline underline-offset-4"
             asChild
           >
-            <Link href={trabalhoUrl.url(params)}>
+            <Link href={urlGrupoPap('trabalho', routeContext, params)}>
               Ver versão submetida
               <ArrowRight
                 aria-hidden="true"
@@ -141,7 +147,7 @@ export function AlertaTrabalhoPap({ grupoPap, trabalho, params, can = {} }) {
           className="group justify-center gap-1.5 underline underline-offset-4"
           asChild
         >
-          <Link href={trabalhoUrl.url(params)}>
+          <Link href={urlGrupoPap('trabalho', routeContext, params)}>
             {reprovado ? 'Ver trabalho' : 'Ver correções'}
             <ArrowRight
               aria-hidden="true"

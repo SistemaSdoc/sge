@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { AlertCircle, ArrowRight } from 'lucide-react';
-import { create as adicionarJurado } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
-import { index as bancaUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
+import { create as adicionarJuradoColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/BancaJuriPapController';
+import { create as adicionarJuradoInstituicao } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
 import {
   Alert,
   AlertAction,
@@ -10,11 +10,17 @@ import {
 } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useDialog } from '@/hooks/use-dialog';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
 const obterTotal = (paginacao) =>
   Number.isInteger(paginacao?.meta?.total) ? paginacao.meta.total : null;
 
-export function AlertaBancaPap({ banca, can, params }) {
+export function AlertaBancaPap({
+  banca,
+  can,
+  params,
+  routeContext = 'instituicao',
+}) {
   const { alert } = useDialog();
   /** A política `viewInGroup` impede alunos de consultar a banca. */
   const podeVerBanca = Boolean(can?.verBanca);
@@ -28,8 +34,10 @@ export function AlertaBancaPap({ banca, can, params }) {
     podeAdicionar || Boolean(can?.banca?.createQuandoDataDefinida);
 
   const href = podeAdicionar
-    ? adicionarJurado.url(params)
-    : bancaUrl.url(params);
+    ? routeContext === 'colegio'
+      ? adicionarJuradoColegio.url(params)
+      : adicionarJuradoInstituicao.url(params)
+    : urlGrupoPap('banca', routeContext, params);
 
   const alertarDataDefesaNecessaria = () =>
     alert({

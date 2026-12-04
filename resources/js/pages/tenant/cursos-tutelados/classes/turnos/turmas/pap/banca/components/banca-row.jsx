@@ -8,6 +8,7 @@ export function BancaRow({
   hasActionsColumn,
   canAtualizarBanca,
   canRemoverBanca,
+  routeContext = 'instituicao',
   onRemove,
 }) {
   return (
@@ -22,6 +23,7 @@ export function BancaRow({
           params={params}
           canAtualizarBanca={canAtualizarBanca}
           canRemoverBanca={canRemoverBanca}
+          routeContext={routeContext}
           onRemove={onRemove}
         />
       )}

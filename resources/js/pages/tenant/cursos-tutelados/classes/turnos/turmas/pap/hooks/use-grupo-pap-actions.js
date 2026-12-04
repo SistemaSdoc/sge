@@ -1,9 +1,11 @@
 import { router } from '@inertiajs/react';
 import { destroy as destroyJurado } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
+import { destroy as destroyJuradoColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/BancaJuriPapController';
 import {
   destroy as destroyIntegrante,
   actualizarNota as actualizarNotaAction,
 } from '@/actions/App/Http/Controllers/Tenant/Pap/ElementoGrupoPapController';
+import { actualizarNota as actualizarNotaColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/ElementoGrupoPapController';
 import {
   edit,
   destroy as destroyGrupoPap,
@@ -12,7 +14,7 @@ import { create as createTema } from '@/actions/App/Http/Controllers/Tenant/Pap/
 import { useDialog } from '@/hooks/use-dialog';
 
 /** Fornece as acções de gestão e avaliação de um grupo PAP. */
-export function useGrupoPapActions(params) {
+export function useGrupoPapActions(params, routeContext = 'instituicao') {
   const { deleteConfirm } = useDialog();
 
   /** Abre o formulário de edição do grupo PAP. */
@@ -57,13 +59,16 @@ export function useGrupoPapActions(params) {
 
   /** Pede confirmação antes de remover o professor da banca de defesa. */
   const removerJurado = (jurado) => {
+    const rotaRemoverJurado =
+      routeContext === 'colegio' ? destroyJuradoColegio : destroyJurado;
+
     deleteConfirm({
       title: 'Remover professor da banca de defesa?',
       description: `${jurado.nome} deixará de fazer parte da banca de defesa deste grupo PAP.`,
       confirmLabel: 'Remover da banca de defesa',
       confirmFn: () =>
         router.delete(
-          destroyJurado.url({
+          rotaRemoverJurado.url({
             ...params,
             bancaJuriPap: jurado.id,
           }),
@@ -73,8 +78,11 @@ export function useGrupoPapActions(params) {
 
   /** Regista a nota individual de um elemento do grupo. */
   const actualizarNota = (payload, options = {}) => {
+    const rotaActualizarNota =
+      routeContext === 'colegio' ? actualizarNotaColegio : actualizarNotaAction;
+
     router.put(
-      actualizarNotaAction.url({
+      rotaActualizarNota.url({
         ...params,
         elementoGrupoPap: payload.elementoId,
       }),

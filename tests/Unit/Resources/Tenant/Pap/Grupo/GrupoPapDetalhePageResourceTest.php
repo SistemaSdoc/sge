@@ -38,7 +38,7 @@ it('returns the complete group detail page props contract', function (): void {
         public function can(string $ability, mixed $arguments = []): bool
         {
             if ($ability === 'viewInGroup') {
-                return true;
+                return false;
             }
 
             return in_array($ability, $this->permissions, true);
@@ -68,6 +68,7 @@ it('returns the complete group detail page props contract', function (): void {
         'instituicaoTutora' => (new Instituicao)->forceFill(['id' => 'instituicao-1']),
         'historico' => collect(),
         'trabalho' => null,
+        'canViewBanca' => true,
         'detalhes' => [
             'banca' => new LengthAwarePaginator(collect(), 0, 10, 1, ['path' => '/']),
             'elementos' => new LengthAwarePaginator(collect(), 0, 10, 1, ['path' => '/']),
@@ -96,10 +97,10 @@ it('returns the complete group detail page props contract', function (): void {
         'id' => 12,
         'nome_grupo' => 'Grupo PAP',
         'tema_grupo' => 'Tema de teste',
-    ])->and($props['banca']->resource)->toBeInstanceOf(LengthAwarePaginator::class)
-        ->and($props['banca']->resource->total())->toBe(0)
-        ->and($props['elementos']->resource)->toBeInstanceOf(LengthAwarePaginator::class)
-        ->and($props['elementos']->resource->total())->toBe(0)
+    ])->and($props['banca']['data'])->toBe([])
+        ->and($props['banca']['meta']['total'])->toBe(0)
+        ->and($props['elementos']['data'])->toBe([])
+        ->and($props['elementos']['meta']['total'])->toBe(0)
         ->and($props['cartoesResumo'])->toBe([
             [
                 'chave' => 'tema',
@@ -148,6 +149,7 @@ it('returns the complete group detail page props contract', function (): void {
 
     expect($props['can']['definirData'])->toBeFalse()
         ->and($props['can']['coordenacaoTutora'])->toBeTrue()
+        ->and($props['can']['verBanca'])->toBeTrue()
         ->and($props['can']['definirDataQuandoTemaAprovado'])->toBeTrue()
         ->and($props['can']['banca']['create'])->toBeFalse()
         ->and($props['can']['banca']['createQuandoDataDefinida'])->toBeTrue();

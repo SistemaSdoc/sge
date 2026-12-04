@@ -80,11 +80,11 @@ class AprovarTrabalhoPapController extends Controller
         );
 
         if (! $resultado) {
-            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.trabalho', $params)
                 ->withErrors(['trabalho' => 'O trabalho não está disponível para análise da coordenação.']);
         }
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.trabalho', $params)
             ->with('toast', [
                 'type' => 'success',
                 'message' => 'Trabalho aprovado com sucesso.',

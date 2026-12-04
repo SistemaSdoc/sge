@@ -1,12 +1,10 @@
 import { Form, useForm, usePage } from '@inertiajs/react';
-import {
-  index as bancaIndex,
-  update,
-} from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
+import { update } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
+import { update as updateColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/BancaJuriPapController';
 import { BancaJuriForm } from './components/banca-juri-form';
 import PapGroupLayout from '@/layouts/pap-group/index';
-import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
 import { setMobileHeader } from '@/utils/mobile-header';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
 export default function Edit() {
   const {
@@ -19,37 +17,40 @@ export default function Edit() {
     bancaJuriPap,
     professores,
     funcoes,
+    params: routeParams,
+    routeContext = 'instituicao',
   } = usePage().props;
+  const params = routeParams ?? {
+    instituicao: instituicao.id,
+    cursoTutelado: cursoTutelado.id,
+    cursoClasse: cursoClasse.id,
+    cursoClasseTurno: cursoClasseTurno.id,
+    turma: turma.id,
+    grupoPap: grupoPap.id,
+  };
+  const rotas =
+    routeContext === 'colegio' ? { update: updateColegio } : { update };
 
   const { data, setData, errors, processing } = useForm({
     professor_id: bancaJuriPap.professor_id ?? '',
+    professor_externo_tenant_id: bancaJuriPap.professor_externo_tenant_id ?? '',
     funcao: bancaJuriPap.funcao ?? '',
   });
 
-  const mobileHeaderPage = usePage().props;
   setMobileHeader({
     title: 'Editar banca',
-    backUrl: mobileHeaderPapShow.url(
-      mobileHeaderPage.grupoPap?.id ??
-        mobileHeaderPage.form?.grupoPap?.id ??
-        mobileHeaderPage.params?.grupoPap ??
-        mobileHeaderPage.grupo?.id,
-    ),
+    backUrl: urlGrupoPap('banca', routeContext, params),
   });
   return (
     <Form
-      {...update.form({
-        instituicao: instituicao.id,
-        cursoTutelado: cursoTutelado.id,
-        cursoClasse: cursoClasse.id,
-        cursoClasseTurno: cursoClasseTurno.id,
-        turma: turma.id,
-        grupoPap: grupoPap.id,
+      {...rotas.update.form({
+        ...params,
         bancaJuriPap: bancaJuriPap.id,
       })}
       transform={(formData) => ({
         ...formData,
         professor_id: data.professor_id,
+        professor_externo_tenant_id: data.professor_externo_tenant_id,
         funcao: data.funcao,
       })}
     >
@@ -65,11 +66,14 @@ export default function Edit() {
           description="Altere o professor ou a função atribuída na banca de defesa do grupo PAP."
           submitLabel="Salvar alterações"
           processingLabel="A salvar alterações..."
-          backUrl={bancaIndex.url(grupoPap.id)}
+          backUrl={urlGrupoPap('banca', routeContext, params)}
         />
       )}
     </Form>
   );
 }
 
-Edit.layout = (props) => [PapGroupLayout, { grupo: props?.grupoPap ?? {} }];
+Edit.layout = (props) => [
+  PapGroupLayout,
+  { grupo: props?.grupo ?? props?.grupoPap ?? {} },
+];

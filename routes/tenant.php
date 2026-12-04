@@ -591,15 +591,19 @@ Route::middleware([
             Route::prefix('instituicoes/{instituicao}/pap')->group(function () {
                 Route::get('create', [GrupoPapController::class, 'createIndependente'])
                     ->name('grupos-pap.create');
+
                 Route::post('/', [GrupoPapController::class, 'storeIndependente'])
                     ->name('grupos-pap.store');
 
                 Route::get('classes', [GrupoPapController::class, 'classes'])
                     ->name('grupos-pap.classes');
+
                 Route::get('turnos', [GrupoPapController::class, 'turnos'])
                     ->name('grupos-pap.turnos');
+
                 Route::get('turmas', [GrupoPapController::class, 'turmas'])
                     ->name('grupos-pap.turmas');
+
                 Route::get('form-options', [GrupoPapController::class, 'formOptions'])
                     ->name('grupos-pap.form-options');
             });

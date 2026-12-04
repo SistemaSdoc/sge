@@ -1,18 +1,15 @@
 import { Link, usePage } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
-import { index as indesJurados } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
-import { index as elementosUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/ElementoGrupoPapController';
-import documentosUrl from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapDocumentosController';
-import { index as temaUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/TemaPapController';
-import { show as trabalhoUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/Trabalho/TrabalhoPapController';
 import { AnimatedTrash2 } from '@/components/icons/animated-trash2';
 import { Button } from '@/components/ui/button';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
 export function AccoesRapidas({
   grupoPap,
   trabalho,
   params,
   can,
+  routeContext = 'instituicao',
   onEdit,
   onDefinirTema,
   onAgendarDefesa,
@@ -35,11 +32,11 @@ export function AccoesRapidas({
     },
     {
       label: 'Ver integrantes deste grupo',
-      href: elementosUrl.url(params),
+      href: urlGrupoPap('integrantes', routeContext, params),
     },
-    can?.banca?.create && {
+    can?.verBanca && {
       label: 'Ver integrantes da banca',
-      href: indesJurados.url(params),
+      href: urlGrupoPap('banca', routeContext, params),
     },
     can?.definirTema && {
       label: 'Definir tema',
@@ -51,7 +48,7 @@ export function AccoesRapidas({
     },
     podeSubmeterTrabalho && {
       label: 'Submeter trabalho',
-      href: trabalhoUrl.url(params),
+      href: urlGrupoPap('trabalho', routeContext, params),
     },
     can?.delete && {
       label: 'Remover grupo',

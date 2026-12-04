@@ -54,7 +54,7 @@ class AprovarTrabalhoPapController extends Controller
         );
 
         if (! $trabalho || ! $trabalho->podeSerAnalisadoPeloTutor()) {
-            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.trabalho', $params)
                 ->withErrors(['trabalho' => 'O trabalho não está disponível para análise do tutor.']);
         }
 
@@ -64,7 +64,7 @@ class AprovarTrabalhoPapController extends Controller
             $validated['comentario'] ?? null,
         );
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.trabalho', $params)
             ->with('toast', [
                 'type' => 'success',
                 'message' => 'Trabalho enviado para a coordenação.',

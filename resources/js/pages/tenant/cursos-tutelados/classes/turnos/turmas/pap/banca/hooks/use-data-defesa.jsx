@@ -1,7 +1,12 @@
 import { useDialog } from '@/hooks/use-dialog';
 import { DefinirDataDefesaForm } from '../components/definir-data-defesa-form';
 
-export function useDataDefesa(grupoPap, params, canDefinirData = false) {
+export function useDataDefesa(
+  grupoPap,
+  params,
+  canDefinirData = false,
+  routeContext = 'instituicao',
+) {
   const { alert, openForm } = useDialog();
 
   const openDialog = () => {
@@ -19,7 +24,13 @@ export function useDataDefesa(grupoPap, params, canDefinirData = false) {
     openForm({
       title: 'Definir data da defesa',
       size: 'md',
-      content: <DefinirDataDefesaForm grupoPap={grupoPap} params={params} />,
+      content: (
+        <DefinirDataDefesaForm
+          grupoPap={grupoPap}
+          params={params}
+          routeContext={routeContext}
+        />
+      ),
     });
   };
 

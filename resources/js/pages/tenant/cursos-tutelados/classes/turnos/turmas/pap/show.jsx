@@ -2,9 +2,8 @@ import PapGroupLayout from '@/layouts/pap-group/index';
 import { GrupoPapCabecalho } from './components/grupo-pap-cabecalho';
 import { GrupoPapVisaoGeral } from './components/grupo-pap-visao-geral';
 import { useGrupoPapActions } from './hooks/use-grupo-pap-actions';
-import { index as mobileHeaderPapIndex } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
-import { usePage } from '@inertiajs/react';
 import { setMobileHeader } from '@/utils/mobile-header';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
 export default function Show({
   grupoPap,
@@ -14,16 +13,16 @@ export default function Show({
   cartoesResumo,
   can,
   params,
+  routeContext = 'instituicao',
 }) {
-  const { editarGrupo, definirTema, removerGrupo } = useGrupoPapActions(params);
-
-  const mobileHeaderPage = usePage().props;
+  const { editarGrupo, definirTema, removerGrupo } = useGrupoPapActions(
+    params,
+    routeContext,
+  );
 
   setMobileHeader({
     title: 'Visão Geral',
-    backUrl: mobileHeaderPapIndex.url(
-      mobileHeaderPage.params ?? mobileHeaderPage,
-    ),
+    backUrl: urlGrupoPap('overview', routeContext, params),
   });
 
   return (
@@ -42,6 +41,7 @@ export default function Show({
         cartoesResumo={cartoesResumo}
         can={can}
         params={params}
+        routeContext={routeContext}
         onEdit={editarGrupo}
         onDefinirTema={definirTema}
         onDelete={removerGrupo}

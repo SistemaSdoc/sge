@@ -3,25 +3,17 @@ import { usePagination } from '@/hooks/use-pagination';
 import { BancaCard } from './components/banca-card';
 import { CardDefesa } from './components/card-defesa';
 import { useGrupoPapActions } from '../hooks/use-grupo-pap-actions';
-import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
-import { usePage } from '@inertiajs/react';
 import { setMobileHeader } from '@/utils/mobile-header';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
-function Banca({ grupoPap, params, banca, can }) {
+function Banca({ grupoPap, params, banca, can, routeContext = 'instituicao' }) {
   const bancaPagination = usePagination('banca');
 
-  const { removerJurado } = useGrupoPapActions(params);
-
-  const mobileHeaderPage = usePage().props;
+  const { removerJurado } = useGrupoPapActions(params, routeContext);
 
   setMobileHeader({
     title: 'Banca',
-    backUrl: mobileHeaderPapShow.url(
-      mobileHeaderPage.grupoPap?.id ??
-        mobileHeaderPage.form?.grupoPap?.id ??
-        mobileHeaderPage.params?.grupoPap ??
-        mobileHeaderPage.grupo?.id,
-    ),
+    backUrl: urlGrupoPap('overview', routeContext, params),
   });
 
   return (
@@ -33,11 +25,17 @@ function Banca({ grupoPap, params, banca, can }) {
           pagination={banca}
           onPageChange={bancaPagination.handlePageChange}
           can={can}
+          routeContext={routeContext}
         />
       </div>
 
       <div className="min-w-0 xl:col-span-3">
-        <CardDefesa grupoPap={grupoPap} params={params} can={can} />
+        <CardDefesa
+          grupoPap={grupoPap}
+          params={params}
+          can={can}
+          routeContext={routeContext}
+        />
       </div>
     </div>
   );

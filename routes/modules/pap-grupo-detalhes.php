@@ -36,6 +36,9 @@ Route::prefix('pap/grupos/{grupoPap}')
         Route::get('/documentos/{documento}/download', [GrupoPapDocumentosController::class, 'download'])
             ->name('documentos.download');
 
+        Route::get('/documentos/{documento}/visualizar', [GrupoPapDocumentosController::class, 'visualizar'])
+            ->name('documentos.visualizar');
+
         Route::get('/historico', GrupoPapHistoricoController::class)
             ->name('historico');
 

@@ -54,7 +54,7 @@ class HandleInertiaRequests extends Middleware
                     'id' => $user->id,
                     'nome' => $user->nome,
                     'email' => $user->email,
-                    'avatar' => $user->avatar,
+                    'avatar' => $user->avatar_url,
                 ] : null,
             ],
             'papStatuses' => fn () => [

@@ -33,6 +33,7 @@ use App\Services\Tenant\AprovacaoTemaService;
 use App\Services\Tenant\CrossTenantAccessService;
 use App\Services\Tenant\CursoTuteladoViewService;
 use App\Services\Tenant\GrupoPapViewService;
+use App\Services\Tenant\Pap\DocumentoPapConteudoService;
 use App\Services\Tenant\Tutela\Data\InstituicaoTutoraData;
 use App\Services\Tenant\Tutela\TutelaService;
 use App\Services\Tenant\Tutela\TutelaTenantService;
@@ -182,8 +183,11 @@ test('tutor consegue validar acesso ao colegio com vinculo activo', function ():
         ->and($this->vinculo->fresh()->status)->toBe(TutelaStatus::ACTIVO);
 });
 
-test('o colegio usa os documentos do curso tutelado da instituicao tutora quando o curso externo nao tem ficheiros locais', function (): void {
+test('o colegio usa os documentos da instituicao tutora quando a copia local nao existe', function (): void {
     $fixture = createPapFixtureForIsolationTest($this->tenantColegio, $this->vinculo->id, 'aprovado');
+    $this->tenantColegio->run(fn () => $fixture['cursoTutelado']->update([
+        'criterios_pap_path' => 'cursos-tutelados/colegio/copia-inexistente.pdf',
+    ]));
     $this->vinculo->update([
         'curso_tutelado_tutelado_id' => $fixture['cursoTutelado']->id,
         'curso_id' => $fixture['curso']->id,
@@ -222,10 +226,13 @@ test('o colegio usa os documentos do curso tutelado da instituicao tutora quando
     $this->tenantColegio->run(function () use ($fixture): void {
         $resource = new ShowResource($fixture['grupo']);
         $data = $resource->toArray(request());
+        $conteudoDocumento = app(DocumentoPapConteudoService::class)
+            ->obterConteudo($fixture['cursoTutelado'], 'criterios_pap_path');
 
         expect($data['criterios_pap_url'])->not->toBeNull()
             ->and($data['manual_pt_url'])->not->toBeNull()
-            ->and($data['estrutura_trabalho_pap_url'])->not->toBeNull();
+            ->and($data['estrutura_trabalho_pap_url'])->not->toBeNull()
+            ->and($conteudoDocumento)->toBe('conteudo-criterios');
     });
 });
 

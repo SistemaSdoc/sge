@@ -137,11 +137,11 @@ class ReprovarTemaPapController extends Controller
         );
 
         if (! $resultado) {
-            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
                 ->withErrors(['grupo' => 'Este tema não pode ser reprovado neste momento.']);
         }
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
             ->with('success', 'Tema reprovado com sucesso.');
     }
 }

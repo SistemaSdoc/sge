@@ -9,14 +9,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\GrupoPap\StoreRequest;
 use App\Http\Requests\Tenant\Pap\Defesa\DefinirDataDefesaRequest;
 use App\Http\Resources\Tenant\GrupoPap\IndexResource;
-use App\Http\Resources\Tenant\Pap\Grupo\BancaJuriPapResource;
-use App\Http\Resources\Tenant\Pap\Grupo\ElementoGrupoPapResource;
-use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapDetalheResource;
+use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapDetalhePageResource;
 use App\Http\Resources\Tenant\Pap\Tema\TemaPapRevisaoResource;
 use App\Models\Central\AnoLectivo;
 use App\Models\Central\CursoTuteladoShared;
 use App\Models\Central\Tenant;
-use App\Models\Tenant\BancaJuriPap;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -37,8 +34,7 @@ class GrupoPapController extends Controller
     public function __construct(
         private readonly DefinirDataDefesa $definirDataDefesa,
         private readonly PrepararDetalheGrupoPapService $prepararDetalheGrupoPapService,
-    ) {
-    }
+    ) {}
 
     /**
      * Lista os grupos PAP visíveis ao utilizador do colégio.
@@ -62,13 +58,13 @@ class GrupoPapController extends Controller
             'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.curso:id,nome',
             'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao:id,nome',
             'elementos.aluno.inscricao.candidato:id,nome',
-        ])->when($instituicaoId, fn($query) => $query->whereHas(
-                'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso',
-                fn($query) => $query->where('instituicao_id', $instituicaoId)
-            ))
-            ->when($anoLectivoId, fn($query) => $query->whereHas(
+        ])->when($instituicaoId, fn ($query) => $query->whereHas(
+            'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso',
+            fn ($query) => $query->where('instituicao_id', $instituicaoId)
+        ))
+            ->when($anoLectivoId, fn ($query) => $query->whereHas(
                 'turma',
-                fn($query) => $query->where('ano_lectivo_id', $anoLectivoId)
+                fn ($query) => $query->where('ano_lectivo_id', $anoLectivoId)
             ))
             ->latest()->paginate(10)->withQueryString();
 
@@ -129,6 +125,7 @@ class GrupoPapController extends Controller
         string $cursoClasseTurno,
         string $turma,
         string $grupoPap,
+        string $papSection = 'overview',
     ) {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
@@ -140,6 +137,8 @@ class GrupoPapController extends Controller
         $isReadOnlyCourseSecretary = $user->hasRole('Secretario do Curso');
 
         $canApprovePapTheme = $user->can('grupopap.aprovar');
+        $canReviewWorkAsCoordination = ! $user->hasAnyRole(['Director', 'Subdirector'])
+            && $canApprovePapTheme;
         $canDefineDefenseDate = $user->can('grupopap.definirData');
         $canBancaCreate = $user->can('bancajuripap.create');
         $canBancaUpdate = $user->can('bancajuripap.update');
@@ -152,28 +151,57 @@ class GrupoPapController extends Controller
             ->where('status', 'activo')
             ->firstOrFail();
 
+        $canViewBanca = ! $user->hasRole('Aluno')
+            && $shared->curso_id !== null
+            && CursoTutelado::query()
+                ->where('tipo_tutela', 'propria')
+                ->whereHas('instituicaoCurso', fn ($query) => $query
+                    ->where('instituicao_id', $user->instituicao_id)
+                    ->where('curso_id', $shared->curso_id))
+                ->exists();
+
         if ($isReadOnlyCourseSecretary) {
             abort_unless(
                 $user->instituicao?->tipo === 'instituto'
-                && $shared->curso_id !== null
-                && $user->cursosSecretariados()
-                    ->whereHas('instituicaoCurso', fn($query) => $query->where('curso_id', $shared->curso_id))
-                    ->exists(),
+                    && $shared->curso_id !== null
+                    && $user->cursosSecretariados()
+                        ->whereHas('instituicaoCurso', fn ($query) => $query->where('curso_id', $shared->curso_id))
+                        ->exists(),
                 404,
             );
         }
 
         $tenantTutelado = Tenant::query()->findOrFail($shared->tenant_tutelado_id);
 
-        return $tenantTutelado->run(function () use ($user, $instituicao, $colegio, $cursoTutelado, $cursoClasse, $cursoClasseTurno, $turma, $grupoPap, $shared, $isReadOnlyCourseSecretary, $canApprovePapTheme, $canDefineDefenseDate, $canBancaCreate, $canBancaUpdate, $canBancaDelete, $canAtualizarNota, ) {
+        return $tenantTutelado->run(function () use (
+            $user,
+            $instituicao,
+            $colegio,
+            $cursoTutelado,
+            $cursoClasse,
+            $cursoClasseTurno,
+            $turma,
+            $grupoPap,
+            $papSection,
+            $shared,
+            $isReadOnlyCourseSecretary,
+            $canApprovePapTheme,
+            $canReviewWorkAsCoordination,
+            $canViewBanca,
+            $canDefineDefenseDate,
+            $canBancaCreate,
+            $canBancaUpdate,
+            $canBancaDelete,
+            $canAtualizarNota,
+        ) {
             $colegioModel = Instituicao::findOrFail($colegio);
 
             $cursoTuteladoModel = CursoTutelado::query()
                 ->whereKey($cursoTutelado)
-                ->whereHas('instituicaoCurso', fn($query) => $query->where('instituicao_id', $colegioModel->id))
-                ->when($isReadOnlyCourseSecretary, fn($query) => $query->whereHas(
+                ->whereHas('instituicaoCurso', fn ($query) => $query->where('instituicao_id', $colegioModel->id))
+                ->when($isReadOnlyCourseSecretary, fn ($query) => $query->whereHas(
                     'instituicaoCurso',
-                    fn($query) => $query->where('curso_id', $shared->curso_id),
+                    fn ($query) => $query->where('curso_id', $shared->curso_id),
                 ))
                 ->firstOrFail();
 
@@ -208,11 +236,14 @@ class GrupoPapController extends Controller
                 $user,
                 $isReadOnlyCourseSecretary,
                 $canApprovePapTheme,
+                $canReviewWorkAsCoordination,
+                $canViewBanca,
                 $canDefineDefenseDate,
                 $canBancaCreate,
                 $canBancaUpdate,
                 $canBancaDelete,
                 $canAtualizarNota,
+                $papSection,
             );
         });
     }
@@ -251,12 +282,20 @@ class GrupoPapController extends Controller
             ->where('status', 'activo')
             ->firstOrFail();
 
-        Tenant::query()->findOrFail($shared->tenant_tutelado_id)->run(function () use ($colegio, $cursoTutelado, $cursoClasse, $cursoClasseTurno, $turma, $grupoPap, $request, ): void {
+        Tenant::query()->findOrFail($shared->tenant_tutelado_id)->run(function () use (
+            $colegio,
+            $cursoTutelado,
+            $cursoClasse,
+            $cursoClasseTurno,
+            $turma,
+            $grupoPap,
+            $request,
+        ): void {
             $colegioModel = Instituicao::findOrFail($colegio);
 
             $cursoTuteladoModel = CursoTutelado::query()
                 ->whereKey($cursoTutelado)
-                ->whereHas('instituicaoCurso', fn($query) => $query->where('instituicao_id', $colegioModel->id))
+                ->whereHas('instituicaoCurso', fn ($query) => $query->where('instituicao_id', $colegioModel->id))
                 ->firstOrFail();
 
             $cursoClasseModel = CursoClasse::query()
@@ -286,7 +325,7 @@ class GrupoPapController extends Controller
             $this->notificarDataDefesaDefinida($grupoPapModel->fresh());
         });
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.banca', $params)
             ->with('toast', [
                 'type' => 'success',
                 'message' => 'Data e local da defesa definidos com sucesso!',
@@ -307,14 +346,15 @@ class GrupoPapController extends Controller
         User $user,
         bool $isReadOnlyCourseSecretary,
         bool $canApprovePapTheme,
+        bool $canReviewWorkAsCoordination,
+        bool $canViewBanca,
         bool $canDefineDefenseDate,
-        bool $canBancaCreate,  // ← adicionar
-        bool $canBancaUpdate,  // ← adicionar
-        bool $canBancaDelete,  // ← adicionar
-        bool $canAtualizarNota,  // ← adicionar
+        bool $canBancaCreate,
+        bool $canBancaUpdate,
+        bool $canBancaDelete,
+        bool $canAtualizarNota,
+        string $papSection,
     ) {
-        $anoLectivoId = $turma->ano_lectivo_id;
-
         $instituicaoTutoraModel = $instituicao;
 
         $nomeCurso = $cursoTutelado->instituicaoCurso?->curso?->nome;
@@ -326,6 +366,7 @@ class GrupoPapController extends Controller
         $trabalho = $grupoPap->trabalhoPap;
 
         $canManageTheme = $canApprovePapTheme && $grupoPap->podeSerAprovado();
+
         $revisaoActual = $canManageTheme
             ? $grupoPap->revisoesTema()
                 ->where('estado', TemaPapRevisao::ESTADO_AGUARDA_VALIDACAO)
@@ -335,93 +376,132 @@ class GrupoPapController extends Controller
             : null;
 
         $canDefineDefenseDate = $canDefineDefenseDate
-            && $grupoPap->status_aprovacao === GrupoPap::APROVACAO_APROVADO
+            && $grupoPap->status_aprovacao === TemaPapStatus::APROVADO
             && $instituicaoTutoraModel->id === $user->instituicao_id;
 
-        $canManageWorkAsCoordination = !$user->hasAnyRole(['Director', 'Subdirector'])
-            && $user?->can('grupopap.aprovar')
+        $canManageWorkAsCoordination = $canReviewWorkAsCoordination
             && $trabalho?->podeSerAnalisadoPelaCoordenacao();
 
         $canViewWorkVersions = $user?->can('grupopap.view') && $trabalho !== null;
 
         $detalhesPaginados = $this->prepararDetalheGrupoPapService->detalhesPaginados($grupoPap);
-        $canViewBanca = $user->can('viewInGroup', [BancaJuriPap::class, $grupoPap]);
 
-        return Inertia::render('tenant/colegio/cursos-tutelados/classes/turnos/turmas/pap/show', [
-            'instituicao' => [
-                'id' => $instituicao->id,
-                'nome' => $instituicao->nome,
-                'sigla' => $instituicao->sigla,
-            ],
-            'colegio' => [
-                'id' => $colegioModel->id,
-                'nome' => $colegioModel->nome,
-            ],
-            'cursoTutelado' => [
-                'id' => $cursoTutelado->id,
-                'nome' => $cursoTutelado->instituicaoCurso?->curso?->nome,
-            ],
-            'cursoClasse' => ['id' => $cursoClasse->id],
-            'cursoClasseTurno' => ['id' => $cursoClasseTurno->id],
-            'turma' => ['id' => $turma->id, 'nome' => $turma->nome],
-            'anoLectivoId' => $anoLectivoId,
+        $params = [
+            'colegio' => $colegioModel->id,
+            'cursoTutelado' => $cursoTutelado->id,
+            'cursoClasse' => $cursoClasse->id,
+            'cursoClasseTurno' => $cursoClasseTurno->id,
+            'turma' => $turma->id,
+            'grupoPap' => $grupoPap->id,
+        ];
+
+        $canUpdateElementNotes = ! $isReadOnlyCourseSecretary
+            && $canAtualizarNota
+            && ! is_null($grupoPap->data_defesa)
+            && ! $grupoPap->data_defesa->isFuture()
+            && $grupoPap->jurados()->exists();
+
+        $pageProps = (new GrupoPapDetalhePageResource([
+            'user' => $user,
+            'grupoPap' => $grupoPap,
+            'instituicaoTutora' => $instituicaoTutoraModel,
+            'instituicao' => $instituicao,
+            'cursoTutelado' => $cursoTutelado,
+            'cursoClasse' => $cursoClasse,
+            'cursoClasseTurno' => $cursoClasseTurno,
+            'turma' => $turma,
             'anosLectivos' => AnoLectivo::all(),
-            'grupoPap' => new GrupoPapDetalheResource($grupoPap),
-            'correcoesTema' => $revisaoActual
-                ? (new TemaPapRevisaoResource($revisaoActual))->resolve(request())
-                : [],
-            'currentUserId' => (string) $user->getKey(),
-            'trabalho' => $this->prepararDetalheGrupoPapService->detalhesTrabalho(
-                $grupoPap,
-                $instituicaoTutoraModel,
-                $nomeCurso,
-                $instituicaoTutoraModel->sigla,
-            ),
             'historico' => $this->prepararDetalheGrupoPapService->historico(
                 $grupoPap,
                 (string) $instituicaoTutoraModel->getKey(),
                 $nomeCurso,
                 $instituicaoTutoraModel->sigla,
             ),
-            'banca' => $canViewBanca
-                ? BancaJuriPapResource::collection($detalhesPaginados['banca'])
-                : [],
-            'elementos' => ElementoGrupoPapResource::collection($detalhesPaginados['elementos']),
+            'trabalho' => $this->prepararDetalheGrupoPapService->detalhesTrabalho(
+                $grupoPap,
+                $instituicaoTutoraModel,
+                $nomeCurso,
+                $instituicaoTutoraModel->sigla,
+            ),
+            'detalhes' => $detalhesPaginados,
+            'canViewBanca' => $canViewBanca,
+            'canUpdateElementNotes' => $canUpdateElementNotes,
+        ]))->resolve(request());
+
+        $pageProps['colegio'] = [
+            'id' => $colegioModel->id,
+            'nome' => $colegioModel->nome,
+        ];
+        $pageProps['routeContext'] = 'colegio';
+        $pageProps['params'] = $params;
+        $pageProps['grupo'] = [
+            'id' => $grupoPap->id,
+            'nome' => $grupoPap->nome_grupo,
+            'routeContext' => 'colegio',
+            'params' => $params,
             'can' => [
-                'update' => !$isReadOnlyCourseSecretary && $user?->can('update', $grupoPap),
-                'definirData' => !$isReadOnlyCourseSecretary && $canDefineDefenseDate,
-                'delete' => !$isReadOnlyCourseSecretary && $user?->can('delete', $grupoPap),
-                'corrigirTema' => !$isReadOnlyCourseSecretary && $user?->can('corrigirTema', $grupoPap),
-                'aprovar' => !$isReadOnlyCourseSecretary && $canManageTheme,
-                'reprovar' => !$isReadOnlyCourseSecretary && $canManageTheme,
-                'solicitarMelhoria' => !$isReadOnlyCourseSecretary && $canManageTheme,
-                'aprovarComoTutor' => false,
-                'solicitarMelhoriaComoTutor' => false,
-                'submeter' => !$isReadOnlyCourseSecretary && $user?->can('submeterTrabalho', $grupoPap),
-                'aprovarTrabalhoComoTutor' => false,
-                'solicitarCorrecaoComoTutor' => false,
-                'aprovarComoCoordenacao' => !$isReadOnlyCourseSecretary && $canManageWorkAsCoordination,
-                'solicitarCorrecaoComoCoordenacao' => !$isReadOnlyCourseSecretary && $canManageWorkAsCoordination,
-                'downloadVersao' => !$isReadOnlyCourseSecretary && $canViewWorkVersions,
-                'elementos' => [
-                    'create' => false,
-                    'atualizarNota' => !$isReadOnlyCourseSecretary && $canAtualizarNota
-                        && !is_null($grupoPap->data_defesa)
-                        && !$grupoPap->data_defesa->isFuture()
-                        && $grupoPap->jurados()->exists(),
-                    'delete' => false,
-                ],
                 'verBanca' => $canViewBanca,
-                'banca' => [
-                    'create' => !$isReadOnlyCourseSecretary && $canBancaCreate
-                        && !is_null($grupoPap->data_defesa)
-                        && $instituicaoTutoraModel?->id === $user->instituicao_id,
-                    'update' => !$isReadOnlyCourseSecretary && $canBancaUpdate
-                        && $instituicaoTutoraModel?->id === $user->instituicao_id,
-                    'delete' => !$isReadOnlyCourseSecretary && $canBancaDelete
-                        && $instituicaoTutoraModel?->id === $user->instituicao_id,
-                ],
+                'verListaGrupos' => true,
             ],
-        ]);
+            'turma' => ['nome' => $turma->nome],
+        ];
+        $pageProps['correcoesTema'] = $revisaoActual
+            ? (new TemaPapRevisaoResource($revisaoActual))->resolve(request())
+            : [];
+        $pageProps['can'] = [
+            'update' => false,
+            'definirData' => ! $isReadOnlyCourseSecretary && $canDefineDefenseDate,
+            'definirDataQuandoTemaAprovado' => ! $isReadOnlyCourseSecretary
+                && $user->can('grupopap.definirData')
+                && $instituicaoTutoraModel->id === $user->instituicao_id,
+            'delete' => false,
+            'corrigirTema' => ! $isReadOnlyCourseSecretary && $user?->can('corrigirTema', $grupoPap),
+            'aprovar' => ! $isReadOnlyCourseSecretary && $canManageTheme,
+            'reprovar' => ! $isReadOnlyCourseSecretary && $canManageTheme,
+            'solicitarMelhoria' => ! $isReadOnlyCourseSecretary && $canManageTheme,
+            'aprovarComoTutor' => false,
+            'solicitarMelhoriaComoTutor' => false,
+            'definirTema' => false,
+            'submeter' => ! $isReadOnlyCourseSecretary && $user?->can('submeterTrabalho', $grupoPap),
+            'aprovarTrabalhoComoTutor' => false,
+            'solicitarCorrecaoComoTutor' => false,
+            'aprovarComoCoordenacao' => ! $isReadOnlyCourseSecretary && $canManageWorkAsCoordination,
+            'solicitarCorrecaoComoCoordenacao' => ! $isReadOnlyCourseSecretary && $canManageWorkAsCoordination,
+            'coordenacaoTutora' => ! $isReadOnlyCourseSecretary
+                && $canApprovePapTheme
+                && $instituicaoTutoraModel->id === $user->instituicao_id,
+            'downloadVersao' => ! $isReadOnlyCourseSecretary && $canViewWorkVersions,
+            'elementos' => [
+                'create' => false,
+                'atualizarNota' => $canUpdateElementNotes,
+                'delete' => false,
+            ],
+            'verBanca' => $canViewBanca,
+            'banca' => [
+                'create' => ! $isReadOnlyCourseSecretary && $canBancaCreate
+                    && ! is_null($grupoPap->data_defesa)
+                    && $instituicaoTutoraModel?->id === $user->instituicao_id,
+                'createQuandoDataDefinida' => ! $isReadOnlyCourseSecretary
+                    && $user->can('bancajuripap.create')
+                    && $instituicaoTutoraModel?->id === $user->instituicao_id,
+                'update' => ! $isReadOnlyCourseSecretary && $canBancaUpdate
+                    && $instituicaoTutoraModel?->id === $user->instituicao_id,
+                'delete' => ! $isReadOnlyCourseSecretary && $canBancaDelete
+                    && $instituicaoTutoraModel?->id === $user->instituicao_id,
+            ],
+        ];
+
+        $component = match ($papSection) {
+            'overview' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/show',
+            'tema' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/index',
+            'trabalho' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/trabalho/index',
+            'integrantes' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/elementos/index',
+            'banca' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/banca/index',
+            'documentos' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/documentos/index',
+            'historico' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/historico/index',
+            default => abort(404),
+        };
+
+        return Inertia::render($component, $pageProps);
     }
 }

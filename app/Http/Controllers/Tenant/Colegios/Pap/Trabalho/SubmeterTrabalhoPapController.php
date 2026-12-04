@@ -58,7 +58,7 @@ class SubmeterTrabalhoPapController extends Controller
         );
 
         if (! $trabalho || ! $trabalho->podeSerSubmetido()) {
-            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.trabalho', $params)
                 ->withErrors(['ficheiro' => 'O trabalho não pode ser submetido neste momento.']);
         }
 
@@ -68,7 +68,7 @@ class SubmeterTrabalhoPapController extends Controller
             $validated['ficheiro'],
         );
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.trabalho', $params)
             ->with('toast', [
                 'type' => 'success',
                 'message' => 'Trabalho submetido com sucesso. Aguarda revisão do professor tutor.',

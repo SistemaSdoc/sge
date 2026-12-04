@@ -3,7 +3,14 @@ import { AlertaBancaPap } from './alerta-banca-pap';
 import { AlertaTemaPap } from './alerta-tema-pap';
 import { AlertaTrabalhoPap } from './alerta-trabalho-pap';
 
-export function AlertasGrupoPap({ grupoPap, banca, trabalho, can, params }) {
+export function AlertasGrupoPap({
+  grupoPap,
+  banca,
+  trabalho,
+  can,
+  params,
+  routeContext = 'instituicao',
+}) {
   const { papStatuses } = usePage().props;
   /** O alerta do trabalho só é relevante após a aprovação da coordenação. */
   const temaAprovado =
@@ -14,10 +21,20 @@ export function AlertasGrupoPap({ grupoPap, banca, trabalho, can, params }) {
   return (
     <div className="space-y-3">
       {temaAprovado && trabalhoAprovado && (
-        <AlertaBancaPap banca={banca} can={can} params={params} />
+        <AlertaBancaPap
+          banca={banca}
+          can={can}
+          params={params}
+          routeContext={routeContext}
+        />
       )}
 
-      <AlertaTemaPap grupoPap={grupoPap} can={can} params={params} />
+      <AlertaTemaPap
+        grupoPap={grupoPap}
+        can={can}
+        params={params}
+        routeContext={routeContext}
+      />
 
       {temaAprovado && (
         <AlertaTrabalhoPap
@@ -25,6 +42,7 @@ export function AlertasGrupoPap({ grupoPap, banca, trabalho, can, params }) {
           trabalho={trabalho}
           params={params}
           can={can}
+          routeContext={routeContext}
         />
       )}
     </div>

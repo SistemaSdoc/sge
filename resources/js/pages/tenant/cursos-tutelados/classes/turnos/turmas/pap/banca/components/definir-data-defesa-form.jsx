@@ -4,9 +4,14 @@ import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { definirData } from '@/actions/App/Http/Controllers/Tenant/Pap/DefesaPapController';
+import { definirData as definirDataColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/GrupoPapController';
 import { useDialog } from '@/hooks/use-dialog';
 
-export function DefinirDataDefesaForm({ grupoPap, params }) {
+export function DefinirDataDefesaForm({
+  grupoPap,
+  params,
+  routeContext = 'instituicao',
+}) {
   const { closeDialog } = useDialog();
   const { data, setData, put, processing, errors, setError } = useForm({
     data_defesa: grupoPap?.data_defesa
@@ -31,7 +36,10 @@ export function DefinirDataDefesaForm({ grupoPap, params }) {
       return;
     }
 
-    put(definirData.url(params), {
+    const rotaDefinirData =
+      routeContext === 'colegio' ? definirDataColegio : definirData;
+
+    put(rotaDefinirData.url(params), {
       onSuccess: () => {
         closeDialog();
       },

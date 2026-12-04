@@ -15,6 +15,7 @@ use App\Http\Controllers\Tenant\Colegios\Pap\Aprovacao\Coordenacao\SolicitarMelh
 use App\Http\Controllers\Tenant\Colegios\Pap\Aprovacao\Tutor\AprovarTemaPapController as AprovarTemaPapTutorController;
 use App\Http\Controllers\Tenant\Colegios\Pap\Aprovacao\Tutor\SolicitarMelhoriaTemaPapController as SolicitarMelhoriaTemaPapTutorController;
 use App\Http\Controllers\Tenant\Colegios\Pap\GrupoPapController;
+use App\Http\Controllers\Tenant\Colegios\Pap\GrupoPapDocumentosController as ColegioGrupoPapDocumentosController;
 use App\Http\Controllers\Tenant\Colegios\Pap\TemaPapController as ColegioTemaPapController;
 use App\Http\Controllers\Tenant\Colegios\Pap\Trabalho\Coordenacao\AprovarTrabalhoPapController as AprovarTrabalhoPapCoordenacaoController;
 use App\Http\Controllers\Tenant\Colegios\Pap\Trabalho\Coordenacao\SolicitarCorrecaoTrabalhoPapController as SolicitarCorrecaoTrabalhoPapCoordenacaoController;
@@ -44,7 +45,40 @@ Route::prefix('colegios')->group(function () {
 
                 // Show do grupo PAP
                 Route::get('/', [GrupoPapController::class, 'show'])
+                    ->defaults('papSection', 'overview')
                     ->name('colegios.cursos.classes.turnos.turmas.pap.show');
+
+                Route::get('/tema', [GrupoPapController::class, 'show'])
+                    ->defaults('papSection', 'tema')
+                    ->name('colegios.cursos.classes.turnos.turmas.pap.tema');
+
+                Route::get('/trabalho', [GrupoPapController::class, 'show'])
+                    ->defaults('papSection', 'trabalho')
+                    ->name('colegios.cursos.classes.turnos.turmas.pap.trabalho');
+
+                Route::get('/integrantes', [GrupoPapController::class, 'show'])
+                    ->defaults('papSection', 'integrantes')
+                    ->name('colegios.cursos.classes.turnos.turmas.pap.integrantes');
+
+                Route::get('/banca', [GrupoPapController::class, 'show'])
+                    ->defaults('papSection', 'banca')
+                    ->name('colegios.cursos.classes.turnos.turmas.pap.banca');
+
+                Route::get('/documentos', [GrupoPapController::class, 'show'])
+                    ->defaults('papSection', 'documentos')
+                    ->name('colegios.cursos.classes.turnos.turmas.pap.documentos');
+
+                Route::prefix('documentos/{documento}')
+                    ->name('colegios.cursos.classes.turnos.turmas.pap.documentos.')
+                    ->controller(ColegioGrupoPapDocumentosController::class)
+                    ->group(function () {
+                        Route::get('/visualizar', 'visualizar')->name('visualizar');
+                        Route::get('/download', 'download')->name('download');
+                    });
+
+                Route::get('/historico', [GrupoPapController::class, 'show'])
+                    ->defaults('papSection', 'historico')
+                    ->name('colegios.cursos.classes.turnos.turmas.pap.historico');
 
                 Route::put('/data-defesa', [GrupoPapController::class, 'definirData'])
                     ->name('colegios.cursos.classes.turnos.turmas.pap.definir-data');

@@ -26,6 +26,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+function valorDoProfessor(professor) {
+  return JSON.stringify([String(professor.id), professor.tenant_id ?? null]);
+}
+
 export function BancaJuriForm({
   data,
   errors,
@@ -40,6 +44,18 @@ export function BancaJuriForm({
   processingLabel,
   backUrl,
 }) {
+  const seleccionarProfessor = (valor) => {
+    const professor = professores.find(
+      (opcao) => valorDoProfessor(opcao) === valor,
+    );
+
+    setData({
+      ...data,
+      professor_id: professor?.id ?? '',
+      professor_externo_tenant_id: professor?.tenant_id ?? '',
+    });
+  };
+
   return (
     <div className="mx-auto w-full max-w-sm px-6 py-6 md:max-w-md lg:max-w-195">
       <Card className="overflow-visible">
@@ -56,8 +72,15 @@ export function BancaJuriForm({
 
                 <Select
                   name="professor_id"
-                  value={data.professor_id ?? ''}
-                  onValueChange={(value) => setData('professor_id', value)}
+                  value={
+                    data.professor_id
+                      ? valorDoProfessor({
+                          id: data.professor_id,
+                          tenant_id: data.professor_externo_tenant_id || null,
+                        })
+                      : ''
+                  }
+                  onValueChange={seleccionarProfessor}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Selecione o professor" />
@@ -67,7 +90,10 @@ export function BancaJuriForm({
                     <SelectGroup>
                       <SelectLabel>Professores do curso</SelectLabel>
                       {professores.map((professor) => (
-                        <SelectItem key={professor.id} value={professor.id}>
+                        <SelectItem
+                          key={valorDoProfessor(professor)}
+                          value={valorDoProfessor(professor)}
+                        >
                           {professor.nome}
                         </SelectItem>
                       ))}

@@ -38,6 +38,8 @@ export type UserProfileLayoutProps = {
 export type PapGroup = {
   id?: string | number;
   nome?: string;
+  routeContext?: 'instituicao' | 'colegio';
+  params?: Record<string, string | number>;
   can?: {
     verBanca?: boolean;
     verListaGrupos?: boolean;

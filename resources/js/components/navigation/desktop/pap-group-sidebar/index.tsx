@@ -1,14 +1,5 @@
 import { index as dashboardIndex } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
-import { index as bancaUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
-import { index as integrantesUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/ElementoGrupoPapController';
-import {
-  index as gruposPapIndex,
-  show as visaoGeralUrl,
-} from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
-import documentosUrl from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapDocumentosController';
-import historicoUrl from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapHistoricoController';
-import { index as temaUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/TemaPapController';
-import { show as trabalhoUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/Trabalho/TrabalhoPapController';
+import { index as gruposPapIndex } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import {
@@ -18,24 +9,25 @@ import {
   SidebarHeader,
 } from '@/components/ui/sidebar';
 import type { NavGroup, PapGroup } from '@/types';
-
-type PapRouteUrl = (id: string | number) => { url: string };
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
 export function obterNavGroups(grupo: PapGroup): NavGroup[] {
   if (!grupo.id) {
     return [];
   }
 
+  const routeContext = grupo.routeContext ?? 'instituicao';
+  const routeParams = grupo.params ?? { grupoPap: grupo.id };
   const obterItem = (
     key: string,
     title: string,
     icon: string,
-    routeUrl: PapRouteUrl,
+    section: string,
     shortTitle?: string,
   ) => ({
     key,
     title,
-    href: routeUrl(grupo.id as string | number).url,
+    href: urlGrupoPap(section, routeContext, routeParams),
     icon,
     ...(shortTitle ? { short_title: shortTitle } : {}),
   });
@@ -50,46 +42,23 @@ export function obterNavGroups(grupo: PapGroup): NavGroup[] {
           'visaoGeral',
           'Visão geral',
           'LayoutGrid',
-          visaoGeralUrl as PapRouteUrl,
+          'overview',
           'Início',
         ),
-        obterItem('tema', 'Tema', 'BookOpen', temaUrl as PapRouteUrl, 'Tema'),
-        obterItem(
-          'trabalho',
-          'Trabalho',
-          'FileText',
-          trabalhoUrl as PapRouteUrl,
-          'Trabalho',
-        ),
+        obterItem('tema', 'Tema', 'BookOpen', 'tema', 'Tema'),
+        obterItem('trabalho', 'Trabalho', 'FileText', 'trabalho', 'Trabalho'),
         obterItem(
           'integrantes',
           'Integrantes',
           'Users',
-          integrantesUrl as PapRouteUrl,
+          'integrantes',
           'Membros',
         ),
         ...(podeVerBanca
-          ? [
-              obterItem(
-                'banca',
-                'Banca & Defesa',
-                'ClipboardList',
-                bancaUrl as PapRouteUrl,
-              ),
-            ]
+          ? [obterItem('banca', 'Banca & Defesa', 'ClipboardList', 'banca')]
           : []),
-        obterItem(
-          'documentos',
-          'Documentos',
-          'FileText',
-          documentosUrl as PapRouteUrl,
-        ),
-        obterItem(
-          'historico',
-          'Histórico',
-          'Clock4',
-          historicoUrl as PapRouteUrl,
-        ),
+        obterItem('documentos', 'Documentos', 'FileText', 'documentos'),
+        obterItem('historico', 'Histórico', 'Clock4', 'historico'),
         {
           key: 'listaGrupos',
           title: podeVerListaGrupos

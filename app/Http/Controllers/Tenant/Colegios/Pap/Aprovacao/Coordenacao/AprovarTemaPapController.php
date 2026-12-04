@@ -137,11 +137,11 @@ class AprovarTemaPapController extends Controller
         );
 
         if (! $resultado) {
-            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
                 ->withErrors(['grupo' => 'Erro ao aprovar o tema.']);
         }
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
             ->with('success', 'Tema aprovado com sucesso.');
     }
 }

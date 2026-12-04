@@ -9,8 +9,11 @@ import { Field } from '@/components/ui/field';
 import { getStatusOption } from '@/pages/tenant/pap/config/get-status-option';
 import { TemaForm } from './components/tema-form';
 import PapGroupLayout from '@/layouts/pap-group/index';
-import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
 import { setMobileHeader } from '@/utils/mobile-header';
+import {
+  obterGrupoPapLayout,
+  urlGrupoPapDaPagina,
+} from '@/utils/pap-group-routes';
 
 const STATUS_CONFIG = {
   reprovado: {
@@ -99,12 +102,7 @@ export default function Edit() {
 
   setMobileHeader({
     title: 'Editar tema',
-    backUrl: mobileHeaderPapShow.url(
-      mobileHeaderPage.grupoPap?.id ??
-        mobileHeaderPage.form?.grupoPap?.id ??
-        mobileHeaderPage.params?.grupoPap ??
-        mobileHeaderPage.grupo?.id,
-    ),
+    backUrl: urlGrupoPapDaPagina(mobileHeaderPage),
   });
   return (
     <TemaForm
@@ -146,13 +144,5 @@ export default function Edit() {
 
 Edit.layout = (props) => [
   PapGroupLayout,
-  {
-    grupo: {
-      id: props?.grupoPap?.id,
-      nome: props?.grupoPap?.nome_grupo,
-      turma: props?.grupoPap?.turma
-        ? { nome: props.grupoPap.turma.nome }
-        : null,
-    },
-  },
+  { grupo: obterGrupoPapLayout(props) },
 ];

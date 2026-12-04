@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { MoreHorizontalIcon } from 'lucide-react';
-import { edit } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
+import { edit as editarJuradoColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/BancaJuriPapController';
+import { edit as editarJuradoInstituicao } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -16,8 +17,12 @@ export function BancaAcoesCell({
   params,
   canAtualizarBanca,
   canRemoverBanca,
+  routeContext = 'instituicao',
   onRemove,
 }) {
+  const editarJurado =
+    routeContext === 'colegio' ? editarJuradoColegio : editarJuradoInstituicao;
+
   return (
     <TableCell className="px-4 text-right">
       <DropdownMenu>
@@ -37,7 +42,7 @@ export function BancaAcoesCell({
             <DropdownMenuItem
               onClick={() =>
                 router.visit(
-                  edit.url({
+                  editarJurado.url({
                     ...params,
                     bancaJuriPap: jurado.id,
                   }),

@@ -3,6 +3,7 @@ import {
   create as formDefinirTema,
   edit as editarTema,
 } from '@/actions/App/Http/Controllers/Tenant/Pap/TemaPapController';
+import { edit as editarTemaColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/TemaPapController';
 import { TemaAprovacaoCard } from './tema-aprovacao-card';
 import { TemaEditorial } from './tema-editorial';
 import { getTemaStatus } from './tema-status';
@@ -11,6 +12,7 @@ export function TemaAprovacao({
   grupoPap,
   params,
   can,
+  routeContext = 'instituicao',
   correcoesTema = [],
   variant = 'card',
 }) {
@@ -37,10 +39,16 @@ export function TemaAprovacao({
     (can?.corrigirTema && estadosCorrigiveis.includes(statusAtual));
 
   /** Endereço de edição adequado ao estado do tema. */
-  const urlEdicaoTema =
-    statusAtual === papStatuses.tema.rascunho.value
+  const urlEdicaoTema = podeEditarTema
+    ? statusAtual === papStatuses.tema.rascunho.value
       ? formDefinirTema.url(params)
-      : editarTema.url({ grupoPap: grupoPap.id });
+      : routeContext === 'colegio'
+        ? editarTemaColegio.url({
+            colegio: params.colegio,
+            grupoPap: grupoPap.id,
+          })
+        : editarTema.url({ grupoPap: grupoPap.id })
+    : null;
 
   if (variant === 'editorial') {
     return (

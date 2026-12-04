@@ -3,24 +3,26 @@ import { usePagination } from '@/hooks/use-pagination';
 import PapGroupLayout from '@/layouts/pap-group/index';
 import { useGrupoPapActions } from '../hooks/use-grupo-pap-actions';
 import { ElementosCard } from './components/elementos-card';
-import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
-import { usePage } from '@inertiajs/react';
 import { setMobileHeader } from '@/utils/mobile-header';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
-function Elementos({ params, elementos, can, currentUserId }) {
+function Elementos({
+  params,
+  elementos,
+  can,
+  currentUserId,
+  routeContext = 'instituicao',
+}) {
   const [notas, setNotas] = useState({});
   const elementosPagination = usePagination('elementos');
-  const { actualizarNota, removerIntegrante } = useGrupoPapActions(params);
+  const { actualizarNota, removerIntegrante } = useGrupoPapActions(
+    params,
+    routeContext,
+  );
 
-  const mobileHeaderPage = usePage().props;
   setMobileHeader({
     title: 'Elementos',
-    backUrl: mobileHeaderPapShow.url(
-      mobileHeaderPage.grupoPap?.id ??
-        mobileHeaderPage.form?.grupoPap?.id ??
-        mobileHeaderPage.params?.grupoPap ??
-        mobileHeaderPage.grupo?.id,
-    ),
+    backUrl: urlGrupoPap('overview', routeContext, params),
   });
   return (
     <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">

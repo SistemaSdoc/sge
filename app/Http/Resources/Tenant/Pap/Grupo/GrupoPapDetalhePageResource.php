@@ -30,8 +30,11 @@ class GrupoPapDetalhePageResource extends JsonResource
         /** @var Instituicao|null $instituicaoTutora */
         $instituicaoTutora = $this->resource['instituicaoTutora'];
 
+        $bancaPaginada = $this->resource['detalhes']['banca'];
+        $elementosPaginados = $this->resource['detalhes']['elementos'];
         $isReadOnlyCourseSecretary = $user->hasRole('Secretario do Curso');
-        $canViewBanca = $user->can('viewInGroup', [BancaJuriPap::class, $grupoPap]);
+        $canViewBanca = $this->resource['canViewBanca']
+            ?? $user->can('viewInGroup', [BancaJuriPap::class, $grupoPap]);
 
         $can = fn (string $ability): bool => ! $isReadOnlyCourseSecretary && $user->can($ability, $grupoPap);
 
@@ -48,9 +51,11 @@ class GrupoPapDetalhePageResource extends JsonResource
             'historico' => $this->resource['historico'],
             'trabalho' => $this->resource['trabalho'],
             'banca' => $canViewBanca
-                ? BancaJuriPapResource::collection($this->resource['detalhes']['banca'])
+                ? BancaJuriPapResource::collection($bancaPaginada)->response($request)->getData(true)
                 : [],
-            'elementos' => ElementoGrupoPapResource::collection($this->resource['detalhes']['elementos']),
+            'elementos' => ElementoGrupoPapResource::collection($elementosPaginados)
+                ->response($request)
+                ->getData(true),
             'cartoesResumo' => $this->prepararCartoesResumo(
                 $grupoPap,
                 $this->resource['trabalho'],

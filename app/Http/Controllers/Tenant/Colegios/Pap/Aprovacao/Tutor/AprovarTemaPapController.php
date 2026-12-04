@@ -100,6 +100,14 @@ class AprovarTemaPapController extends Controller
     ): RedirectResponse {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
+        $params = compact(
+            'colegio',
+            'cursoTutelado',
+            'cursoClasse',
+            'cursoClasseTurno',
+            'turma',
+            'grupoPap',
+        );
 
         abort_unless(! $user->hasAnyRole(['Director', 'Subdirector']), 403);
 
@@ -127,11 +135,11 @@ class AprovarTemaPapController extends Controller
         );
 
         if (! $resultado) {
-            return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
+            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
                 ->withErrors(['grupo' => 'Este tema não pode ser enviado à coordenação neste momento.']);
         }
 
-        return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
             ->with('toast', [
                 'type' => 'success',
                 'message' => 'Tema enviado para a coordenação.',

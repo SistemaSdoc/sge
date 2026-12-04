@@ -1,6 +1,5 @@
 import { router, Link } from '@inertiajs/react';
 import { UsersIcon } from 'lucide-react';
-import { show as showColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/GrupoPapController';
 import { show } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import { show as showProfessor } from '@/actions/App/Http/Controllers/Tenant/ProfessorController';
 import { show as showUser } from '@/actions/App/Http/Controllers/Tenant/UserProfileController';
@@ -14,6 +13,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { ElementosBadges } from './elementos-badges';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
 export function GrupoPapCards({ grupos = [] }) {
   if (grupos.length === 0) {
@@ -36,14 +36,14 @@ export function GrupoPapCards({ grupos = [] }) {
           onClick={() =>
             router.visit(
               grupo.cross_tenant
-                ? showColegio({
+                ? urlGrupoPap('overview', 'colegio', {
                     colegio: grupo.instituicao.id,
                     cursoTutelado: grupo.cursoTutelado.id,
                     cursoClasse: grupo.cursoClasse.id,
                     cursoClasseTurno: grupo.cursoClasseTurno.id,
                     turma: grupo.turma.id,
                     grupoPap: grupo.id,
-                  }).url
+                  })
                 : show(grupo.id).url,
             )
           }

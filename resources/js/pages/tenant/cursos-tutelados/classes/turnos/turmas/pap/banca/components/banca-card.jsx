@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { Users2Icon } from 'lucide-react';
-import { create as adicionarJurado } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
+import { create as adicionarJuradoColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/BancaJuriPapController';
+import { create as adicionarJuradoInstituicao } from '@/actions/App/Http/Controllers/Tenant/Pap/BancaJuriPapController';
 import { EmptyState } from '@/components/empty-state';
 import TablePagination from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
@@ -20,7 +21,12 @@ export function BancaCard({
   onPageChange,
   removerJuradoFn,
   can,
+  routeContext = 'instituicao',
 }) {
+  const adicionarJurado =
+    routeContext === 'colegio'
+      ? adicionarJuradoColegio
+      : adicionarJuradoInstituicao;
   const jurados = pagination?.data ?? [];
 
   const canCreateBanca = Boolean(can?.banca?.create);
@@ -96,6 +102,7 @@ export function BancaCard({
             hasActionsColumn={hasActionsColumn}
             canAtualizarBanca={canAtualizarBanca}
             canRemoverBanca={canRemoverBanca}
+            routeContext={routeContext}
             onRemove={removerJuradoFn}
           />
         )}

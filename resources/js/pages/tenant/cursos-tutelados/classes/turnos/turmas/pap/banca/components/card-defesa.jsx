@@ -17,11 +17,21 @@ import {
 } from '@/components/ui/item';
 import { useDataDefesa } from '../hooks/use-data-defesa';
 
-export function CardDefesa({ grupoPap, params, can }) {
+export function CardDefesa({
+  grupoPap,
+  params,
+  can,
+  routeContext = 'instituicao',
+}) {
   const canDefinirData = Boolean(can?.definirData);
   const canIniciarAgendamento =
     canDefinirData || Boolean(can?.definirDataQuandoTemaAprovado);
-  const dataDefesa = useDataDefesa(grupoPap, params, canDefinirData);
+  const dataDefesa = useDataDefesa(
+    grupoPap,
+    params,
+    canDefinirData,
+    routeContext,
+  );
   const instanteDefesa = grupoPap?.data_defesa
     ? new Date(grupoPap.data_defesa)
     : null;

@@ -56,7 +56,7 @@ class SolicitarMelhoriaTemaPapController extends Controller
             $tenantTutoraId,
         );
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', [
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', [
             'colegio' => $colegio,
             'cursoTutelado' => $cursoTutelado->id,
             'cursoClasse' => $cursoClasse->id,
@@ -111,11 +111,11 @@ class SolicitarMelhoriaTemaPapController extends Controller
         );
 
         if (! $resultado) {
-            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
                 ->withErrors(['grupo' => 'Não é possível solicitar melhoria neste momento.']);
         }
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
             ->with('toast', [
                 'type' => 'warning',
                 'message' => 'Correções solicitadas aos alunos.',

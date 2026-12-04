@@ -50,11 +50,11 @@ class ReenviarTemaPapController extends Controller
         );
 
         if (! $this->reenviarTemaPap->handle($grupoPap, $user, $request->validated())) {
-            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
                 ->withErrors(['grupo' => 'Este tema não pode ser reenviado neste momento.']);
         }
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.tema', $params)
             ->with('success', 'Tema corrigido e reenviado para nova análise com sucesso.');
     }
 }

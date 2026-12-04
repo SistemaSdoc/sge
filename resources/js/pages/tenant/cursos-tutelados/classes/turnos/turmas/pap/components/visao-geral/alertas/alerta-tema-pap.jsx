@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { AlertCircle, ArrowRight } from 'lucide-react';
 import { edit as editarTema } from '@/actions/App/Http/Controllers/Tenant/Pap/TemaPapController';
-import { index as temaUrl } from '@/actions/App/Http/Controllers/Tenant/Pap/TemaPapController';
+import { edit as editarTemaColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/TemaPapController';
 import {
   Alert,
   AlertAction,
@@ -9,8 +9,14 @@ import {
   AlertTitle,
 } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 
-export function AlertaTemaPap({ grupoPap, can, params }) {
+export function AlertaTemaPap({
+  grupoPap,
+  can,
+  params,
+  routeContext = 'instituicao',
+}) {
   const { tema } = usePage().props.papStatuses;
 
   /** Estados em que o tema pode ser corrigido ou reenviado. */
@@ -47,7 +53,7 @@ export function AlertaTemaPap({ grupoPap, can, params }) {
             className="group justify-center gap-1.5 underline underline-offset-4"
             asChild
           >
-            <Link href={temaUrl.url(params)}>
+            <Link href={urlGrupoPap('tema', routeContext, params)}>
               Ver versão submetida
               <ArrowRight
                 aria-hidden="true"
@@ -78,7 +84,7 @@ export function AlertaTemaPap({ grupoPap, can, params }) {
             className="group justify-center gap-1.5 underline underline-offset-4"
             asChild
           >
-            <Link href={temaUrl.url(params)}>
+            <Link href={urlGrupoPap('tema', routeContext, params)}>
               Ver tema submetido
               <ArrowRight
                 aria-hidden="true"
@@ -131,8 +137,13 @@ export function AlertaTemaPap({ grupoPap, can, params }) {
           <Link
             href={
               isReprovado
-                ? editarTema.url({ grupoPap: grupoPap.id })
-                : temaUrl.url(params)
+                ? routeContext === 'colegio'
+                  ? editarTemaColegio.url({
+                      colegio: params.colegio,
+                      grupoPap: grupoPap.id,
+                    })
+                  : editarTema.url({ grupoPap: grupoPap.id })
+                : urlGrupoPap('tema', routeContext, params)
             }
           >
             {isReprovado ? 'Definir novo tema' : 'Ver correções'}

@@ -1,23 +1,15 @@
-import { usePage } from '@inertiajs/react';
 import PapGroupLayout from '@/layouts/pap-group/index';
-import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
 import { setMobileHeader } from '@/utils/mobile-header';
+import { urlGrupoPap } from '@/utils/pap-group-routes';
 import { TrabalhoPap } from './components/trabalho-pap';
 
-function Trabalho(props) {
-  const mobileHeaderPage = usePage().props;
-
+function Trabalho({ routeContext = 'instituicao', params, ...props }) {
   setMobileHeader({
     title: 'Trabalho',
-    backUrl: mobileHeaderPapShow.url(
-      mobileHeaderPage.grupoPap?.id ??
-        mobileHeaderPage.form?.grupoPap?.id ??
-        mobileHeaderPage.params?.grupoPap ??
-        mobileHeaderPage.grupo?.id,
-    ),
+    backUrl: urlGrupoPap('overview', routeContext, params),
   });
 
-  return <TrabalhoPap {...props} contexto="instituicao" />;
+  return <TrabalhoPap {...props} params={params} contexto={routeContext} />;
 }
 
 Trabalho.layout = (props) => [PapGroupLayout, { grupo: props?.grupo ?? {} }];
