@@ -24,15 +24,15 @@ export default function ProfessorDashboard({
 
   setMobileHeader({ title: 'Dashboard' });
   return (
-    <div className="space-y-6 p-6">
+    <div className="p-6 space-y-6">
       <GreetingHeader
         greeting={greeting}
         userName={auth?.user?.nome}
         todayFormatted={todayFormatted}
       />
 
-      {/* ← Alerta de prazos: no topo, FORA dos DashboardPanel */}
-      <PrazosAlertaProfessor prazos={alertas} />
+      {/* ← Alerta de prazos: no topo, DENTRO dos DashboardPanel */}
+      <PrazosAlertaProfessor prazos={alertas} /> 
 
       <DashboardSummary aulas={proximasAulas} />
 

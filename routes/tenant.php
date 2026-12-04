@@ -13,6 +13,7 @@ use App\Http\Controllers\Tenant\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Tenant\AvaliacaoProvaController;
 use App\Http\Controllers\Tenant\AvisoController;
 use App\Http\Controllers\Tenant\CalendarioAnualController;
+use App\Http\Controllers\Tenant\CalendarioProvaController;
 use App\Http\Controllers\Tenant\CertificadoController;
 use App\Http\Controllers\Tenant\ClasseController as ClasseControllerGeral;
 use App\Http\Controllers\Tenant\ClasseTurnoDisciplinaController;
@@ -349,6 +350,22 @@ Route::middleware([
 
             /*
             |--------------------------------------------------------------------------
+            | Calendário de Provas
+            |--------------------------------------------------------------------------
+            */
+            Route::prefix('calendario-provas')->name('calendario-provas.')->group(function () {
+                Route::get('/', [CalendarioProvaController::class, 'index'])->name('index');
+                Route::get('/create', [CalendarioProvaController::class, 'create'])->name('create');
+                Route::post('/', [CalendarioProvaController::class, 'store'])->name('store');
+                Route::get('/{calendarioProva}', [CalendarioProvaController::class, 'show'])->name('show');
+                Route::get('/{calendarioProva}/edit', [CalendarioProvaController::class, 'edit'])->name('edit');
+                Route::put('/{calendarioProva}', [CalendarioProvaController::class, 'update'])->name('update');
+                Route::patch('/{calendarioProva}/toggle-ativo', [CalendarioProvaController::class, 'toggleAtivo'])->name('toggle-ativo');
+                Route::delete('/{calendarioProva}', [CalendarioProvaController::class, 'destroy'])->name('destroy');
+            });
+
+            /*
+            |--------------------------------------------------------------------------
             | Cursos Tutelados
             |--------------------------------------------------------------------------
             */
@@ -489,6 +506,8 @@ Route::middleware([
                     'disciplinas' => 'classeTurnoDisciplina',
                 ])->only(['index', 'update', 'destroy']);
 
+            // 2FA de notas desativado temporariamente; middleware preservado para reativação.
+            // ->middleware('notes.two-factor:discipline')
             Route::resource('instituicoes.cursos-tutelados.classes.turnos.turmas.disciplinas.notas', NotaDisciplinaController::class)
                 ->parameters([
                     'instituicoes' => 'instituicao',
@@ -498,8 +517,7 @@ Route::middleware([
                     'turmas' => 'turma',
                     'disciplinas' => 'classeTurnoDisciplina',
                     'notas' => 'notaDisciplina',
-                ])->only(['index', 'create', 'store'])
-                ->middleware('notes.two-factor:discipline');
+                ])->only(['index', 'create', 'store']);
 
             /*
             |--------------------------------------------------------------------------
@@ -507,12 +525,13 @@ Route::middleware([
             |--------------------------------------------------------------------------
             */
 
+            // 2FA de notas desativado temporariamente; middleware preservado para reativação.
             Route::get('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/classes/{cursoClasse}/turnos/{cursoClasseTurno}/turmas/{turma}/disciplinas/{classeTurnoDisciplina}/notas/recurso', [NotaDisciplinaRecursoController::class, 'index'])
-                ->middleware('notes.two-factor:discipline')
+                // ->middleware('notes.two-factor:discipline')
                 ->name('turma.disciplinas.notas.recurso.index');
 
             Route::post('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/classes/{cursoClasse}/turnos/{cursoClasseTurno}/turmas/{turma}/disciplinas/{classeTurnoDisciplina}/notas/recurso', [NotaDisciplinaRecursoController::class, 'store'])
-                ->middleware('notes.two-factor:discipline')
+                // ->middleware('notes.two-factor:discipline')
                 ->name('turma.disciplinas.notas.recurso.store');
 
             /*
@@ -936,6 +955,7 @@ Route::middleware([
             Route::get('inscricoes/{inscricao}', [InscricaoController::class, 'show'])
                 ->name('inscricoes.show');
 
+            // 2FA de notas desativado temporariamente; middleware preservado para reativação.
             Route::get('pautas', [PautaController::class, 'index'])
                 // ->middleware('notes.two-factor:pauta')
                 ->name('pautas.index');
@@ -956,6 +976,7 @@ Route::middleware([
             Route::post('inscricoes', [InscricaoController::class, 'store'])
                 ->name('inscricoes.store');
 
+            // 2FA de notas desativado temporariamente; middleware preservado para reativação.
             Route::get('historico/{aluno}/lancar', [PreencherHistoricoController::class, 'create'])
                 // ->middleware('notes.two-factor:history')
                 ->name('preencher-historico.create');

@@ -25,8 +25,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Notification;
-use Inertia\Testing\AssertableInertia as Assert;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 function createTenantForDisciplinaryPapVisibility(string $id): Tenant
@@ -71,7 +69,6 @@ afterEach(function (): void {
 test('membro do grupo disciplinar ve os grupos associados e recebe submissao pap remota sem coordenador', function (): void {
     $tenantTutor = Tenant::query()->findOrFail('pap-discipline-tutor');
     $tenantColegio = Tenant::query()->findOrFail('pap-discipline-colegio');
-    $tenantTutor->domains()->create(['domain' => 'pap-discipline-tutor.test']);
     $colegio = $tenantColegio->run(
         fn (): Instituicao => Instituicao::create(['nome' => 'Colégio Tutelado PAP', 'tipo' => 'colegio'])
     );
@@ -134,14 +131,7 @@ test('membro do grupo disciplinar ve os grupos associados e recebe submissao pap
                 'curso_id' => $curso->id,
             ]);
 
-            return [
-                'curso_id' => $curso->id,
-                'curso_tutelado_id' => $cursoTutelado->id,
-                'curso_classe_id' => $cursoClasse->id,
-                'curso_classe_turno_id' => $cursoClasseTurno->id,
-                'turma_id' => $turma->id,
-                'grupo_id' => $grupo->id,
-            ];
+            return ['curso_id' => $curso->id, 'grupo_id' => $grupo->id];
         })->all();
     });
 
@@ -215,12 +205,10 @@ test('membro do grupo disciplinar ve os grupos associados e recebe submissao pap
 
         public function enviar(GrupoPap $grupoPap): void
         {
-            $this->notificarTrabalhoAosCoordenadores($grupoPap);
-        }
-
-        public function enviarTemaValidado(GrupoPap $grupoPap): void
-        {
-            $this->notificarTemaValidadoPeloTutor($grupoPap);
+            $this->notificarCoordenadoresDoFluxo(
+                $grupoPap,
+                new TrabalhoSubmetidoNotification($grupoPap),
+            );
         }
     };
 

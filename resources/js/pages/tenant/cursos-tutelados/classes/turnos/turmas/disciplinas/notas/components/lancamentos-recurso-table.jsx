@@ -19,7 +19,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, ClipboardListIcon } from 'lucide-react';
+import {
+  Loader2,
+  ClipboardListIcon,
+  LockKeyhole,
+  LockKeyholeOpen,
+} from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import TablePagination from '@/components/table-pagination';
 
@@ -61,6 +66,7 @@ export default function LancamentosRecursoTable({
   onPageChange,
 }) {
   const [notas, setNotas] = useState({});
+  const [expandidos, setExpandidos] = useState({});
 
   useEffect(() => {
     setNotas((currentNotas) => {
@@ -94,6 +100,27 @@ export default function LancamentosRecursoTable({
 
   const isEmpty = alunos.length === 0;
   const bloqueado = !podeLancarRecurso;
+  const todosAbertos =
+    alunos.length > 0 &&
+    alunos.every((aluno) => expandidos[aluno.turma_aluno_id]);
+
+  function toggleTodos() {
+    if (todosAbertos) {
+      setExpandidos({});
+      return;
+    }
+
+    setExpandidos(
+      Object.fromEntries(alunos.map((aluno) => [aluno.turma_aluno_id, true])),
+    );
+  }
+
+  function toggleAluno(turmaAlunoId) {
+    setExpandidos((current) => ({
+      ...current,
+      [turmaAlunoId]: !current[turmaAlunoId],
+    }));
+  }
 
   return (
     <Card className="gap-0">
@@ -109,7 +136,27 @@ export default function LancamentosRecursoTable({
             </p>
           )}
         </div>
-        <CardAction>
+        <CardAction className="flex flex-wrap gap-2">
+          {!isEmpty && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={toggleTodos}
+            >
+              {todosAbertos ? (
+                <>
+                  <LockKeyhole className="mr-1 size-4" />
+                  Fechar todos
+                </>
+              ) : (
+                <>
+                  <LockKeyholeOpen className="mr-1 size-4" />
+                  Abrir todos
+                </>
+              )}
+            </Button>
+          )}
           <Button
             onClick={handleSubmit}
             disabled={isPending || isEmpty || bloqueado}
@@ -136,12 +183,15 @@ export default function LancamentosRecursoTable({
                 <TableHead className="px-4">Aluno</TableHead>
                 <TableHead className="px-4 text-center">MF (P3)</TableHead>
                 <TableHead className="px-4 text-center">Nota Recurso</TableHead>
+                <TableHead className="w-8 px-2" />
                 <TableHead className="px-4 text-end">Resultado</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {alunos.map((aluno, index) => {
                 const valor = notas[aluno.turma_aluno_id] ?? '';
+                const aberto = Boolean(expandidos[aluno.turma_aluno_id]);
+
                 return (
                   <TableRow key={aluno.turma_aluno_id}>
                     <TableCell className="px-4 text-muted-foreground">
@@ -154,21 +204,49 @@ export default function LancamentosRecursoTable({
                       {aluno.media_final_p3 ?? '—'}
                     </TableCell>
                     <TableCell className="px-4 text-center">
-                      <Input
-                        type="number"
-                        min={0}
-                        max={20}
-                        value={valor}
-                        disabled={bloqueado || isPending}
-                        onChange={(e) =>
-                          setNotas((prev) => ({
-                            ...prev,
-                            [aluno.turma_aluno_id]: e.target.value,
-                          }))
+                      {aberto ? (
+                        <Input
+                          type="number"
+                          min={0}
+                          max={20}
+                          value={valor}
+                          disabled={bloqueado || isPending}
+                          onChange={(e) =>
+                            setNotas((prev) => ({
+                              ...prev,
+                              [aluno.turma_aluno_id]: e.target.value,
+                            }))
+                          }
+                          className="mx-auto w-24 text-center"
+                          placeholder="0–20"
+                        />
+                      ) : (
+                        <span className="text-sm text-muted-foreground">
+                          {valor !== '' && valor !== null
+                            ? Math.round(Number(valor))
+                            : '—'}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        aria-label={
+                          aberto
+                            ? 'Fechar lançamento do aluno'
+                            : 'Abrir lançamento do aluno'
                         }
-                        className="mx-auto w-24 text-center"
-                        placeholder="0–20"
-                      />
+                        onClick={() => toggleAluno(aluno.turma_aluno_id)}
+                      >
+                        {aberto ? (
+                          <LockKeyholeOpen className="size-4" />
+                        ) : (
+                          <LockKeyhole className="size-4" />
+                        )}
+                      </Button>
                     </TableCell>
                     <TableCell className="px-4 text-end">
                       <SituacaoBadge valor={valor} />

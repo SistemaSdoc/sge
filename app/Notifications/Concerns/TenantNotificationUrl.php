@@ -2,8 +2,6 @@
 
 namespace App\Notifications\Concerns;
 
-use App\Services\Tenant\TenantUrlGenerator;
-
 trait TenantNotificationUrl
 {
     /**
@@ -14,6 +12,10 @@ trait TenantNotificationUrl
         array $parameters = [],
         ?string $domain = null
     ): string {
-        return app(TenantUrlGenerator::class)->route($routeName, $parameters, $domain);
+        $domain ??= tenant()?->domains()->first()?->domain;
+
+        return $domain
+            ? tenant_route($domain, $routeName, $parameters)
+            : route($routeName, $parameters);
     }
 }

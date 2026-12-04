@@ -44,11 +44,26 @@ class CertificadoService
                 ->where('turma_disciplina_professor_id', $tdp->id)
                 ->whereNotNull('media_final')
                 ->first();
+
             if (! $nota) {
                 continue;
             }
 
-            $mediaArredondada = round((float) $nota->media_final * 2) / 2;
+            $mediaFinal = (float) $nota->media_final;
+
+            // Verificar se existe nota de recurso (período 4)
+            $notaRecurso = $turmaAluno->notas()
+                ->where('turma_disciplina_professor_id', $tdp->id)
+                ->where('periodo', 4)
+                ->whereNotNull('media_trimestral')
+                ->first();
+
+            // Usar a maior entre média final e nota do recurso
+            if ($notaRecurso && (float) $notaRecurso->media_trimestral > $mediaFinal) {
+                $mediaFinal = (float) $notaRecurso->media_trimestral;
+            }
+
+            $mediaArredondada = round($mediaFinal * 2) / 2;
             $id = $disciplina->id;
 
             if (! isset($porDisciplina[$id])) {

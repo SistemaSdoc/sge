@@ -38,7 +38,7 @@ export default function Show({
   const alunosPagination = usePagination('alunos');
   const disciplinasPagination = usePagination('disciplinas');
   const gruposPagination = usePagination('grupos');
-  const recursosPagination = usePagination('disciplinas');
+  const recursosPagination = usePagination('disciplinas_recurso');
 
   const params = {
     instituicao,
@@ -54,7 +54,7 @@ export default function Show({
   };
 
   const classe = turma.data.classe;
-  const totalRecurso = pautaRecurso?.resumo?.total ?? 0;
+  const totalRecurso = pautaRecurso?.disciplinas?.total ?? 0;
 
   const handleDelete = (turmaId) => {
     deleteConfirm({
@@ -142,9 +142,9 @@ export default function Show({
         {totalRecurso > 0 && (
           <TabsContent value="recurso" className="mt-2 space-y-4">
             <TabRecurso
-              disciplinas={pautaRecurso?.disciplinas ?? []}
+              disciplinas={pautaRecurso?.disciplinas?.data ?? []}
               params={params}
-              pagination={disciplinas.meta}
+              pagination={pautaRecurso?.disciplinas ?? null}
               onPageChange={recursosPagination.handlePageChange}
               podeLancarRecurso={pode_lancar_recurso}
             />

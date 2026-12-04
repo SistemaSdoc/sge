@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Models\Central\AnoLectivo;
+use App\Models\Central\User as CentralUser;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\Aula;
+use App\Models\Tenant\CalendarioProva;
 use App\Models\Tenant\CursoTuteladoProfessor;
 use App\Models\Tenant\Documento;
 use App\Models\Tenant\GrupoPap;
@@ -16,9 +18,11 @@ use App\Models\Tenant\User;
 use App\Notifications\Channels\InstitutionLogoMailChannel;
 use App\Observers\CursoTuteladoProfessorObserver;
 use App\Observers\PagamentoObserver;
+use App\Observers\UserEmailAlteradoObserver;
 use App\Policies\Tenant\AcessManagementPolicy;
 use App\Policies\Tenant\AnoLectivoPolicy;
 use App\Policies\Tenant\AulaPolicy;
+use App\Policies\Tenant\CalendarioProvaPolicy;
 use App\Policies\Tenant\ColegioPolicy;
 use App\Policies\Tenant\ConfirmacaoMatriculaPolicy;
 use App\Policies\Tenant\DocumentoPolicy;
@@ -129,6 +133,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ItemPagavel::class, ItemPagavelPolicy::class);
         Gate::policy(Planificacao::class, PlanificacaoPolicy::class);
         Gate::policy(TurmaAluno::class, ConfirmacaoMatriculaPolicy::class);
+        Gate::policy(CalendarioProva::class, CalendarioProvaPolicy::class);
+
+        Gate::define('colegios.viewAny', [ColegioPolicy::class, 'viewAny']);
 
         Gate::before(function ($user, $ability, array $arguments) {
             if ($ability === 'delete' && ($arguments[0] ?? null) instanceof Aluno) {
@@ -147,6 +154,16 @@ class AppServiceProvider extends ServiceProvider
 
         CursoTuteladoProfessor::observe(CursoTuteladoProfessorObserver::class);
         Pagamento::observe(PagamentoObserver::class);
+        User::observe(UserEmailAlteradoObserver::class);
+        CentralUser::observe(UserEmailAlteradoObserver::class);
+
+        // Inertia::handleExceptionsUsing(function (ExceptionResponse $response) {
+        //     if (\in_array($response->statusCode(), [403, 404, 500, 503])) {
+        //         return $response->render('ErrorPage', [
+        //             'status' => $response->statusCode(),
+        //         ])->withSharedData();
+        //     }
+        // });
     }
 
     /**

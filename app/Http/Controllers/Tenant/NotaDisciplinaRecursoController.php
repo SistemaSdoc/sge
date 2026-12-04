@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Helpers\ArredondamentoHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\ClasseTurnoDisciplina;
 use App\Models\Tenant\CursoClasse;
@@ -56,6 +57,7 @@ class NotaDisciplinaRecursoController extends Controller
                 ->whereIn('periodo', [3, 4]),
         ])
             ->where('turma_id', $turma->id)
+            ->whereHas('aluno', fn ($query) => $query->inscricaoNaoCancelada())
             ->where('situacao', 'activo')
             ->where('activo', true)
             ->where(function ($query) use ($tdp): void {
@@ -78,7 +80,9 @@ class NotaDisciplinaRecursoController extends Controller
             'aluno_id' => $ta->aluno->id,
             'nome' => $ta->aluno->inscricao?->candidato?->nome,
             'tdp_id' => $tdp->id,
-            'media_final_p3' => $ta->notas->firstWhere('periodo', 3)?->media_final,
+            'media_final_p3' => ArredondamentoHelper::roundToHalf(
+                $ta->notas->firstWhere('periodo', 3)?->media_final,
+            ),
             'nota_recurso' => $ta->notas->firstWhere('periodo', 4)?->media_trimestral,
         ])->all();
 
@@ -188,6 +192,21 @@ class NotaDisciplinaRecursoController extends Controller
             'lancamentos.*.tdp_id' => ['required', Rule::in([$tdp->id])],
             'lancamentos.*.nota_recurso' => 'nullable|numeric|min:0|max:20',
         ]);
+
+        $idsTurmaAluno = collect($validated['lancamentos'])
+            ->pluck('turma_aluno_id')
+            ->unique();
+        $temInscricaoCancelada = TurmaAluno::query()
+            ->where('turma_id', $turma->id)
+            ->whereIn('id', $idsTurmaAluno)
+            ->whereHas('aluno.inscricao', fn ($query) => $query->where('status', 'cancelado'))
+            ->exists();
+
+        if ($temInscricaoCancelada) {
+            throw ValidationException::withMessages([
+                'lancamentos' => 'Não é possível lançar notas para alunos com matrícula cancelada.',
+            ]);
+        }
 
         if (! $this->notaService->periodoPodeSerLancado($tdp->id, 4)) {
             throw ValidationException::withMessages([
