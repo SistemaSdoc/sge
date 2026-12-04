@@ -2,6 +2,7 @@
 
 namespace App\Actions\Tenant\Pagamento;
 
+use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Pagamento;
 use App\Services\Tenant\Recibos\ReciboPdfService;
 use Illuminate\Support\Facades\Cache;
@@ -40,6 +41,10 @@ class GerarRecibo
     private function atribuirNumero(Pagamento $pagamento): string
     {
         $numeroRecibo = DB::connection('tenant')->transaction(function () use ($pagamento): string {
+            Instituicao::on('tenant')
+                ->lockForUpdate()
+                ->findOrFail($pagamento->instituicao_id);
+
             $registo = Pagamento::on('tenant')
                 ->lockForUpdate()
                 ->findOrFail($pagamento->getKey());
@@ -50,14 +55,16 @@ class GerarRecibo
 
             $ano = $registo->data_pagamento->year;
             $ultimo = Pagamento::on('tenant')
+                ->withTrashed()
                 ->where('numero_recibo', 'like', "REC-{$ano}-%")
                 ->where('instituicao_id', $registo->instituicao_id)
                 ->lockForUpdate()
+                ->orderByRaw('LENGTH(numero_recibo) DESC')
                 ->orderByDesc('numero_recibo')
                 ->first();
 
             $proximoNumero = $ultimo
-                ? ((int) substr($ultimo->numero_recibo, -6)) + 1
+                ? ((int) substr($ultimo->numero_recibo, strrpos($ultimo->numero_recibo, '-') + 1)) + 1
                 : 1;
 
             $numeroRecibo = \sprintf('REC-%d-%06d', $ano, $proximoNumero);

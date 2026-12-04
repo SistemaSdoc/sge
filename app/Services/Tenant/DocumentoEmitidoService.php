@@ -5,6 +5,8 @@ namespace App\Services\Tenant;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\DocumentoEmitido;
 use App\Models\Tenant\Turma;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class DocumentoEmitidoService
 {
@@ -26,15 +28,29 @@ class DocumentoEmitidoService
         ?Aluno $aluno = null,
         ?Turma $turma = null,
         ?string $subtipo = null,
-        ?int $geradoPorId = null,
+        ?string $geradoPorUuid = null,
+        bool $usarUtilizadorAutenticado = true,
     ): DocumentoEmitido {
-        return DocumentoEmitido::create([
+        $attributes = [
             'tipo' => $tipo,
             'subtipo' => $subtipo,
             'aluno_id' => $aluno?->id,
             'turma_id' => $turma?->id,
-            'gerado_por_id' => $geradoPorId ?? auth()->id(),
-        ]);
+        ];
+
+        if (Schema::hasColumn('documentos_emitidos', 'gerado_por_uuid')) {
+            $utilizadorUuid = $geradoPorUuid ?? ($usarUtilizadorAutenticado ? auth('tenant')->id() : null);
+
+            if ($utilizadorUuid !== null) {
+                $attributes['gerado_por_uuid'] = $utilizadorUuid;
+            }
+        } else {
+            Log::warning('A coluna documentos_emitidos.gerado_por_uuid não existe; a emissão será registada sem o emissor.', [
+                'tenant_id' => tenancy()->tenant?->getTenantKey(),
+            ]);
+        }
+
+        return DocumentoEmitido::create($attributes);
     }
 
     /**

@@ -6,7 +6,6 @@ use App\Helpers\BrowsershotHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Central\AnoLectivo;
 use App\Models\Tenant\Aluno;
-use App\Models\Tenant\AnoLectivo;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -222,6 +221,7 @@ class CertificadoController extends Controller
     ) {
         // ADICIONAR ESTA LINHA AQUI (início do método)
         $instituicaoCurso = $cursoTutelado->instituicaoCurso;
+        $cursoClasse->loadMissing('classe');
         $candidato = $aluno->inscricao->candidato;
 
         // ── Usa o mesmo cálculo do show() ────────────────────────────────
@@ -246,6 +246,7 @@ class CertificadoController extends Controller
         $dados = array_merge($calc, [
             'instituicao' => $instituicao,
             'curso' => $instituicaoCurso->curso,
+            'classe' => $cursoClasse->classe,
             'turma' => $turma,
             'candidato' => $candidato,
             'aluno' => $aluno,
@@ -291,6 +292,7 @@ class CertificadoController extends Controller
         Aluno $aluno
     ) {
         $cursoTutelado->load('instituicaoCurso.curso');
+        $turma->loadMissing('cursoClasseTurno.cursoClasse.classe');
         $instituicaoCurso = $cursoTutelado->instituicaoCurso;
         $candidato = $aluno->inscricao->candidato;
 
@@ -312,6 +314,7 @@ class CertificadoController extends Controller
         $dados = array_merge($calc, [
             'instituicao' => $instituicao,
             'curso' => $instituicaoCurso->curso,
+            'classe' => $turma->cursoClasseTurno->cursoClasse->classe,
             'turma' => $turma,
             'candidato' => $candidato,
             'aluno' => $aluno,

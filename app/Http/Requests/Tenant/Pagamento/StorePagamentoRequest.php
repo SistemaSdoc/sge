@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Tenant\Pagamento;
 
+use App\Models\Tenant\Aluno;
 use App\Models\Tenant\ItemPagavel;
 use App\Models\Tenant\PagamentoItem;
 use Illuminate\Foundation\Http\FormRequest;
@@ -52,11 +53,50 @@ class StorePagamentoRequest extends FormRequest
                     continue;
                 }
 
+                if ($item->instituicao_id !== $this->user('tenant')?->instituicao_id) {
+                    $validator->errors()->add(
+                        "itens.$index.item_pagavel_id",
+                        'O item seleccionado não pertence à instituição actual.'
+                    );
+
+                    continue;
+                }
+
+                $aluno = Aluno::query()
+                    ->whereKey($this->input('aluno_id'))
+                    ->whereHas('user', fn ($query) => $query->where('instituicao_id', $item->instituicao_id))
+                    ->exists();
+
+                if (! $aluno) {
+                    $validator->errors()->add('aluno_id', 'O aluno não pertence à instituição actual.');
+
+                    continue;
+                }
+
+                $item->load('documento');
+                $solicitacaoPendente = $item
+                    ->consultaSolicitacaoDocumentoPendente(
+                        $this->input('aluno_id'),
+                        $item->instituicao_id,
+                    )
+                    ->exists();
+
                 if ($item->frequencia === 'mensal' && empty($linha['meses'])) {
                     $validator->errors()->add(
                         "itens.$index.meses",
                         "Selecione pelo menos um mês para o item '{$item->nome}'."
                     );
+
+                    continue;
+                }
+
+                if ($solicitacaoPendente) {
+                    if ($item->frequencia === 'mensal') {
+                        $validator->errors()->add(
+                            "itens.$index",
+                            'A taxa de um pedido de documento não pode ser mensal.'
+                        );
+                    }
 
                     continue;
                 }

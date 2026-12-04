@@ -88,10 +88,10 @@ trait NotificaProfessor
             ->pluck('user')
             ->filter();
 
-        Notification::send(
-            $professores,
-            new PrazoLancamentoNotasDefinidoNotification($periodo)
-        );
+        // Notification::send(
+        //     $professores,
+        //     new PrazoLancamentoNotasDefinidoNotification($periodo)
+        // );
     }
 
     /**

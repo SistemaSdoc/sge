@@ -65,6 +65,9 @@ export default function Show() {
     abrirModal(aluno, null, pendente);
   }, [aluno, abrirModal, classesFaltando]);
 
+  // Fluxo anterior de autenticação por e-mail:
+  // iniciarHistoricoFn={(url) => router.visit(url)}
+
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
       <AlunoHeader aluno={aluno} />
@@ -73,7 +76,7 @@ export default function Show() {
         <HistoricoPendenteAlert
           aluno={aluno}
           pendentes={historicoPendente}
-          iniciarHistoricoFn={(url) => router.visit(url)}
+          iniciarHistoricoFn={(pendente) => abrirModal(aluno, null, pendente)}
         />
       )}
 

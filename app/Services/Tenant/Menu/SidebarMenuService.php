@@ -9,7 +9,6 @@ use App\Http\Controllers\Tenant\CalendarioAnualController;
 use App\Http\Controllers\Tenant\ClasseController;
 use App\Http\Controllers\Tenant\Colegios\ColegioController;
 use App\Http\Controllers\Tenant\CursoTuteladoController;
-// use App\Http\Controllers\Tenant\DocumentosController;
 use App\Http\Controllers\Tenant\GrelhaCurricularController;
 use App\Http\Controllers\Tenant\InscricaoController;
 use App\Http\Controllers\Tenant\InstituicaoController;
@@ -42,6 +41,7 @@ use App\Models\Tenant\SolicitacaoEdicaoPauta;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\Turno;
 use App\Models\Tenant\User;
+use App\Services\Tenant\DocumentosNavigationService;
 use App\Services\Tenant\GrupoPap\GrupoPapNavigationService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -51,6 +51,7 @@ final class SidebarMenuService
 {
     public function __construct(
         private readonly GrupoPapNavigationService $grupoPapNavigationService,
+        private readonly DocumentosNavigationService $documentosNavigation = new DocumentosNavigationService,
     ) {}
 
     public function build(): array
@@ -64,6 +65,7 @@ final class SidebarMenuService
 
         $gate = Gate::forUser($user);
         $grupoPapNavigation = $this->grupoPapNavigationService->resolve($user);
+        $podeUsarEmissaoDocumentos = fn (): bool => $user->can('documentos.viewAny');
 
         $groups = [
 
@@ -238,51 +240,26 @@ final class SidebarMenuService
                     can: fn () => $gate->allows('viewAny', SolicitacaoEdicaoPauta::class)
                 ),
 
-                /*
                 new MenuItem(
-                    key: 'documentos-escolares',
-                    title: 'Documentos Escolares',
-                    href: action([DocumentosController::class, 'index']),
+                    key: 'documentos',
+                    title: 'Documentos',
+                    href: $this->documentosNavigation->sidebarUrl($user),
                     icon: 'FileTextIcon',
-                    can: fn () => $gate->allows('documentos.viewAny')
-                ),
-                */
-
-                new MenuItem(
-                    key: 'solicitacoes-documentos-aluno',
-                    title: 'Solicitar Documentos',
-                    href: action([SolicitacaoDocumentoController::class, 'index']),
-                    icon: 'FileTextIcon',
-                    can: fn () => $user?->hasRole('Aluno'),
-                ),
-
-                new MenuItem(
-                    key: 'solicitacoes-documentos-tutela',
-                    title: 'Solicitações de Documentos',
-                    href: route('tenant.dashboard.solicitacoes-documentos.tutela.index'),
-                    icon: 'FileTextIcon',
-                    can: fn () => $user?->instituicao?->tipo === 'instituto'
-                        && $user?->hasAnyRole(['Director', 'Subdirector', 'Secretaria'])
-                        && $gate->allows('viewAny', SolicitacaoDocumento::class),
-                ),
-
-                new MenuItem(
-                    key: 'solicitacoes-documentos-colegio',
-                    title: 'Solicitar Documentos',
-                    href: route('tenant.dashboard.solicitacoes-documentos.colegio.index'),
-                    icon: 'FileTextIcon',
-                    can: fn () => $user?->instituicao?->tipo === 'colegio'
-                        && $gate->allows('viewAny', SolicitacaoDocumento::class),
-                ),
-
-                new MenuItem(
-                    key: 'solicitacoes-documentos-emissao',
-                    title: 'Emissão de documentos',
-                    href: route('tenant.dashboard.solicitacoes-documentos.emissao.index'),
-                    icon: 'FileTextIcon',
-                    can: fn () => $user?->instituicao?->tipo === 'colegio'
-                        && $user?->hasAnyRole(['Secretaria', 'Director'])
-                        && $gate->allows('viewAny', SolicitacaoDocumento::class),
+                    can: fn () => $user->hasRole('Aluno')
+                        || (
+                            $user->instituicao_id !== null
+                            && (
+                                (
+                                    $user->hasAnyRole(['SuperAdmin', 'Director', 'Subdirector', 'Secretaria'])
+                                    && $gate->allows('viewAny', SolicitacaoDocumento::class)
+                                )
+                                || (
+                                    $podeUsarEmissaoDocumentos()
+                                    && $user->hasAnyRole(['Director', 'Subdirector', 'Secretaria'])
+                                    && $gate->allows('documentos.viewAny')
+                                )
+                            )
+                        ),
                 ),
             ]),
 

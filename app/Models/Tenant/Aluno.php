@@ -2,9 +2,6 @@
 
 namespace App\Models\Tenant;
 
-use App\Contracts\HasUserCleanup;
-use App\Exceptions\UserRemovalBlockedException;
-use App\Models\Central\AnoLectivo;
 use App\Traits\HasSearch;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -23,7 +20,7 @@ use Illuminate\Support\Facades\DB;
     'situacao',
 ])]
 
-class Aluno extends Model implements HasUserCleanup
+class Aluno extends Model
 {
     use HasSearch, HasUuid, SoftDeletes;
 
@@ -31,85 +28,14 @@ class Aluno extends Model implements HasUserCleanup
         'matricula',
         'numero_processo',
         'inscricao.candidato.nome',
-        'inscricao.cursoClasseTurno.turno.nome',
-        'inscricao.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.curso.nome',
-        'turmasActivas.nome',
-        'turmasActivas.cursoClasseTurno.cursoClasse.classe.nome',
+        'inscricao.candidato.bi',
+        'inscricao.candidato.email',
+        'inscricao.candidato.telefone',
     ];
 
     protected $table = 'alunos';
 
     protected $primaryKey = 'id';
-
-    public function cleanupOnUserRemoval(): void
-    {
-        DB::transaction(function (): void {
-            $remocao = $this->podeSerRemovido();
-
-            if (! $remocao['pode_remover']) {
-                throw new UserRemovalBlockedException($remocao['mensagem']);
-            }
-
-            $this->turmas()->detach();
-            $this->forceDelete();
-            Inscricao::query()->whereKey($this->inscricao_id)->delete();
-        });
-    }
-
-    /**
-     * @return array{pode_remover: bool, bloqueios: list<string>, mensagem: ?string}
-     */
-    public function podeSerRemovido(): array
-    {
-        $bloqueios = [];
-
-        if (
-            $this->pagamentos()->withTrashed()->exists()
-            || PagamentoItem::query()->where('aluno_id', $this->getKey())->exists()
-        ) {
-            $bloqueios[] = 'pagamentos';
-        }
-
-        if ($this->propinas()->withTrashed()->exists()) {
-            $bloqueios[] = 'propinas';
-        }
-
-        $historicoTurmas = TurmaAluno::query()
-            ->where('aluno_id', $this->getKey())
-            ->where(function ($query): void {
-                $query->whereHas('notas')
-                    ->orWhere('situacao', '!=', 'activo')
-                    ->orWhere('is_historico', true)
-                    ->orWhereNotNull('resultado');
-            })
-            ->exists();
-
-        if ($historicoTurmas) {
-            $bloqueios[] = 'notas ou histórico de turma';
-        }
-
-        if ($this->elementosGrupoPap()->exists()) {
-            $bloqueios[] = 'PAP';
-        }
-
-        if ($this->confirmacoesMatricula()->withTrashed()->exists()) {
-            $bloqueios[] = 'confirmações de matrícula';
-        }
-
-        if (DB::table('documentos_emitidos')->where('aluno_id', $this->getKey())->exists()) {
-            $bloqueios[] = 'documentos académicos';
-        }
-
-        $podeRemover = $bloqueios === [];
-
-        return [
-            'pode_remover' => $podeRemover,
-            'bloqueios' => $bloqueios,
-            'mensagem' => $podeRemover
-                ? null
-                : 'Não é possível remover este aluno porque existem registos de '.implode(', ', $bloqueios).'. Anule a matrícula em vez de remover.',
-        ];
-    }
 
     // ============================================
     // GERAÇÃO AUTOMÁTICA DO NÚMERO DE PROCESSO
@@ -198,14 +124,6 @@ class Aluno extends Model implements HasUserCleanup
         return $query->where('situacao', 'activo');
     }
 
-    public function scopeInscricaoNaoCancelada(Builder $query): Builder
-    {
-        return $query->whereHas(
-            'inscricao',
-            fn (Builder $inscricaoQuery): Builder => $inscricaoQuery->where('status', '!=', 'cancelado'),
-        );
-    }
-
     public function scopeFinalistas($query)
     {
         return $query->where('situacao', 'finalista');
@@ -214,6 +132,11 @@ class Aluno extends Model implements HasUserCleanup
     public function scopeConcluidos($query)
     {
         return $query->where('situacao', 'concluido');
+    }
+
+    public function scopeInscricaoNaoCancelada(Builder $query): Builder
+    {
+        return $query->whereHas('inscricao', fn (Builder $inscricao) => $inscricao->where('status', '!=', 'cancelado'));
     }
 
     public function scopeDoAnoLectivo($query, $anoLectivoId)
@@ -233,12 +156,20 @@ class Aluno extends Model implements HasUserCleanup
 
     public function scopeDoAnoLectivoActivo($query)
     {
-        $anoLectivoId = AnoLectivo::activo()?->getKey();
-
-        return $anoLectivoId === null
-            ? $query->whereRaw('1 = 0')
-            : $query->doAnoLectivo($anoLectivoId);
+        return $query->where(function ($q) {
+            $q->whereHas('turmas', function ($q2) {
+                $q2->whereHas('anoLectivo', fn ($q3) => $q3->ativo());
+            })
+                ->orWhere(function ($q2) {
+                    $q2->whereDoesntHave('turmas')
+                        ->whereHas('inscricao.anoLectivo', fn ($q3) => $q3->ativo());
+                });
+        });
     }
+
+    // ============================================
+    // RELACIONAMENTOS
+    // ============================================
 
     public function user()
     {
@@ -258,9 +189,14 @@ class Aluno extends Model implements HasUserCleanup
         return $this->belongsTo(Instituicao::class);
     }
 
-    public function pagamentos(): HasMany
+    /**
+     * Relação com as solicitações de documentos feitas pelo aluno.
+     * Retorna um hasMany para App\Models\SolicitacaoDocumento usando a
+     * foreign key padrão `aluno_id`.
+     */
+    public function solicitacoesDocumentos(): HasMany
     {
-        return $this->hasMany(Pagamento::class);
+        return $this->hasMany(SolicitacaoDocumento::class);
     }
 
     public function turmas()
@@ -269,11 +205,6 @@ class Aluno extends Model implements HasUserCleanup
             ->using(TurmaAluno::class)
             ->withPivot('activo', 'situacao', 'is_historico', 'resultado', 'created_at')
             ->withTimestamps();
-    }
-
-    public function turmasActivas()
-    {
-        return $this->turmas()->wherePivot('activo', true);
     }
 
     public function turmaActual()
@@ -320,6 +251,11 @@ class Aluno extends Model implements HasUserCleanup
         return $this->hasMany(Propina::class);
     }
 
+    public function pagamentos(): HasMany
+    {
+        return $this->hasMany(Pagamento::class);
+    }
+
     // ============================================
     // MÉTODOS DE VERIFICAÇÃO DE DÉBITOS
     // ============================================
@@ -356,11 +292,6 @@ class Aluno extends Model implements HasUserCleanup
             'id',
             'grupo_pap_id'
         );
-    }
-
-    public function elementosGrupoPap(): HasMany
-    {
-        return $this->hasMany(ElementoGrupoPap::class, 'aluno_id');
     }
 
     public function confirmacoesMatricula()

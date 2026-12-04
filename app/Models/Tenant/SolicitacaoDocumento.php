@@ -2,11 +2,14 @@
 
 namespace App\Models\Tenant;
 
+use App\Jobs\Tenant\SolicitacaoDocumento\SincronizarEstadoCertificado;
+use App\Models\Central\CursoTuteladoShared;
 use App\Notifications\PagamentoConfirmadoNotification;
-use App\Notifications\RupeDisponivelNotification;
 use App\Notifications\SolicitacaoDocumentoStatusNotification;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 class SolicitacaoDocumento extends Model
 {
@@ -24,6 +27,8 @@ class SolicitacaoDocumento extends Model
 
     public const STATUS_ENTREGUE = 'entregue';
 
+    public const TIPOS_EMITIDOS_PELA_TUTELA = ['certificado', 'declaracao_com_notas'];
+
     protected $table = 'solicitacoes_documentos';
 
     protected $fillable = [
@@ -34,6 +39,11 @@ class SolicitacaoDocumento extends Model
         'ano_lectivo_id',
         'instituicao_origem_id',
         'instituicao_tutora_id',
+        'tenant_tutor_id',
+        'tenant_origem_id',
+        'solicitacao_origem_id',
+        'solicitacao_tutora_id',
+        'curso_tutelado_shared_id',
         'instituicao_aprovadora_id',
         'instituicao_emissora_id',
         'tipo_documento',
@@ -41,13 +51,21 @@ class SolicitacaoDocumento extends Model
         'observacoes',
         'status',
         'numero_processo',
+        'numero_processo_origem',
         'numero_registro_tutora',
+        'aluno_nome_snapshot',
+        'numero_estudante_snapshot',
+        'instituicao_origem_nome_snapshot',
         'data_solicitacao',
         'data_aprovacao',
         'data_encaminhamento',
         'data_emissao',
         'data_pronto',
         'data_pagamento_confirmado',
+        'pagamento_id',
+        'estado_tutela',
+        'motivo_devolucao_tutela',
+        'data_recebimento_colegio',
         // Rupe / pagamento
         'rupe_referencia',
         'rupe_entidade',
@@ -65,6 +83,7 @@ class SolicitacaoDocumento extends Model
         'data_emissao' => 'datetime',
         'data_pronto' => 'datetime',
         'data_pagamento_confirmado' => 'datetime',
+        'data_recebimento_colegio' => 'datetime',
         'rupe_gerado_em' => 'datetime',
         'rupe_valor' => 'decimal:2',
         'data_levantamento' => 'datetime',
@@ -83,7 +102,10 @@ class SolicitacaoDocumento extends Model
                     ?? $solicitacao->instituicao_emissora_id;
             }
 
-            if (blank($solicitacao->instituicao_aprovadora_id)) {
+            if (
+                blank($solicitacao->instituicao_aprovadora_id)
+                && ! $solicitacao->emitidoPelaTutela()
+            ) {
                 $solicitacao->instituicao_aprovadora_id = $solicitacao->instituicao_tutora_id
                     ?? $solicitacao->instituicao_emissora_id;
             }
@@ -102,10 +124,16 @@ class SolicitacaoDocumento extends Model
         $instituicaoId ??= 'geral';
         $dataReferencia ??= now();
 
+        $expressaoSequencia = match (DB::connection()->getDriverName()) {
+            'sqlite' => "CAST(SUBSTR(numero_processo, 1, INSTR(numero_processo, '/') - 1) AS INTEGER) DESC",
+            'pgsql' => "CAST(SPLIT_PART(numero_processo, '/', 1) AS INTEGER) DESC",
+            default => "CAST(SUBSTRING_INDEX(numero_processo, '/', 1) AS UNSIGNED) DESC",
+        };
+
         $ultimoNumero = self::query()
             ->where('instituicao_emissora_id', $instituicaoId)
             ->whereNotNull('numero_processo')
-            ->orderByRaw("CAST(SUBSTRING_INDEX(numero_processo, '/', 1) AS UNSIGNED) DESC")
+            ->orderByRaw($expressaoSequencia)
             ->value('numero_processo');
 
         $sequencia = 1;
@@ -123,8 +151,10 @@ class SolicitacaoDocumento extends Model
      */
     public function instituicaoResponsavelId(): ?string
     {
-        if ($this->tipo_documento === 'certificado') {
-            return $this->instituicao_tutora_id;
+        if ($this->emitidoPelaTutela()) {
+            return $this->temTutelaExterna()
+                ? $this->instituicao_tutora_id
+                : ($this->instituicao_origem_id ?? $this->instituicao_emissora_id);
         }
 
         if ($this->instituicao_emissora_id) {
@@ -133,6 +163,33 @@ class SolicitacaoDocumento extends Model
 
         // Fallback: origem ou tutora (se emissora não estiver definida)
         return $this->instituicao_origem_id ?? $this->instituicao_tutora_id;
+    }
+
+    public function emitidoPelaTutela(): bool
+    {
+        return in_array($this->tipo_documento, self::TIPOS_EMITIDOS_PELA_TUTELA, true);
+    }
+
+    public function pagamentoConfirmado(): bool
+    {
+        return $this->estado_pagamento === 'pago';
+    }
+
+    /** Aprovado e pago: único ponto de partida para enviar, emitir ou marcar pronto. */
+    public function prontoParaTratamento(): bool
+    {
+        return $this->data_aprovacao !== null && $this->pagamentoConfirmado();
+    }
+
+    public function temTutelaExterna(): bool
+    {
+        return filled($this->instituicao_tutora_id)
+            && $this->instituicao_tutora_id !== $this->instituicao_origem_id;
+    }
+
+    public function eEspelhoNaTutela(): bool
+    {
+        return filled($this->tenant_origem_id) && filled($this->solicitacao_origem_id);
     }
 
     public function getResponsavelInstituicaoIdAttribute(): ?string
@@ -155,6 +212,8 @@ class SolicitacaoDocumento extends Model
     public function encaminharParaTutela(): void
     {
         $this->data_encaminhamento = now();
+        $this->estado_tutela = 'solicitado';
+        $this->motivo_devolucao_tutela = null;
         $this->save();
     }
 
@@ -164,20 +223,63 @@ class SolicitacaoDocumento extends Model
             return self::STATUS_ENTREGUE;
         }
 
-        if ($this->status === self::STATUS_PRONTO || $this->data_emissao) {
-            return self::STATUS_PRONTO;
+        if ($this->emitidoPelaTutela() && $this->estado_tutela === 'entregue') {
+            return self::STATUS_ENTREGUE;
         }
 
-        if ($this->status === self::STATUS_PAGO || $this->estado_pagamento === 'pago') {
-            return self::STATUS_PAGO;
+        if ($this->emitidoPelaTutela() && $this->eEspelhoNaTutela()) {
+            return match ($this->estado_tutela) {
+                'solicitado' => 'solicitado_tutela',
+                'emitido' => 'emitido',
+                'devolvido' => 'devolvido',
+                default => self::STATUS_PENDENTE,
+            };
         }
 
-        if ($this->status === self::STATUS_APROVADO) {
-            return self::STATUS_APROVADO;
+        if ($this->emitidoPelaTutela() && $this->temTutelaExterna()) {
+            $estadoTutela = $this->estado_tutela;
+
+            if ($estadoTutela === 'disponivel') {
+                return 'disponivel';
+            }
+
+            if ($estadoTutela === 'recebido_colegio') {
+                return 'recebido_colegio';
+            }
+
+            if ($estadoTutela === 'emitido') {
+                return 'emitido';
+            }
+
+            if ($estadoTutela === 'devolvido') {
+                return 'devolvido';
+            }
+
+            if ($estadoTutela === 'solicitado') {
+                return 'solicitado_tutela';
+            }
+
+            if ($this->data_aprovacao && $this->estado_pagamento === 'pago') {
+                return 'pronto_tutela';
+            }
         }
 
         if ($this->status === self::STATUS_REJEITADO) {
             return self::STATUS_REJEITADO;
+        }
+
+        if ($this->status === self::STATUS_PRONTO || $this->data_emissao) {
+            return self::STATUS_PRONTO;
+        }
+
+        if ($this->status === self::STATUS_APROVADO || $this->data_aprovacao) {
+            return $this->pagamentoConfirmado()
+                ? self::STATUS_PAGO
+                : self::STATUS_APROVADO;
+        }
+
+        if ($this->estado_pagamento === 'pago') {
+            return self::STATUS_PAGO;
         }
 
         return self::STATUS_PENDENTE;
@@ -190,6 +292,7 @@ class SolicitacaoDocumento extends Model
         $this->observacoes = $observacoes ?? $this->observacoes;
         $this->data_aprovacao = now();
         $this->save();
+        $this->sincronizarEstadoComTenantOrigem();
 
         $this->notificarStatus(
             'Pedido aprovado',
@@ -203,6 +306,7 @@ class SolicitacaoDocumento extends Model
     {
         $this->status = self::STATUS_REJEITADO;
         $this->save();
+        $this->sincronizarEstadoComTenantOrigem();
 
         $this->notificarStatus('Pedido rejeitado', 'A sua solicitação de documento foi rejeitada.');
     }
@@ -214,10 +318,53 @@ class SolicitacaoDocumento extends Model
         $this->data_emissao = $this->data_emissao ?? now();
         $this->data_pronto = $this->data_pronto ?? $this->data_emissao;
         $this->save();
+        $this->sincronizarEstadoComTenantOrigem();
 
         $this->notificarStatus(
             'Documento pronto',
             'O teu documento está pronto, podes dirigir-te à secretaria para o levantar.',
+            'aluno',
+            route('tenant.dashboard.solicitacoes-documentos.index')
+        );
+    }
+
+    public function emitirPelaTutela(?string $numeroRegistroTutela = null): void
+    {
+        $this->forceFill([
+            'estado_tutela' => 'emitido',
+            'numero_registro_tutora' => $numeroRegistroTutela ?? $this->numero_registro_tutora,
+            'data_emissao' => now(),
+        ])->save();
+        $this->sincronizarEstadoComTenantOrigem();
+    }
+
+    public function devolverPelaTutela(string $motivo): void
+    {
+        $this->forceFill([
+            'estado_tutela' => 'devolvido',
+            'motivo_devolucao_tutela' => $motivo,
+        ])->save();
+        $this->sincronizarEstadoComTenantOrigem();
+    }
+
+    public function confirmarRecebimentoNoColegio(): void
+    {
+        $this->forceFill([
+            'estado_tutela' => 'recebido_colegio',
+            'data_recebimento_colegio' => now(),
+        ])->save();
+    }
+
+    public function disponibilizarParaLevantamento(): void
+    {
+        $this->forceFill([
+            'estado_tutela' => 'disponivel',
+            'data_pronto' => now(),
+        ])->save();
+
+        $this->notificarStatus(
+            'Certificado disponível para levantamento',
+            'O teu certificado já está disponível para levantamento no colégio.',
             'aluno',
             route('tenant.dashboard.solicitacoes-documentos.index')
         );
@@ -287,39 +434,36 @@ class SolicitacaoDocumento extends Model
     }
 
     /**
-     * Marca os dados do rupe gerados e notifica o aluno.
-     * Espera um array com chaves: referencia, entidade, valor, gerado_em (opcional)
-     */
-    public function marcarRupeGerado(array $dados, bool $notify = true): void
-    {
-        $this->rupe_referencia = $dados['referencia'] ?? null;
-        $this->rupe_entidade = $dados['entidade'] ?? null;
-        $this->rupe_valor = $dados['valor'] ?? $this->rupe_valor;
-        $this->rupe_gerado_em = $dados['gerado_em'] ?? now();
-        $this->save();
-
-        if ($notify) {
-            $user = $this->aluno?->user;
-
-            if ($user) {
-                $user->notify(new RupeDisponivelNotification(
-                    $this,
-                    categoria: 'aluno',
-                    url: route('tenant.dashboard.solicitacoes-documentos.index'),
-                ));
-            }
-        }
-    }
-
-    /**
      * Marca a solicitação como paga (utilizado pela secretaria) e notifica o aluno.
      */
     public function marcarComoPago(): void
     {
-        $this->status = self::STATUS_PAGO;
+        if (! $this->emitidoPelaTutela()) {
+            $this->status = self::STATUS_PAGO;
+        }
+
         $this->estado_pagamento = 'pago';
         $this->data_pagamento_confirmado = $this->data_pagamento_confirmado ?? now();
         $this->save();
+
+        $user = $this->aluno?->user;
+
+        if ($user) {
+            $user->notify(new PagamentoConfirmadoNotification(
+                $this,
+                categoria: 'aluno',
+                url: route('tenant.dashboard.solicitacoes-documentos.index'),
+            ));
+        }
+    }
+
+    public function associarPagamento(string $pagamentoId, mixed $dataPagamento = null): void
+    {
+        $this->forceFill([
+            'pagamento_id' => $pagamentoId,
+            'estado_pagamento' => 'pago',
+            'data_pagamento_confirmado' => $dataPagamento ?? now(),
+        ])->save();
 
         $user = $this->aluno?->user;
 
@@ -340,10 +484,29 @@ class SolicitacaoDocumento extends Model
     {
         $this->status = self::STATUS_ENTREGUE;
         $this->data_levantamento = now();
+        if ($this->emitidoPelaTutela() && $this->temTutelaExterna()) {
+            $this->estado_tutela = 'entregue';
+        }
+
         if ($usuario) {
             $this->levantado_por_id = $usuario->id;
         }
         $this->save();
+        $this->sincronizarEstadoComTenantOrigem();
+    }
+
+    private function sincronizarEstadoComTenantOrigem(): void
+    {
+        if (! $this->tenant_origem_id || ! $this->solicitacao_origem_id || ! $this->tenant_tutor_id) {
+            return;
+        }
+
+        SincronizarEstadoCertificado::dispatch(
+            (string) $this->tenant_tutor_id,
+            (string) $this->tenant_origem_id,
+            (string) $this->getKey(),
+            (string) $this->solicitacao_origem_id,
+        )->afterCommit();
     }
 
     public function getTipoLabelAttribute(): string
@@ -378,9 +541,14 @@ class SolicitacaoDocumento extends Model
         return $this->belongsTo(Aluno::class);
     }
 
-    public function curso()
+    public function curso(): BelongsTo
     {
-        return $this->belongsTo(Curso::class);
+        return $this->belongsTo(Curso::class)->withTrashed();
+    }
+
+    public function cursoTuteladoShared(): BelongsTo
+    {
+        return $this->belongsTo(CursoTuteladoShared::class, 'curso_tutelado_shared_id');
     }
 
     public function turma()
@@ -421,5 +589,10 @@ class SolicitacaoDocumento extends Model
     public function levantadoPor()
     {
         return $this->belongsTo(User::class, 'levantado_por_id');
+    }
+
+    public function pagamento()
+    {
+        return $this->belongsTo(Pagamento::class);
     }
 }

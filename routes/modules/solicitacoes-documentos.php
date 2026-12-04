@@ -12,6 +12,10 @@ Route::post('solicitacoes-documentos', [SolicitacaoDocumentoController::class, '
     ->middleware('role:Aluno|SuperAdmin,tenant')
     ->name('solicitacoes-documentos.store');
 
+Route::post('solicitacoes-documentos/encaminhar-certificados', [SolicitacaoDocumentoController::class, 'encaminharCertificados'])
+    ->middleware('role:Director|Subdirector|Secretaria,tenant')
+    ->name('solicitacoes-documentos.encaminhar-certificados');
+
 Route::get('solicitacoes-documentos/colegio', [SolicitacaoDocumentoController::class, 'colegioIndex'])
     ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
     ->name('solicitacoes-documentos.colegio.index');
@@ -40,6 +44,22 @@ Route::post('solicitacoes-documentos/{solicitacao}/emitir', [SolicitacaoDocument
     ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
     ->name('solicitacoes-documentos.emitir');
 
+Route::get('solicitacoes-documentos/{solicitacao}/pdf', [SolicitacaoDocumentoController::class, 'pdfEmitido'])
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
+    ->name('solicitacoes-documentos.pdf');
+
+Route::post('solicitacoes-documentos/{solicitacao}/devolver-tutela', [SolicitacaoDocumentoController::class, 'devolverPelaTutela'])
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
+    ->name('solicitacoes-documentos.devolver-tutela');
+
+Route::post('solicitacoes-documentos/{solicitacao}/receber-no-colegio', [SolicitacaoDocumentoController::class, 'confirmarRecebimentoNoColegio'])
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
+    ->name('solicitacoes-documentos.receber-no-colegio');
+
+Route::post('solicitacoes-documentos/{solicitacao}/disponibilizar-para-levantamento', [SolicitacaoDocumentoController::class, 'disponibilizarParaLevantamento'])
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
+    ->name('solicitacoes-documentos.disponibilizar-para-levantamento');
+
 Route::post('solicitacoes-documentos/{solicitacao}/marcar-pago', [SolicitacaoDocumentoController::class, 'marcarComoPagoAction'])
     ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
     ->name('solicitacoes-documentos.marcar-como-pago');
@@ -49,10 +69,10 @@ Route::post('solicitacoes-documentos/{solicitacao}/marcar-levantado', [Solicitac
     ->name('solicitacoes-documentos.marcar-como-levantado');
 
 Route::delete('solicitacoes-documentos/{solicitacao}', [SolicitacaoDocumentoController::class, 'destroy'])
-    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria|Aluno,tenant')
     ->name('solicitacoes-documentos.destroy');
 
 // Endpoint para obter histórico via AJAX (utilizado pelo painel lateral dinâmico)
 Route::get('solicitacoes-documentos/history', [SolicitacaoDocumentoController::class, 'history'])
-    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria|Aluno,tenant')
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria|Aluno|Candidato,tenant')
     ->name('solicitacoes-documentos.history');

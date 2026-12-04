@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Tenant;
 
 use App\Models\Tenant\AnoLectivo;
-use App\Services\ElegibilidadeDocumentoService;
+use App\Services\Tenant\ElegibilidadeDocumentoService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 

@@ -126,29 +126,46 @@ class CertificadoService
     }
 
     // ─── Gera PDF e devolve os bytes ──────────────────────────────────────────
-    public function gerarPdf(Aluno $aluno, Turma $turma): string
-    {
+    /**
+     * @param  array<string, mixed>|null  $instituicaoEmissora
+     */
+    public function gerarPdf(
+        Aluno $aluno,
+        Turma $turma,
+        ?array $instituicaoEmissora = null,
+        ?string $urlVerificacao = null,
+    ): string {
         $aluno->load([
             'inscricao.candidato',
+            'inscricao.anoLectivo',
             'inscricao.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.curso',
             'inscricao.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao',
+        ]);
+        $turma->loadMissing([
+            'anoLectivo',
+            'cursoClasseTurno.cursoClasse.classe',
         ]);
 
         $instituicaoCurso = $aluno->inscricao->cursoClasseTurno->cursoClasse->cursoTutelado->instituicaoCurso;
         $candidato = $aluno->inscricao->candidato;
+        $classe = $turma->cursoClasseTurno->cursoClasse->classe;
         $calc = $this->calcular($aluno, $turma);
 
-        $url = url('/certificados/'.$aluno->id.'/verificar');
+        $url = $urlVerificacao ?? url('/certificados/'.$aluno->id.'/verificar');
         $result = (new Builder(writer: new PngWriter, data: $url, size: 120, margin: 10))->build();
         $qrcode = base64_encode($result->getString());
+        $anoLetivo = $turma->anoLectivo?->nome
+            ?? $aluno->inscricao->anoLectivo?->nome
+            ?? date('Y').'/'.(date('Y') + 1);
 
         $dados = array_merge($calc, [
-            'instituicao' => $instituicaoCurso->instituicao,
+            'instituicao' => $instituicaoEmissora ?? $instituicaoCurso->instituicao,
             'curso' => $instituicaoCurso->curso,
             'turma' => $turma,
+            'classe' => $classe,
             'candidato' => $candidato,
             'aluno' => $aluno,
-            'ano_letivo' => date('Y').'/'.(date('Y') + 1),
+            'ano_letivo' => $anoLetivo,
             'qrcode' => $qrcode,
         ]);
 

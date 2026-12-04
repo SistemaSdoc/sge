@@ -63,4 +63,26 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     {
         return $this->status->canAccess();
     }
+
+    /**
+     * Run a callback in this tenant and restore the previous context on failure.
+     */
+    public function runSafely(callable $callback): mixed
+    {
+        $originalTenant = tenancy()->tenant;
+
+        try {
+            return $this->run($callback);
+        } finally {
+            $currentTenant = tenancy()->tenant;
+
+            if ($originalTenant) {
+                if ((string) $currentTenant?->getTenantKey() !== (string) $originalTenant->getTenantKey()) {
+                    tenancy()->initialize($originalTenant);
+                }
+            } elseif ($currentTenant) {
+                tenancy()->end();
+            }
+        }
+    }
 }

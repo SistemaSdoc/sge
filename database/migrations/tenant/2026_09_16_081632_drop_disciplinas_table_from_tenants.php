@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -14,16 +15,24 @@ return new class extends Migration
 
         $centralConnection = config('tenancy.database.central_connection');
 
-        if (Schema::hasTable('classe_turno_disciplina')) {
-            $database = DB::connection()->getDatabaseName();
-            $foreignKeyExists = DB::selectOne(
-                'select 1 from information_schema.TABLE_CONSTRAINTS where CONSTRAINT_SCHEMA = ? and TABLE_NAME = ? and CONSTRAINT_NAME = ? and CONSTRAINT_TYPE = \'FOREIGN KEY\' limit 1',
-                [$database, 'classe_turno_disciplina', 'classe_turno_disciplina_disciplina_id_foreign'],
-            );
+        $referenceTables = [
+            'classe_turno_disciplina',
+            'prazos_provas',
+            'submissoes_provas',
+        ];
 
-            if ($foreignKeyExists) {
-                Schema::table('classe_turno_disciplina', function ($table): void {
-                    $table->dropForeign('classe_turno_disciplina_disciplina_id_foreign');
+        foreach ($referenceTables as $tableName) {
+            if (! Schema::hasTable($tableName) || ! Schema::hasColumn($tableName, 'disciplina_id')) {
+                continue;
+            }
+
+            $foreignKeys = collect(Schema::getForeignKeys($tableName))
+                ->filter(fn (array $foreignKey): bool => ($foreignKey['foreign_table'] ?? null) === 'disciplinas')
+                ->pluck('name');
+
+            foreach ($foreignKeys as $foreignKey) {
+                Schema::table($tableName, function (Blueprint $table) use ($foreignKey): void {
+                    $table->dropForeign($foreignKey);
                 });
             }
         }
@@ -46,13 +55,19 @@ return new class extends Migration
                     'updated_at' => $disciplina->updated_at,
                 ]);
 
-                $centralDisciplina = (object) ['id' => $disciplina->id];
+                $centralDisciplinaId = $disciplina->id;
+            } else {
+                $centralDisciplinaId = $centralDisciplina->id;
             }
 
-            if (Schema::hasTable('classe_turno_disciplina')) {
-                DB::table('classe_turno_disciplina')
+            foreach ($referenceTables as $tableName) {
+                if (! Schema::hasTable($tableName) || ! Schema::hasColumn($tableName, 'disciplina_id')) {
+                    continue;
+                }
+
+                DB::table($tableName)
                     ->where('disciplina_id', $disciplina->id)
-                    ->update(['disciplina_id' => $centralDisciplina->id]);
+                    ->update(['disciplina_id' => $centralDisciplinaId]);
             }
         }
 

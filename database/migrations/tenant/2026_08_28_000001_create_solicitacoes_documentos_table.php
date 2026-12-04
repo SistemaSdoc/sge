@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('solicitacoes_documentos')) {
+            return;
+        }
+
         Schema::create('solicitacoes_documentos', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->foreignUuid('aluno_id')->nullable()->constrained('alunos');

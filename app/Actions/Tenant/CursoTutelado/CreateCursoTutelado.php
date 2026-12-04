@@ -123,7 +123,7 @@ class CreateCursoTutelado
             return [
                 'classes' => Classe::query()
                     ->whereIn('id', $validated['classes']) // ← era classe_ids
-                    ->get(['id', 'nome', 'nivel_ensino']),
+                    ->get(['id', 'nome', 'nivel_ensino', 'ordem', 'emite_certificado']),
                 'nivelEnsino' => NivelEnsino::query()
                     ->find($validated['nivel_ensino_id'], ['id', 'nome']),
             ];
@@ -141,10 +141,11 @@ class CreateCursoTutelado
         // Classes — busca pelo nome localmente
         $classeIds = [];
         foreach ($dadosTutor['classes'] as $classe) {
-            $classeLocal = Classe::query()->firstOrCreate(
-                ['nome' => $classe->nome],
-                ['nivel_ensino' => $classe->nivel_ensino],
-            );
+            $classeLocal = Classe::query()->firstOrNew(['nome' => $classe->nome]);
+            $classeLocal->nivel_ensino = $classe->nivel_ensino;
+            $classeLocal->ordem = $classe->ordem;
+            $classeLocal->emite_certificado = $classe->emite_certificado;
+            $classeLocal->save();
             $classeIds[] = (string) $classeLocal->getKey();
         }
 

@@ -23,7 +23,6 @@ import { show } from '@/actions/App/Http/Controllers/Tenant/Colegios/ColegioCont
 import TablePagination from '@/components/table-pagination';
 import { TableSearch } from '@/components/table-search';
 import { useTableSearch } from '@/hooks/use-table-search';
-import { EmptyState } from '@/components/empty-state';
 import { School } from 'lucide-react';
 
 export function ColegioTable({

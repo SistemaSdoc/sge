@@ -9,9 +9,9 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import {
-  index,
-  marcarLida,
-  marcarTodasLidas,
+  sino,
+  markAsRead,
+  markAllAsRead,
 } from '@/actions/App/Http/Controllers/Tenant/NotificacaoController';
 
 const INTERVALO_POLLING = 30000;
@@ -49,7 +49,7 @@ export default function NotificacoesSino() {
 
   const carregar = useCallback(async () => {
     try {
-      const res = await fetch(index().url, {
+      const res = await fetch(sino().url, {
         headers: { Accept: 'application/json' },
       });
       const data = await res.json();
@@ -67,7 +67,7 @@ export default function NotificacoesSino() {
   }, [carregar]);
 
   const handleMarcarTodasLidas = async () => {
-    await fetch(marcarTodasLidas().url, {
+    await fetch(markAllAsRead().url, {
       method: 'POST',
       headers: {
         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')
@@ -78,7 +78,7 @@ export default function NotificacoesSino() {
   };
 
   const handleMarcarLida = async (id) => {
-    await fetch(marcarLida(id).url, {
+    await fetch(markAsRead(id).url, {
       method: 'POST',
       headers: {
         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')

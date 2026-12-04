@@ -10,6 +10,10 @@ use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
 use ZipArchive;
 
 class DeclaracaoSemNotaService
@@ -18,7 +22,7 @@ class DeclaracaoSemNotaService
 
     public function __construct()
     {
-        $this->template = storage_path('app/templates/Declaracao_template.docx');
+        $this->template = base_path('storage/app/templates/Declaracao_template.docx');
     }
 
     public function obterAnoLectivoNome(Aluno $aluno, Turma $turma): string
@@ -50,7 +54,7 @@ class DeclaracaoSemNotaService
             default => 'Instituto',
         };
 
-        $turno = $cct->turno?->nome ?? '';
+        $turno = $cursoClasseTurno->turno?->nome ?? '';
         $curriculum = match (true) {
             str_contains(strtolower($turno), 'noite') => 'Noturno',
             default => 'Diurno',
@@ -63,6 +67,10 @@ class DeclaracaoSemNotaService
         $notaFinal = $turmaAluno?->notas()
             ->where('periodo', 3)
             ->first();
+
+        if (! $turmaAluno) {
+            throw new RuntimeException('O aluno não está associado à turma seleccionada.');
+        }
 
         $numeroDeclaracao = TurmaAluno::whereHas(
             'turma',
@@ -93,24 +101,62 @@ class DeclaracaoSemNotaService
             '[Nome do director]' => $instituicao->subdirector ?? '_______________',
         ];
 
-        $tmp = tempnam(sys_get_temp_dir(), 'decl_').'.docx';
-        copy($this->template, $tmp);
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'decl_');
 
-        $zip = new ZipArchive;
-        $zip->open($tmp);
-        $xml = $zip->getFromName('word/document.xml');
-
-        foreach ($substituicoes as $placeholder => $valor) {
-            $xml = str_replace(
-                $placeholder,
-                htmlspecialchars($valor, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
-                $xml
-            );
+        if ($temporaryFile === false) {
+            throw new RuntimeException('Não foi possível criar o documento temporário.');
         }
 
-        $zip->addFromString('word/document.xml', $xml);
-        $zip->close();
+        $docx = $temporaryFile.'.docx';
 
-        return $tmp;
+        if (! rename($temporaryFile, $docx)) {
+            if (! File::delete($temporaryFile)) {
+                Log::warning('Não foi possível remover o ficheiro temporário da declaração.');
+            }
+
+            throw new RuntimeException('Não foi possível preparar o documento temporário.');
+        }
+
+        try {
+            if (! copy($this->template, $docx)) {
+                throw new RuntimeException('Não foi possível copiar o modelo da declaração.');
+            }
+
+            $zip = new ZipArchive;
+
+            if ($zip->open($docx) !== true) {
+                throw new RuntimeException('Não foi possível abrir o modelo da declaração.');
+            }
+
+            $xml = $zip->getFromName('word/document.xml');
+
+            if (! is_string($xml)) {
+                $zip->close();
+                throw new RuntimeException('O modelo da declaração não contém o documento principal.');
+            }
+
+            foreach ($substituicoes as $placeholder => $valor) {
+                $xml = str_replace(
+                    $placeholder,
+                    htmlspecialchars($valor, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
+                    $xml
+                );
+            }
+
+            $documentoGuardado = $zip->addFromString('word/document.xml', $xml);
+            $arquivoFechado = $zip->close();
+
+            if (! $documentoGuardado || ! $arquivoFechado) {
+                throw new RuntimeException('Não foi possível gravar o conteúdo da declaração.');
+            }
+
+            return $docx;
+        } catch (Throwable $exception) {
+            if (! File::delete($docx)) {
+                Log::warning('Não foi possível remover o DOCX após falha na geração da declaração.');
+            }
+
+            throw $exception;
+        }
     }
 }

@@ -2,6 +2,7 @@
 
 use App\Http\Requests\Tenant\InstituicaoCurso\StoreDisciplinaRequest;
 use App\Http\Requests\Tenant\StoreSolicitacaoDocumentoRequest;
+use App\Models\Central\CursoTuteladoShared;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\AnoLectivo;
 use App\Models\Tenant\Candidato;
@@ -46,7 +47,31 @@ it('aluno can access the document request page', function () {
     $response->assertOk();
     $response->assertInertia(
         fn (Assert $page) => $page
-            ->component('dashboards/aluno/solicitacoes-documentos/index')
+            ->component('tenant/solicitacoes-documentos/aluno/index')
+    );
+});
+
+it('director can access the college document requests page', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio do Diretor',
+        'sigla' => 'CD',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create([
+        'instituicao_id' => $colegio->id,
+    ]);
+    $user->assignRole(Role::firstOrCreate(['name' => 'Director']));
+
+    $this->actingAs($user);
+
+    $response = $this->get('/dashboard/solicitacoes-documentos/colegio');
+
+    $response->assertOk();
+    $response->assertInertia(
+        fn (Assert $page) => $page
+            ->component('tenant/solicitacoes-documentos/colegio/index')
     );
 });
 
@@ -227,6 +252,46 @@ it('does not emit documents approved only by the origin institution', function (
         ->and($solicitacao->fresh()->data_emissao)->toBeNull();
 });
 
+it('does not allow a college director to emit a tutored certificate', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio de Origem',
+        'sigla' => 'CO',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Tutor',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_aprovadora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Conclusão do curso',
+        'status' => 'pago',
+        'estado_pagamento' => 'pago',
+    ]);
+
+    $director = User::factory()->create([
+        'instituicao_id' => $colegio->id,
+    ]);
+    $director->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $this->actingAs($director);
+
+    $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/emitir', [
+        'numero_registro_tutora' => 'REG/2026/0001',
+    ])->assertForbidden();
+
+    expect($solicitacao->fresh()->status)->toBe('pago')
+        ->and($solicitacao->fresh()->data_emissao)->toBeNull();
+});
+
 it('routes document requests to the course tutora institution', function () {
     $role = Role::firstOrCreate(['name' => 'Aluno']);
 
@@ -343,6 +408,7 @@ it('routes document requests to the course tutora institution', function () {
         'instituicao_emissora_id' => $originInstitution->id,
         'tipo_documento' => 'declaracao',
         'status' => 'pendente',
+        'rupe_gerado_em' => null,
     ]);
 });
 
@@ -385,13 +451,13 @@ it('colegio can encaminhar a document request to tutela', function () {
 
     $this->actingAs($user);
 
-    $response = $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/enviar-tutela');
+    $response = $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/enviar-para-tutela');
 
     $response->assertRedirect();
 
     expect($solicitacao->fresh()->status)->toBe('pendente')
         ->and($solicitacao->fresh()->instituicao_aprovadora_id)->toBe($colegio->id)
-        ->and($solicitacao->fresh()->data_aprovacao)->not->toBeNull();
+        ->and($solicitacao->fresh()->data_encaminhamento)->not->toBeNull();
 });
 
 it('separates local and tutored requests on tutela page', function () {
@@ -409,8 +475,24 @@ it('separates local and tutored requests on tutela page', function () {
         'status' => 1,
     ]);
 
+    $curso = Curso::create([
+        'nome' => 'Curso local do instituto',
+        'duracao_anos' => 4,
+        'descricao' => 'Curso para a listagem de pedidos da tutela',
+        'status' => 1,
+    ]);
+    $cursoTuteladoShared = CursoTuteladoShared::create([
+        'tenant_tutor_id' => 'instituto-teste',
+        'tenant_tutelado_id' => 'colegio-teste',
+        'curso_tutelado_tutelado_id' => (string) Str::uuid(),
+        'curso_nome' => 'Curso tutelado central',
+        'duracao_anos' => 4,
+        'status' => 'activo',
+    ]);
+
     SolicitacaoDocumento::create([
         'aluno_id' => null,
+        'curso_id' => $curso->id,
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_aprovadora_id' => $instituicao->id,
@@ -424,6 +506,23 @@ it('separates local and tutored requests on tutela page', function () {
 
     SolicitacaoDocumento::create([
         'aluno_id' => null,
+        'curso_id' => $curso->id,
+        'instituicao_origem_id' => $instituicao->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_aprovadora_id' => $instituicao->id,
+        'instituicao_emissora_id' => $instituicao->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Pedido local aprovado',
+        'status' => 'aprovado',
+        'estado_pagamento' => 'pendente',
+        'data_aprovacao' => now(),
+        'numero_processo' => '00006/2026',
+        'data_solicitacao' => now(),
+    ]);
+
+    SolicitacaoDocumento::create([
+        'aluno_id' => null,
+        'curso_tutelado_shared_id' => $cursoTuteladoShared->id,
         'instituicao_origem_id' => $colegio->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_aprovadora_id' => $colegio->id,
@@ -431,8 +530,22 @@ it('separates local and tutored requests on tutela page', function () {
         'tipo_documento' => 'certificado',
         'motivo' => 'Pedido tutelado',
         'status' => 'pendente',
+        'estado_tutela' => 'solicitado',
         'data_aprovacao' => now(),
+        'data_encaminhamento' => now(),
         'numero_processo' => '00004/2026',
+        'data_solicitacao' => now(),
+    ]);
+
+    SolicitacaoDocumento::create([
+        'aluno_id' => null,
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_emissora_id' => $instituicao->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Pedido ainda não encaminhado',
+        'status' => 'pendente',
+        'numero_processo' => '00005/2026',
         'data_solicitacao' => now(),
     ]);
 
@@ -450,8 +563,344 @@ it('separates local and tutored requests on tutela page', function () {
     $response->assertOk();
     $response->assertInertia(
         fn (Assert $page) => $page
-            ->component('dashboards/tutela/solicitacoes-documentos/index')
-            ->has('solicitacoes_locais', 1)
+            ->component('tenant/solicitacoes-documentos/tutela/index')
             ->has('solicitacoes_tuteladas', 1)
+            ->where('solicitacoes_tuteladas.0.curso_nome', 'Curso tutelado central')
+            ->where('solicitacoes_tuteladas.0.pedido_tutelado', true)
+            ->where('solicitacoes_tuteladas.0.fluxo_status', 'solicitado_tutela')
+            ->where('navegacao_documentos.0.key', 'tutela')
+            ->where('navegacao_documentos.0.label', 'Pedidos da tutela')
+            ->where('navegacao_documentos.0.active', true)
     );
+
+    $this->get('/dashboard/solicitacoes-documentos/emissao')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/solicitacoes-documentos/emissao/index')
+            ->has('solicitacoes', 2)
+            ->where('solicitacoes.0.can_marcar_pago', true)
+            ->where('solicitacoes.1.can_decidir', true)
+        );
+});
+
+it('offers and routes certificates only for an eligible final-year student', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio Certificado',
+        'sigla' => 'CC',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $curso = Curso::create([
+        'nome' => 'Curso Certificado',
+        'duracao_anos' => 1,
+        'descricao' => 'Curso para validar pedido de certificado',
+        'status' => 1,
+    ]);
+
+    $instituicaoCurso = InstituicaoCurso::create([
+        'curso_id' => $curso->id,
+        'instituicao_id' => $colegio->id,
+        'duracao_anos' => 1,
+    ]);
+
+    $cursoTutelado = CursoTutelado::create([
+        'instituicao_curso_id' => $instituicaoCurso->id,
+        'instituicao_tutora_id' => $colegio->id,
+        'tipo_tutela' => 'propria',
+    ]);
+
+    $nivelEnsino = NivelEnsino::create([
+        'nome' => 'Ensino Médio',
+        'ordem' => 1,
+        'activo' => true,
+    ]);
+
+    $classe = Classe::create([
+        'nome' => '12ª Classe',
+        'nivel_ensino' => 'Ensino Médio',
+        'ordem' => 12,
+        'emite_certificado' => true,
+    ]);
+
+    $turno = Turno::create(['nome' => 'Manhã']);
+    $cursoClasse = CursoClasse::create([
+        'curso_tutelado_id' => $cursoTutelado->id,
+        'classe_id' => $classe->id,
+        'nivel_ensino_id' => $nivelEnsino->id,
+    ]);
+    $cursoClasseTurno = CursoClasseTurno::create([
+        'curso_classe_id' => $cursoClasse->id,
+        'turno_id' => $turno->id,
+    ]);
+    $anoLectivo = AnoLectivo::create([
+        'nome' => '2025/2026',
+        'data_inicio' => now()->subYear(),
+        'data_fim' => now(),
+        'activo' => false,
+        'estado' => 'encerrado',
+    ]);
+    $candidato = Candidato::create([
+        'nome' => 'Aluno Finalista',
+        'bi' => '123456789AA001',
+        'numero_estudante' => 'EST-'.Str::uuid(),
+        'telefone' => '999000112',
+        'email' => 'finalista@example.com',
+    ]);
+    $inscricao = Inscricao::create([
+        'curso_classe_turno_id' => $cursoClasseTurno->id,
+        'candidato_id' => $candidato->id,
+        'ano_lectivo_id' => $anoLectivo->id,
+        'status' => 'aprovado',
+    ]);
+    $user = User::factory()->create([
+        'nome' => 'Aluno Finalista',
+        'email' => 'user-finalista@example.com',
+        'instituicao_id' => $colegio->id,
+    ]);
+    $user->assignRole(Role::firstOrCreate(['name' => 'Aluno']));
+    $aluno = Aluno::create([
+        'user_id' => $user->id,
+        'inscricao_id' => $inscricao->id,
+        'situacao' => 'activo',
+    ]);
+
+    $this->actingAs($user);
+
+    $this->get('/dashboard/solicitacoes-documentos')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/solicitacoes-documentos/aluno/index')
+            ->where('pode_certificado', true)
+            ->where('tipos.3.value', 'certificado')
+        );
+
+    $this->post('/dashboard/solicitacoes-documentos', [
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Comprovar a conclusão do curso',
+        'instituicao_emissora_id' => $colegio->id,
+    ])->assertRedirect('/dashboard/solicitacoes-documentos');
+
+    $this->assertDatabaseHas('solicitacoes_documentos', [
+        'aluno_id' => $aluno->id,
+        'tipo_documento' => 'certificado',
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $colegio->id,
+        'instituicao_emissora_id' => $colegio->id,
+    ]);
+});
+
+it('does not forward certificates without an active shared tutor', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio Encaminhamento',
+        'sigla' => 'CE',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Encaminhamento',
+        'sigla' => 'IE',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $certificado = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Certificado pendente',
+        'status' => 'pendente',
+    ]);
+
+    $declaracao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $colegio->id,
+        'tipo_documento' => 'declaracao',
+        'motivo' => 'Declaração pendente',
+        'status' => 'pendente',
+    ]);
+
+    $user = User::factory()->create([
+        'nome' => 'Secretaria do Colégio',
+        'email' => 'secretaria-encaminhamento@example.com',
+        'instituicao_id' => $colegio->id,
+    ]);
+    $user->assignRole(Role::firstOrCreate(['name' => 'Secretaria']));
+    $this->actingAs($user);
+
+    $this->post('/dashboard/solicitacoes-documentos/encaminhar-certificados')
+        ->assertRedirect()
+        ->assertSessionHas('success', 'Não existem certificados aprovados e pagos prontos para encaminhar.');
+
+    expect($certificado->fresh()->data_encaminhamento)->toBeNull()
+        ->and($declaracao->fresh()->data_encaminhamento)->toBeNull();
+});
+
+it('allows a college to decide a paid tutored certificate request', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio de Origem',
+        'sigla' => 'CO',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Tutor',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Conclusão do curso',
+        'status' => 'pago',
+        'estado_pagamento' => 'pago',
+    ]);
+
+    $secretaria = User::factory()->create([
+        'instituicao_id' => $colegio->id,
+    ]);
+    $secretaria->assignRole(Role::firstOrCreate(['name' => 'Secretaria']));
+    $this->actingAs($secretaria);
+
+    $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/decidir', [
+        'decisao' => 'aprovado',
+    ])->assertRedirect();
+
+    expect($solicitacao->fresh()->status)->toBe('aprovado')
+        ->and($solicitacao->fresh()->estado_pagamento)->toBe('pago')
+        ->and($solicitacao->fresh()->data_aprovacao)->not->toBeNull();
+});
+
+it('allows the responsible institute to mark a mirrored certificate as delivered', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio de Origem',
+        'sigla' => 'CO',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Tutor',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tenant_tutor_id' => 'instituto-tutor',
+        'tenant_origem_id' => 'colegio-origem',
+        'solicitacao_origem_id' => (string) Str::uuid(),
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Conclusão do curso',
+        'status' => 'pronto',
+        'estado_tutela' => 'emitido',
+        'data_emissao' => now(),
+    ]);
+
+    $director = User::factory()->create([
+        'instituicao_id' => $instituto->id,
+    ]);
+    $director->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $this->actingAs($director);
+
+    $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/marcar-levantado')
+        ->assertRedirect();
+
+    expect($solicitacao->fresh()->status)->toBe('entregue')
+        ->and($solicitacao->fresh()->estado_tutela)->toBe('entregue')
+        ->and($solicitacao->fresh()->data_levantamento)->not->toBeNull();
+});
+
+it('forbids the originating college from marking a mirrored certificate as delivered', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio de Origem',
+        'sigla' => 'CO',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Tutor',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tenant_tutor_id' => 'instituto-tutor',
+        'tenant_origem_id' => 'colegio-origem',
+        'solicitacao_origem_id' => (string) Str::uuid(),
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Conclusão do curso',
+        'status' => 'pronto',
+        'estado_tutela' => 'emitido',
+        'data_emissao' => now(),
+    ]);
+
+    $director = User::factory()->create([
+        'instituicao_id' => $colegio->id,
+    ]);
+    $director->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $this->actingAs($director);
+
+    $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/marcar-levantado')
+        ->assertForbidden();
+
+    expect($solicitacao->fresh()->status)->toBe('pronto')
+        ->and($solicitacao->fresh()->estado_tutela)->toBe('emitido')
+        ->and($solicitacao->fresh()->data_levantamento)->toBeNull();
+});
+
+it('allows the originating college to mark an externally tutored certificate as delivered', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio de Origem',
+        'sigla' => 'CO',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Tutor',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Conclusão do curso',
+        'status' => 'pronto',
+        'estado_tutela' => 'disponivel',
+        'data_emissao' => now(),
+    ]);
+
+    $secretaria = User::factory()->create([
+        'instituicao_id' => $colegio->id,
+    ]);
+    $secretaria->assignRole(Role::firstOrCreate(['name' => 'Secretaria']));
+    $this->actingAs($secretaria);
+
+    $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/marcar-levantado')
+        ->assertRedirect();
+
+    expect($solicitacao->fresh()->status)->toBe('entregue')
+        ->and($solicitacao->fresh()->estado_tutela)->toBe('entregue')
+        ->and($solicitacao->fresh()->data_levantamento)->not->toBeNull();
 });

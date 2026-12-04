@@ -12,6 +12,7 @@ use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\ItemPagavel;
 use App\Models\Tenant\Pagamento;
 use App\Models\Tenant\Planificacao;
+use App\Models\Tenant\SolicitacaoDocumento;
 use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\User;
 use App\Notifications\Channels\InstitutionLogoMailChannel;
@@ -32,6 +33,7 @@ use App\Policies\Tenant\PautaPolicy;
 use App\Policies\Tenant\PlanificacaoPolicy;
 use App\Policies\Tenant\PrazoProvaPolicy;
 use App\Policies\Tenant\RolePolicy;
+use App\Policies\Tenant\SolicitacaoDocumentoPolicy;
 use App\Policies\Tenant\SubmissaoProvaPolicy;
 use App\Policies\Tenant\UserPolicy;
 use App\Services\Tenant\TenantUrlGenerator;
@@ -50,18 +52,6 @@ use Spatie\Permission\Models\Role;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
-    public function register(): void
-    {
-        // Registrar binding para o gerador de RUPE
-        $this->app->bind(
-            RupeGeneratorInterface::class,
-            RupeGeneratorManual::class
-        );
-    }
-
     /**
      * Bootstrap any application services.
      */
@@ -116,6 +106,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(TurmaAluno::class, ConfirmacaoMatriculaPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(GrupoPap::class, GrupoPapPolicy::class);
+        Gate::policy(SolicitacaoDocumento::class, SolicitacaoDocumentoPolicy::class);
         Gate::policy(Role::class, RolePolicy::class);
         Gate::policy(Planificacao::class, PlanificacaoPolicy::class);
 

@@ -37,9 +37,9 @@ class AssignNotaElementoGrupoPap
 
             $aluno = $elementoGrupoPap->aluno?->user;
 
-            if ($aluno) {
-                $aluno->notify(new NotaAtribuidaNotification($grupoPap, $elementoGrupoPap));
-            }
+            // if ($aluno) {
+            //     $aluno->notify(new NotaAtribuidaNotification($grupoPap, $elementoGrupoPap));
+            // }
         });
     }
 }

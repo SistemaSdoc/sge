@@ -11,6 +11,7 @@ use App\Models\Tenant\Aluno;
 use App\Models\Tenant\ItemPagavel;
 use App\Models\Tenant\Pagamento;
 use App\Models\Tenant\PagamentoItem;
+use App\Models\Tenant\SolicitacaoDocumento;
 use App\Models\Tenant\Turma;
 use App\Services\Tenant\PropinaNotificacaoService;
 use App\Services\Tenant\VerificadorPropinaService;
@@ -19,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class PagamentoController extends Controller
@@ -264,17 +266,27 @@ class PagamentoController extends Controller
             Log::debug('PagamentoController@create - sem turmas — só itens universais');
         }
 
-        $itensPagaveis = $itensQuery->get(['id', 'nome', 'valor', 'frequencia', 'curso_classe_id', 'multa_dias_tolerancia', 'multa_valor']);
+        $itensPagaveis = $itensQuery
+            ->with(['cursoClasse.classe', 'documento'])
+            ->get(['id', 'nome', 'valor', 'tipo', 'frequencia', 'curso_classe_id', 'multa_dias_tolerancia', 'multa_valor']);
 
-        $itensPagaveis->each(function ($item) {
-            $item->load('cursoClasse.classe');
+        $itensPagaveis->each(function (ItemPagavel $item) use ($aluno, $instituicaoId): void {
+            $item->setAttribute(
+                'tem_solicitacao_documento_pendente',
+                $aluno !== null
+                    && $item->tipo === 'documento'
+                    && $item->consultaSolicitacaoDocumentoPendente($aluno->id, $instituicaoId)->exists(),
+            );
+
             Log::debug('PagamentoController@create - ITEM RETORNADO', [
                 'item_id' => $item->id,
                 'item_nome' => $item->nome,
                 'curso_classe_id' => $item->curso_classe_id,
                 'classe_associada' => $item->cursoClasse?->classe?->nome ?? 'Nenhuma',
+                'tipo' => $item->tipo,
                 'frequencia' => $item->frequencia,
                 'valor' => $item->valor,
+                'tem_solicitacao_documento_pendente' => $item->tem_solicitacao_documento_pendente,
             ]);
         });
 
@@ -287,6 +299,8 @@ class PagamentoController extends Controller
             ->with('user:id,nome')
             ->activos()
             ->get(['id', 'user_id'])
+            ->sortBy(fn (Aluno $a) => $a->user->nome)
+            ->values()
             ->map(fn (Aluno $a) => [
                 'id' => $a->id,
                 'nome' => $a->user->nome,
@@ -353,12 +367,89 @@ class PagamentoController extends Controller
         ]);
 
         $pagamento = DB::transaction(function () use ($request): Pagamento {
+            Aluno::query()
+                ->whereKey($request->input('aluno_id'))
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $valorTotal = 0;
             $linhasParaCriar = [];
+            $periodosNestePagamento = [];
+            $solicitacoesDocumentoNestePagamento = [];
 
             foreach ($request->input('itens') as $linha) {
-                $item = ItemPagavel::findOrFail($linha['item_pagavel_id']);
+                $item = ItemPagavel::query()
+                    ->with('documento')
+                    ->where('instituicao_id', $request->user()->instituicao_id)
+                    ->findOrFail($linha['item_pagavel_id']);
+                $solicitacaoDocumento = $item
+                    ->consultaSolicitacaoDocumentoPendente(
+                        $request->input('aluno_id'),
+                        $request->user()->instituicao_id,
+                    )
+                    ->lockForUpdate()
+                    ->first();
                 $meses = $item->frequencia === 'mensal' ? $linha['meses'] : [0];
+
+                if (
+                    $solicitacaoDocumento
+                    && isset($solicitacoesDocumentoNestePagamento[$solicitacaoDocumento->id])
+                ) {
+                    throw ValidationException::withMessages([
+                        'itens' => 'O mesmo pedido de documento não pode ser incluído mais de uma vez no pagamento.',
+                    ]);
+                }
+
+                if ($solicitacaoDocumento) {
+                    $solicitacoesDocumentoNestePagamento[$solicitacaoDocumento->id] = true;
+                }
+
+                if (! $solicitacaoDocumento) {
+                    foreach ($meses as $mes) {
+                        $periodo = implode(':', [
+                            $request->input('aluno_id'),
+                            $item->id,
+                            $linha['ano'],
+                            $mes,
+                        ]);
+
+                        if (isset($periodosNestePagamento[$periodo])) {
+                            throw ValidationException::withMessages([
+                                'itens' => "O item '{$item->nome}' foi repetido no mesmo período do pagamento.",
+                            ]);
+                        }
+
+                        $periodosNestePagamento[$periodo] = true;
+
+                        $jaExiste = PagamentoItem::query()
+                            ->where('aluno_id', $request->input('aluno_id'))
+                            ->where('item_pagavel_id', $item->id)
+                            ->where('ano', $linha['ano'])
+                            ->where('mes', $mes)
+                            ->whereHas('pagamento')
+                            ->exists();
+
+                        if ($jaExiste) {
+                            throw ValidationException::withMessages([
+                                'itens' => "O item '{$item->nome}' já foi pago para o período indicado.",
+                            ]);
+                        }
+                    }
+
+                    if (
+                        $item->frequencia === 'unico'
+                        && PagamentoItem::query()
+                            ->where('aluno_id', $request->input('aluno_id'))
+                            ->where('item_pagavel_id', $item->id)
+                            ->whereHas('pagamento')
+                            ->exists()
+                    ) {
+                        throw ValidationException::withMessages([
+                            'itens' => "O item '{$item->nome}' é de pagamento único e já foi pago anteriormente.",
+                        ]);
+                    }
+                }
+
                 $temValorManual = array_key_exists('valor', $linha) && $linha['valor'] !== null && $linha['valor'] !== '';
 
                 foreach ($meses as $mes) {
@@ -395,6 +486,7 @@ class PagamentoController extends Controller
                     $linhasParaCriar[] = [
                         'item_pagavel_id' => $item->id,
                         'aluno_id' => $request->input('aluno_id'),
+                        'solicitacao_documento_id' => $solicitacaoDocumento?->id,
                         'mes' => $mes,
                         'ano' => $linha['ano'],
                         'valor' => $valorUnitario,
@@ -423,6 +515,21 @@ class PagamentoController extends Controller
             ]);
 
             $pagamento->itens()->createMany($linhasParaCriar);
+            $solicitacoesDocumento = collect($linhasParaCriar)
+                ->pluck('solicitacao_documento_id')
+                ->filter()
+                ->unique();
+
+            foreach ($solicitacoesDocumento as $solicitacaoId) {
+                SolicitacaoDocumento::query()
+                    ->whereKey($solicitacaoId)
+                    ->lockForUpdate()
+                    ->firstOrFail()
+                    ->associarPagamento(
+                        (string) $pagamento->getKey(),
+                        $pagamento->data_pagamento,
+                    );
+            }
 
             Log::info('PagamentoController@store - pagamento registado', [
                 'pagamento_id' => $pagamento->id,
@@ -563,9 +670,28 @@ class PagamentoController extends Controller
             'valor_total' => $pagamento->valor_total,
         ]);
 
+        $itens = $pagamento->itens()->with('solicitacaoDocumento')->get();
+        $solicitacoesDocumento = $itens
+            ->pluck('solicitacaoDocumento')
+            ->filter();
+
+        if ($solicitacoesDocumento->contains(fn (SolicitacaoDocumento $solicitacao): bool => $solicitacao->data_encaminhamento !== null)) {
+            return back()->withErrors([
+                'pagamento' => 'Não é possível anular um pagamento depois de o pedido de certificado ter sido encaminhado à tutela.',
+            ]);
+        }
+
         $alunoId = $pagamento->aluno_id;
 
-        DB::transaction(function () use ($pagamento) {
+        DB::transaction(function () use ($pagamento, $solicitacoesDocumento): void {
+            foreach ($solicitacoesDocumento as $solicitacao) {
+                $solicitacao->forceFill([
+                    'pagamento_id' => null,
+                    'estado_pagamento' => 'pendente',
+                    'data_pagamento_confirmado' => null,
+                ])->save();
+            }
+
             $pagamento->itens()->delete();
             $pagamento->delete();
         });

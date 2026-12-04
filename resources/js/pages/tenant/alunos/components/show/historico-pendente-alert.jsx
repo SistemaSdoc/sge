@@ -1,6 +1,6 @@
 import { CircleAlert } from 'lucide-react';
 import { router } from '@inertiajs/react';
-import { challenge } from '@/routes/tenant/dashboard/notes/two-factor';
+// import { challenge } from '@/routes/tenant/dashboard/notes/two-factor';
 import { Button } from '@/components/ui/button';
 import {
   Item,
@@ -19,6 +19,16 @@ export function HistoricoPendenteAlert({
   const nomes = pendentes.map((p) => p.classe).join(', ');
   const emCurso = pendentes.filter((p) => p.em_curso); // pode haver vários
   const semTurma = pendentes.filter((p) => !p.em_curso);
+
+  // Fluxo anterior de desafio por e-mail, desativado:
+  // const returnTo = new URL(window.location.href);
+  // returnTo.searchParams.set('iniciar_historico', '1');
+  // iniciarHistoricoFn(challenge.url({
+  //   query: {
+  //     scope: 'history',
+  //     return_to: `${returnTo.pathname}${returnTo.search}`,
+  //   },
+  // }));
 
   return (
     <Item variant="outline" size="sm">
@@ -55,19 +65,7 @@ export function HistoricoPendenteAlert({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              const returnTo = new URL(window.location.href);
-              returnTo.searchParams.set('iniciar_historico', '1');
-
-              iniciarHistoricoFn(
-                challenge.url({
-                  query: {
-                    scope: 'history',
-                    return_to: `${returnTo.pathname}${returnTo.search}`,
-                  },
-                }),
-              );
-            }}
+            onClick={() => iniciarHistoricoFn(semTurma[0])}
           >
             Iniciar lançamento
             {semTurma.length > 1

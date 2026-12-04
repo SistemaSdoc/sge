@@ -12,7 +12,16 @@ class PagamentoItem extends Model
 
     protected $table = 'pagamento_itens';
 
-    protected $fillable = ['pagamento_id', 'item_pagavel_id', 'aluno_id', 'mes', 'ano', 'valor', 'valor_esperado'];
+    protected $fillable = [
+        'pagamento_id',
+        'item_pagavel_id',
+        'aluno_id',
+        'solicitacao_documento_id',
+        'mes',
+        'ano',
+        'valor',
+        'valor_esperado',
+    ];
 
     protected $casts = [
         'valor' => 'decimal:2',
@@ -27,6 +36,11 @@ class PagamentoItem extends Model
     public function itemPagavel(): BelongsTo
     {
         return $this->belongsTo(ItemPagavel::class);
+    }
+
+    public function solicitacaoDocumento(): BelongsTo
+    {
+        return $this->belongsTo(SolicitacaoDocumento::class);
     }
 
     /**

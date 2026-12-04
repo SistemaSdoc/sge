@@ -10,7 +10,7 @@ import {
   DrawerTitle,
   DrawerClose,
 } from '@/components/ui/drawer';
-import { Inbox, Send, X } from 'lucide-react';
+import { ArrowUpRight, Inbox, Send, X } from 'lucide-react';
 import { CardDescription } from '@/components/ui/card';
 import {
   resolveSolicitacaoStatus,
@@ -20,8 +20,13 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Spinner } from '@/components/ui/spinner';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
+import { history as historyRoute } from '@/actions/App/Http/Controllers/Tenant/SolicitacaoDocumentoController';
 
-export default function RequestHistoryDrawer({ viewType = 'sent', items = null }) {
+export default function RequestHistoryDrawer({
+  viewType = 'sent',
+  items = null,
+  topAction = false,
+}) {
   const page = usePage();
   const props = page.props || {};
 
@@ -31,11 +36,17 @@ export default function RequestHistoryDrawer({ viewType = 'sent', items = null }
   const [error, setError] = useState(null);
 
   // Determine title per spec
-  const title = viewType === 'sent' ? 'Solicitações Feitas' : 'Solicitações Recebidas';
+  const title =
+    viewType === 'sent' ? 'Solicitações Feitas' : 'Solicitações Recebidas';
   const isStudentView = viewType === 'sent';
-  const triggerIcon = isStudentView ? Send : Inbox;
-  const triggerVariant = isStudentView ? 'default' : 'secondary';
-  const triggerClassName = 'shadow-none transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm';
+  const triggerIcon = topAction ? null : isStudentView ? Send : Inbox;
+  const triggerVariant = topAction
+    ? 'outline'
+    : isStudentView
+      ? 'default'
+      : 'secondary';
+  const triggerClassName =
+    'shadow-none transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm';
 
   // Helper to compute default data from page props when items not provided
   const computeFallbackData = () => {
@@ -45,10 +56,18 @@ export default function RequestHistoryDrawer({ viewType = 'sent', items = null }
     }
 
     if (viewType === 'received') {
-      if (Array.isArray(props.solicitacoes_locais) && Array.isArray(props.solicitacoes_tuteladas)) {
+      if (
+        Array.isArray(props.solicitacoes_locais) &&
+        Array.isArray(props.solicitacoes_tuteladas)
+      ) {
         return [...props.solicitacoes_locais, ...props.solicitacoes_tuteladas];
       }
-      return props.solicitacoes ?? props.solicitacoes_locais ?? props.solicitacoes_tuteladas ?? [];
+      return (
+        props.solicitacoes ??
+        props.solicitacoes_locais ??
+        props.solicitacoes_tuteladas ??
+        []
+      );
     }
 
     return [];
@@ -72,7 +91,7 @@ export default function RequestHistoryDrawer({ viewType = 'sent', items = null }
       setError(null);
 
       try {
-        const res = await fetch('/dashboard/solicitacoes-documentos/history', {
+        const res = await fetch(historyRoute().url, {
           headers: { Accept: 'application/json' },
           credentials: 'same-origin',
         });
@@ -110,7 +129,9 @@ export default function RequestHistoryDrawer({ viewType = 'sent', items = null }
   const renderItem = (s) => {
     const status = resolveSolicitacaoStatus(s);
     const statusLabel = solicitacaoDocumentoStatusLabels[status] ?? status;
-    const statusClass = solicitacaoDocumentoStatusClassNames[status] ?? 'bg-slate-100 text-slate-700';
+    const statusClass =
+      solicitacaoDocumentoStatusClassNames[status] ??
+      'bg-slate-100 text-slate-700';
 
     return (
       <div key={s.id} className="border-b py-3 last:border-b-0">
@@ -118,15 +139,25 @@ export default function RequestHistoryDrawer({ viewType = 'sent', items = null }
           <div className="min-w-0">
             {/* Para instituições: mostrar Nome do estudante e Número de processo (apenas em vista de instituições) */}
             {!isStudentView && s.aluno && (
-              <div className="wrap-break-words text-sm font-medium">Nome do estudante: {s.aluno}</div>
+              <div className="wrap-break-words text-sm font-medium">
+                Nome do estudante: {s.aluno}
+              </div>
             )}
             {!isStudentView && s.numero_processo && (
-              <div className="wrap-break-words text-xs text-muted-foreground">Número de processo: {s.numero_processo}</div>
+              <div className="wrap-break-words text-xs text-muted-foreground">
+                Número de processo: {s.numero_processo}
+              </div>
             )}
 
-            <div className="wrap-break-words text-sm font-medium">{s.tipo_label ?? s.tipo_documento}</div>
-            <div className="text-xs text-muted-foreground truncate">{s.motivo}</div>
-            <div className="mt-1 text-xs text-muted-foreground">{s.created_at}</div>
+            <div className="wrap-break-words text-sm font-medium">
+              {s.tipo_label ?? s.tipo_documento}
+            </div>
+            <div className="truncate text-xs text-muted-foreground">
+              {s.motivo}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              {s.created_at}
+            </div>
           </div>
           <div className="shrink-0">
             <Badge className={statusClass}>{statusLabel}</Badge>
@@ -146,10 +177,22 @@ export default function RequestHistoryDrawer({ viewType = 'sent', items = null }
           aria-label="Histórico de Solicitações"
           title="Clique para ver histórico de solicitações"
           // Mobile: botão com largura total (as páginas empilham o cabeçalho). A partir de sm: largura natural.
-          className={`w-full gap-2 px-6 text-sm font-medium sm:w-auto ${triggerClassName}`}
+          className={
+            topAction
+              ? 'w-auto gap-2 text-sm font-medium'
+              : `w-full gap-2 px-6 text-sm font-medium sm:w-auto ${triggerClassName}`
+          }
         >
-          {React.createElement(triggerIcon, { className: 'size-4' })}
+          {triggerIcon &&
+            React.createElement(triggerIcon, { className: 'size-4' })}
           <span>Histórico de Solicitações</span>
+          {topAction && (
+            <ArrowUpRight
+              className="size-4 text-primary transition-colors group-hover/button:text-muted-foreground"
+              data-icon="inline-end"
+              aria-hidden="true"
+            />
+          )}
         </Button>
       </DrawerTrigger>
 
@@ -160,10 +203,14 @@ export default function RequestHistoryDrawer({ viewType = 'sent', items = null }
           {/* pr-10: o título não passa por baixo do botão de fechar */}
           <div className="pr-10">
             <DrawerTitle>{title}</DrawerTitle>
-            <CardDescription className="mt-1">{isStudentView ? 'Consulte as suas solicitações.' : 'Consulte as solicitações recebidas pela instituição.'}</CardDescription>
+            <CardDescription className="mt-1">
+              {isStudentView
+                ? 'Consulte as suas solicitações.'
+                : 'Consulte as solicitações recebidas pela instituição.'}
+            </CardDescription>
           </div>
 
-          <div className="absolute right-3 top-3">
+          <div className="absolute top-3 right-3">
             <DrawerClose asChild>
               <Button variant="ghost" size="sm" aria-label="Fechar painel">
                 <X className="size-4" />
@@ -178,15 +225,22 @@ export default function RequestHistoryDrawer({ viewType = 'sent', items = null }
           {loading ? (
             <div className="flex items-center gap-2">
               <Spinner />
-              <CardDescription>A carregar o histórico de solicitações…</CardDescription>
+              <CardDescription>
+                A carregar o histórico de solicitações…
+              </CardDescription>
             </div>
           ) : error ? (
             <Alert variant="destructive">
-              <AlertDescription>Não foi possível carregar o histórico de solicitações. Tente novamente mais tarde.</AlertDescription>
+              <AlertDescription>
+                Não foi possível carregar o histórico de solicitações. Tente
+                novamente mais tarde.
+              </AlertDescription>
             </Alert>
-          ) : (!data || data.length === 0) ? (
+          ) : !data || data.length === 0 ? (
             <Empty>
-              <EmptyDescription>Ainda não há solicitações para exibir.</EmptyDescription>
+              <EmptyDescription>
+                Ainda não há solicitações para exibir.
+              </EmptyDescription>
             </Empty>
           ) : (
             data.map((s) => renderItem(s))

@@ -471,12 +471,12 @@ trait NotificaGrupoPap
     ): void {
         $aluno = $elemento->aluno?->user;
 
-        if ($aluno) {
-            $aluno->notify(new NotaAtribuidaNotification(
-                $grupoPap,
-                $elemento
-            ));
-        }
+        // if ($aluno) {
+        //     $aluno->notify(new NotaAtribuidaNotification(
+        //         $grupoPap,
+        //         $elemento
+        //     ));
+        // }
     }
 
     /**

@@ -47,6 +47,29 @@ class ItemPagavel extends Model
         return $this->hasOne(Documento::class);
     }
 
+    public function consultaSolicitacaoDocumentoPendente(string $alunoId, string $instituicaoId): Builder
+    {
+        $tipoDocumento = $this->tipo === 'documento' ? match ($this->documento?->subtipo) {
+            'certificado' => 'certificado',
+            'declaracao_sem_notas' => 'declaracao',
+            'declaracao_com_notas' => 'declaracao_com_notas',
+            default => null,
+        } : null;
+
+        return SolicitacaoDocumento::query()
+            ->where('aluno_id', $alunoId)
+            ->where('instituicao_origem_id', $instituicaoId)
+            ->where('tipo_documento', $tipoDocumento ?? '__sem_tipo_documento__')
+            ->whereNotIn('status', [
+                SolicitacaoDocumento::STATUS_REJEITADO,
+                SolicitacaoDocumento::STATUS_ENTREGUE,
+            ])
+            ->where(function (Builder $query): void {
+                $query->whereNull('estado_pagamento')
+                    ->orWhere('estado_pagamento', '!=', 'pago');
+            });
+    }
+
     public function cursoClasse(): BelongsTo
     {
         return $this->belongsTo(CursoClasse::class, 'curso_classe_id');

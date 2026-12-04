@@ -7,7 +7,7 @@ use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['nome', 'nivel_ensino', 'ordem'])]
+#[Fillable(['nome', 'nivel_ensino', 'ordem', 'emite_certificado'])]
 class Classe extends Model
 {
     use HasSearch, HasUuid;

@@ -28,6 +28,7 @@ use App\Http\Controllers\Tenant\CursoTuteladoProfessorController;
 use App\Http\Controllers\Tenant\CursoTuteladoSecretarioController;
 use App\Http\Controllers\Tenant\DashboardController;
 use App\Http\Controllers\Tenant\DesempenhoAlunoController;
+use App\Http\Controllers\Tenant\DesempenhoProfessorController;
 use App\Http\Controllers\Tenant\DocumentosController;
 use App\Http\Controllers\Tenant\ElementoGrupoPapController;
 use App\Http\Controllers\Tenant\FichaMatriculaController;
@@ -54,6 +55,7 @@ use App\Http\Controllers\Tenant\PreencherHistoricoController;
 use App\Http\Controllers\Tenant\ProfessorController as ProfessorControllerGeral;
 use App\Http\Controllers\Tenant\ProfessorJustificativaController;
 use App\Http\Controllers\Tenant\ReciboController;
+use App\Http\Controllers\Tenant\ReclamacaoNotaController;
 use App\Http\Controllers\Tenant\RegraAvaliacaoController;
 use App\Http\Controllers\Tenant\RelatorioController;
 use App\Http\Controllers\Tenant\RelatorioPropinaController;
@@ -180,11 +182,11 @@ Route::middleware([
         ->group(function () {
 
             require base_path('routes/modules/confirmar-matriculas.php');
-            require base_path('routes/modules/solicitacoes-documentos.php');
             require base_path('routes/modules/acess-management.php');
             require base_path('routes/modules/certificado.php');
             require base_path('routes/modules/pautas.php');
             require base_path('routes/modules/notas.php');
+            require base_path('routes/modules/solicitacoes-documentos.php');
             require base_path('routes/settings.php');
 
             // ─────────────────────────────────────────────────────────────
@@ -486,8 +488,7 @@ Route::middleware([
                     'turmas' => 'turma',
                     'disciplinas' => 'classeTurnoDisciplina',
                     'notas' => 'notaDisciplina',
-                ])->only(['index', 'create', 'store'])
-                ->middleware('notes.two-factor:discipline');
+                ])->only(['index', 'create', 'store']); // ->middleware('notes.two-factor:discipline')
 
             /*
             |--------------------------------------------------------------------------
@@ -496,11 +497,11 @@ Route::middleware([
             */
 
             Route::get('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/classes/{cursoClasse}/turnos/{cursoClasseTurno}/turmas/{turma}/disciplinas/{classeTurnoDisciplina}/notas/recurso', [NotaDisciplinaRecursoController::class, 'index'])
-                ->middleware('notes.two-factor:discipline')
+                // ->middleware('notes.two-factor:discipline')
                 ->name('turma.disciplinas.notas.recurso.index');
 
             Route::post('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/classes/{cursoClasse}/turnos/{cursoClasseTurno}/turmas/{turma}/disciplinas/{classeTurnoDisciplina}/notas/recurso', [NotaDisciplinaRecursoController::class, 'store'])
-                ->middleware('notes.two-factor:discipline')
+                // ->middleware('notes.two-factor:discipline')
                 ->name('turma.disciplinas.notas.recurso.store');
 
             /*
@@ -526,10 +527,14 @@ Route::middleware([
             Route::get('/relatorios', [RelatorioController::class, 'index'])
                 ->name('relatorios.index');
 
+            Route::get('/professor/desempenho', [DesempenhoProfessorController::class, 'index'])
+                ->name('professor.desempenho');
+
             Route::get('/aluno/desempenho', [DesempenhoAlunoController::class, 'index'])
                 ->name('aluno.desempenho');
             /*
             |--------------------------------------------------------------------------
+            | Horários de Disciplinas de Turmas
             |--------------------------------------------------------------------------
             */
 
@@ -837,6 +842,21 @@ Route::middleware([
                 ->middleware('propina.em.dia')
                 ->name('notas.aluno.index');
 
+            Route::get('reclamacoes-notas', [ReclamacaoNotaController::class, 'index'])
+                ->name('reclamacoes-notas.index');
+
+            Route::post('reclamacoes-notas', [ReclamacaoNotaController::class, 'store'])
+                ->name('reclamacoes-notas.store');
+
+            Route::patch('reclamacoes-notas/{reclamacaoNota}/decidir', [ReclamacaoNotaController::class, 'decidir'])
+                ->name('reclamacoes-notas.decidir');
+
+            Route::get('reclamacoes-notas/{reclamacaoNota}/anexos/{anexo}', [ReclamacaoNotaController::class, 'anexos'])
+                ->name('reclamacoes-notas.anexos');
+
+            Route::get('reclamacoes-notas/{reclamacaoNota}/anexos/{anexo}/download', [ReclamacaoNotaController::class, 'baixarAnexo'])
+                ->name('reclamacoes-notas.anexos.download');
+
             Route::get('grelha-curricular', [GrelhaCurricularController::class, 'index'])
                 ->middleware('propina.em.dia')
                 ->name('grelha-curricular.index');
@@ -872,20 +892,18 @@ Route::middleware([
             |--------------------------------------------------------------------------
             */
 
-            // Route::get('documentos', [DocumentosController::class, 'index'])
-            //     ->name('documentos.index');
-            //
-            // Route::get('documentos/pesquisar-aluno', [DocumentosController::class, 'pesquisarAluno'])
-            //     ->name('documentos.pesquisar-aluno');
-            //
-            // Route::match(['GET', 'POST'], 'documentos/exportar', [DocumentosController::class, 'exportar'])
-            //     ->name('documentos.exportar');
+            Route::get('documentos', [DocumentosController::class, 'index'])
+                ->name('documentos.index');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Solicitações de Documentos
-            |--------------------------------------------------------------------------
-            */
+            Route::get('documentos/pesquisar-aluno', [DocumentosController::class, 'pesquisarAluno'])
+                ->name('documentos.pesquisar-aluno');
+
+            Route::post('documentos/certificados/exportar', [DocumentosController::class, 'exportarCertificados'])
+                ->middleware('can:documentos.emitir')
+                ->name('documentos.certificados.exportar');
+
+            Route::match(['GET', 'POST'], 'documentos/exportar', [DocumentosController::class, 'exportar'])
+                ->name('documentos.exportar');
         });
 
     Route::middleware([
@@ -934,11 +952,11 @@ Route::middleware([
                 ->name('inscricoes.show');
 
             Route::get('pautas', [PautaController::class, 'index'])
-                ->middleware('notes.two-factor:pauta')
+                // ->middleware('notes.two-factor:pauta')
                 ->name('pautas.index');
 
             Route::get('pauta/{turma}', [PautaController::class, 'pauta'])
-                ->middleware('notes.two-factor:pauta')
+                // ->middleware('notes.two-factor:pauta')
                 ->name('pautas.pauta');
 
             Route::get('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/classes/{cursoClasse}', [CursoClasseController::class, 'show'])
@@ -954,15 +972,15 @@ Route::middleware([
                 ->name('inscricoes.store');
 
             Route::get('historico/{aluno}/lancar', [PreencherHistoricoController::class, 'create'])
-                ->middleware('notes.two-factor:history')
+                // ->middleware('notes.two-factor:history')
                 ->name('preencher-historico.create');
 
             Route::post('historico/{aluno}/lancar', [PreencherHistoricoController::class, 'store'])
-                ->middleware('notes.two-factor:history')
+                // ->middleware('notes.two-factor:history')
                 ->name('preencher-historico.store');
 
             Route::post('historico/{aluno}/confirmar', [PreencherHistoricoController::class, 'confirmar'])
-                ->middleware('notes.two-factor:history')
+                // ->middleware('notes.two-factor:history')
                 ->name('preencher-historico.confirmar');
         });
 

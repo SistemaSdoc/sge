@@ -379,11 +379,11 @@
             <div class="corner-circle cc-br"></div>
 
             {{-- Marcas d'água --}}
-            <div class="watermark wm1">IMCL</div>
-            <div class="watermark wm2">IMCL</div>
-            <div class="watermark wm3">IMCL</div>
-            <div class="watermark wm4">IMCL</div>
-            <div class="watermark wm5">IMCL</div>
+            <div class="watermark wm1">{{ data_get($instituicao, 'sigla') ?? data_get($instituicao, 'nome', 'Instituição de ensino') }}</div>
+            <div class="watermark wm2">{{ data_get($instituicao, 'sigla') ?? data_get($instituicao, 'nome', 'Instituição de ensino') }}</div>
+            <div class="watermark wm3">{{ data_get($instituicao, 'sigla') ?? data_get($instituicao, 'nome', 'Instituição de ensino') }}</div>
+            <div class="watermark wm4">{{ data_get($instituicao, 'sigla') ?? data_get($instituicao, 'nome', 'Instituição de ensino') }}</div>
+            <div class="watermark wm5">{{ data_get($instituicao, 'sigla') ?? data_get($instituicao, 'nome', 'Instituição de ensino') }}</div>
 
             <div class="cert-inner">
 
@@ -404,8 +404,8 @@
 
                 {{-- Corpo --}}
                 <div class="corpo">
-                    &nbsp;&nbsp;&nbsp;&nbsp;<strong>Novais José</strong>, Director do Instituto Médio Comercial
-                    de Luanda nº1141, criado sob o Decreto Executivo nº45/01, de 10 de Agosto, certifica que
+                    &nbsp;&nbsp;&nbsp;&nbsp;A Direcção de
+                    <strong>{{ data_get($instituicao, 'nome', 'Instituição de ensino') }}</strong> certifica que
                     <span class="nome-aluno">{{ $candidato->nome }}</span>
 
                     @if($candidato->data_nascimento)
@@ -425,8 +425,8 @@
                     aos {{ \Carbon\Carbon::parse($candidato->bi_data)->translatedFormat('d \d\e F \d\e Y') }},
                     @endif
 
-                    concluiu no ano lectivo de <strong>2025/2026</strong>
-                    o curso de <strong>{{ $curso->nome }}</strong>,
+                    concluiu no ano lectivo de <strong>{{ $ano_letivo }}</strong>
+                    na <strong>{{ $classe->nome }}</strong> do curso de <strong>{{ $curso->nome }}</strong>,
                     conforme o disposto na alínea f) do artigo 109º da LBSEE 17/16, de 7 de Outubro,
                     com a Média Final de <strong>
                         {{ $classificacao_final !== null ? number_format($classificacao_final, 0) : '—' }}
@@ -516,14 +516,14 @@
 
                 {{-- Rodapé legal --}}
                 <div class="footer-text">
-                    Para efeitos legais lhe é passado o presente CERTIFICADO, que consta no livro de registo
-                    nº 03, folha nº 123, assinado por mim e autenticado com o carimbo a óleo e selo branco
+                    Para efeitos legais lhe é passado o presente CERTIFICADO, assinado pela Direcção e autenticado
+                    com o carimbo a óleo e selo branco
                     em uso neste estabelecimento de ensino.
                 </div>
 
                 <div class="date-line">
                     <div>
-                        {{ $instituicao->cidade ?? 'Luanda' }}, aos
+                        {{ data_get($instituicao, 'cidade') ?? data_get($instituicao, 'provincia') ?? 'Luanda' }}, aos
                         {{ \Carbon\Carbon::now()->locale('pt')->translatedFormat('d \d\e F \d\e Y') }}
                     </div>
 

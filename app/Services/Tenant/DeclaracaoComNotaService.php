@@ -7,6 +7,10 @@ use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
 use ZipArchive;
 
 class DeclaracaoComNotaService
@@ -15,7 +19,7 @@ class DeclaracaoComNotaService
 
     public function __construct()
     {
-        $this->template = storage_path('app/templates/Declaracao_com_notas_template.docx');
+        $this->template = base_path('storage/app/templates/Declaracao_com_notas_template.docx');
     }
 
     public function obterAnoLectivoNome(Aluno $aluno, Turma $turma): string
@@ -25,8 +29,15 @@ class DeclaracaoComNotaService
             ?? date('Y').'/'.(date('Y') + 1);
     }
 
-    public function gerar(Aluno $aluno, Turma $turma, ?string $efeito = null): string
-    {
+    /**
+     * @param  array<string, mixed>|null  $instituicaoEmissora
+     */
+    public function gerar(
+        Aluno $aluno,
+        Turma $turma,
+        ?string $efeito = null,
+        ?array $instituicaoEmissora = null,
+    ): string {
         Carbon::setLocale('pt');
 
         $aluno->load(['inscricao.candidato', 'inscricao.anoLectivo']);
@@ -40,13 +51,14 @@ class DeclaracaoComNotaService
 
         $cct = $turma->cursoClasseTurno;
         $cursoClasse = $cct->cursoClasse;
-        $instituicao = $cursoClasse->cursoTutelado->instituicaoCurso->instituicao;
+        $instituicao = $instituicaoEmissora
+            ?? $cursoClasse->cursoTutelado->instituicaoCurso->instituicao;
         $curso = $cursoClasse->cursoTutelado->instituicaoCurso->curso;
         $classe = $cursoClasse->classe;
         $candidato = $aluno->inscricao?->candidato;
         $anoLectivo = $turma->anoLectivo ?? $aluno->inscricao?->anoLectivo;
 
-        $tipo = match ($instituicao->tipo) {
+        $tipo = match (data_get($instituicao, 'tipo')) {
             'colegio' => 'Colégio',
             default => 'Instituto',
         };
@@ -60,6 +72,10 @@ class DeclaracaoComNotaService
             str_contains(strtolower($turno), 'noite') => 'Noturno',
             default => 'Diurno',
         };
+
+        if (! $turmaAluno) {
+            throw new RuntimeException('O aluno não está associado à turma seleccionada.');
+        }
 
         $numeroDeclaracao = TurmaAluno::whereHas(
             'turma',
@@ -80,7 +96,7 @@ class DeclaracaoComNotaService
 
         // ── Substituições simples (mesmo padrão do DeclaracaoSemNotaService) ──
         $substituicoes = [
-            'nome da instituição ou colégio' => mb_strtoupper($instituicao->nome, 'UTF-8'),
+            'nome da instituição ou colégio' => mb_strtoupper((string) data_get($instituicao, 'nome'), 'UTF-8'),
             'declaracao_numero' => 'Nº'.str_pad($numeroDeclaracao, 3, '0', STR_PAD_LEFT).'/SP/'.now()->year,
             'resultadofinal' => $resultado ?? 'Não Apto',
             'RSLTFINAL' => $resultado,
@@ -102,44 +118,77 @@ class DeclaracaoComNotaService
                 : '—',
             '[media_extenso]' => $dados['classificacao_final_extenso'],
             '[data]' => now()->locale('pt')->isoFormat('D [de] MMMM [de] YYYY'),
-            '[subdirector]' => $instituicao->subdirector ?? '_______________',
+            '[subdirector]' => data_get($instituicao, 'subdirector') ?? '_______________',
         ];
 
-        $tmp = tempnam(sys_get_temp_dir(), 'decl_cn_').'.docx';
-        copy($this->template, $tmp);
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'decl_cn_');
 
-        $zip = new ZipArchive;
-        $zip->open($tmp);
-        $xml = $zip->getFromName('word/document.xml');
-
-        // Substituições simples
-        foreach ($substituicoes as $placeholder => $valor) {
-            $xml = str_replace(
-                $placeholder,
-                htmlspecialchars(
-                    (string) $valor,
-                    ENT_XML1 | ENT_QUOTES,
-                    'UTF-8'
-                ),
-                $xml
-            );
+        if ($temporaryFile === false) {
+            throw new RuntimeException('Não foi possível criar o documento temporário.');
         }
 
-        // ── Bloco de disciplinas ──
-        // No template, coloca um parágrafo com apenas o texto: [disciplinas]
-        // Este método substitui esse parágrafo inteiro pelo XML gerado.
-        $xmlDisciplinas = $this->gerarXmlDisciplinas($todasDisciplinas);
-        // Substitui o parágrafo inteiro que contém [disciplinas]
-        $xml = preg_replace(
-            '/<w:p\b[^>]*>(?:(?!<w:p[ >]).)*?\[disciplinas\].*?<\/w:p>/s',
-            $xmlDisciplinas,
-            $xml
-        );
+        $docx = $temporaryFile.'.docx';
 
-        $zip->addFromString('word/document.xml', $xml);
-        $zip->close();
+        if (! rename($temporaryFile, $docx)) {
+            if (! File::delete($temporaryFile)) {
+                Log::warning('Não foi possível remover o ficheiro temporário da declaração.');
+            }
 
-        return $tmp;
+            throw new RuntimeException('Não foi possível preparar o documento temporário.');
+        }
+
+        try {
+            if (! copy($this->template, $docx)) {
+                throw new RuntimeException('Não foi possível copiar o modelo da declaração.');
+            }
+
+            $zip = new ZipArchive;
+
+            if ($zip->open($docx) !== true) {
+                throw new RuntimeException('Não foi possível abrir o modelo da declaração.');
+            }
+
+            $xml = $zip->getFromName('word/document.xml');
+
+            if (! is_string($xml)) {
+                $zip->close();
+                throw new RuntimeException('O modelo da declaração não contém o documento principal.');
+            }
+
+            foreach ($substituicoes as $placeholder => $valor) {
+                $xml = str_replace(
+                    $placeholder,
+                    htmlspecialchars(
+                        (string) $valor,
+                        ENT_XML1 | ENT_QUOTES,
+                        'UTF-8'
+                    ),
+                    $xml
+                );
+            }
+
+            $xmlDisciplinas = $this->gerarXmlDisciplinas($todasDisciplinas);
+            $xml = preg_replace(
+                '/<w:p\b[^>]*>(?:(?!<w:p[ >]).)*?\[disciplinas\].*?<\/w:p>/s',
+                $xmlDisciplinas,
+                $xml
+            );
+
+            $documentoGuardado = $zip->addFromString('word/document.xml', $xml);
+            $arquivoFechado = $zip->close();
+
+            if (! $documentoGuardado || ! $arquivoFechado) {
+                throw new RuntimeException('Não foi possível gravar o conteúdo da declaração.');
+            }
+
+            return $docx;
+        } catch (Throwable $exception) {
+            if (! File::delete($docx)) {
+                Log::warning('Não foi possível remover o DOCX após falha na geração da declaração.');
+            }
+
+            throw $exception;
+        }
     }
 
     /**

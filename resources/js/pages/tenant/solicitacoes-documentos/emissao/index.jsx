@@ -1,0 +1,941 @@
+import { Head, router, usePage } from '@inertiajs/react';
+import { Download } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { toast } from 'sonner';
+
+import {
+  devolverPelaTutela,
+  emitir,
+  marcarComoLevantado,
+  marcarComoPagoAction,
+  processarDecisao,
+} from '@/actions/App/Http/Controllers/Tenant/SolicitacaoDocumentoController';
+import { EmptyState } from '@/components/empty-state';
+import RequestHistoryDrawer from '@/components/RequestHistoryDrawer';
+import DocumentosHeader from '@/components/solicitacoes-documentos/header';
+import TablePagination from '@/components/table-pagination';
+import { TableSearch } from '@/components/table-search';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { useDialog } from '@/hooks/use-dialog';
+import { resolveSolicitacaoStatusTutela } from '@/utils/solicitacao-documento-status';
+
+const POR_PAGINA = 10;
+
+// Os mesmos estados para pedidos de colégios e pedidos internos.
+const ESTADOS = {
+  aguarda_decisao: {
+    label: 'Aguarda decisão',
+    badge: 'bg-amber-50 text-amber-700',
+    mensagem: 'O pedido aguarda aprovação ou rejeição.',
+  },
+  aguarda_pagamento: {
+    label: 'Aguarda pagamento',
+    badge: 'bg-orange-50 text-orange-700',
+    mensagem:
+      'O pedido foi aprovado e aguarda confirmação manual do pagamento.',
+  },
+  por_emitir: {
+    label: 'Por emitir',
+    badge: 'bg-amber-50 text-amber-700',
+    mensagem: 'Falta emitir o documento.',
+  },
+  emitido: {
+    label: 'Emitido',
+    badge: 'bg-blue-50 text-blue-700',
+    mensagem: 'Documento emitido. Aguarda levantamento no instituto.',
+  },
+  levantado: {
+    label: 'Levantado',
+    badge: 'bg-green-50 text-green-700',
+    mensagem: 'O documento já foi levantado.',
+  },
+  devolvido: {
+    label: 'Devolvido',
+    badge: 'bg-slate-100 text-slate-600',
+    mensagem: 'Este pedido foi devolvido ao colégio.',
+  },
+  outro: {
+    label: 'Em tratamento',
+    badge: 'bg-muted text-muted-foreground',
+    mensagem: 'Este pedido está a ser tratado.',
+  },
+};
+
+// Pressuposto: "disponivel" = emitido e à espera de levantamento.
+const ESTADO_POR_STATUS = {
+  solicitado_tutela: 'por_emitir',
+  emitido: 'emitido',
+  pronto: 'emitido',
+  disponivel: 'emitido',
+  recebido_colegio: 'levantado',
+  entregue: 'levantado',
+  devolvido: 'devolvido',
+};
+
+const ORDEM = [
+  'aguarda_decisao',
+  'aguarda_pagamento',
+  'por_emitir',
+  'emitido',
+  'levantado',
+  'devolvido',
+  'outro',
+];
+const PRINCIPAIS = [
+  'aguarda_decisao',
+  'aguarda_pagamento',
+  'por_emitir',
+  'emitido',
+  'levantado',
+];
+const PASSOS = ['Pedido recebido', 'Documento emitido', 'Levantado'];
+const PASSOS_FEITOS = { por_emitir: 1, emitido: 2, levantado: 3 };
+
+// ─── Regras de cada pedido ───────────────────────────────────────────────────
+const eEspelho = (pedido) => Boolean(pedido.e_espelho_tutela);
+
+// O servidor pode enviar a pendência de notas da classe seleccionada.
+// Enquanto existir, o botão Emitir fica bloqueado e mostra o motivo.
+const pendenciaDe = (pedido) => pedido.pendencia ?? null;
+
+const podeEmitir = (pedido) =>
+  (eEspelho(pedido)
+    ? pedido.estado_tutela === 'solicitado'
+    : pedido.can_marcar_pronto && pedido.estado_pagamento === 'pago') &&
+  !pedido.data_emissao;
+
+const podeDevolver = (pedido) =>
+  eEspelho(pedido) && pedido.estado_tutela === 'solicitado';
+
+// O instituto regista o levantamento nos dois tipos de pedido.
+const podeLevantar = (pedido) =>
+  (Boolean(pedido.can_marcar_levantado) || eEspelho(pedido)) &&
+  Boolean(pedido.documento_gerado || pedido.data_emissao) &&
+  !pedido.data_levantamento;
+
+const estadoDe = (pedido) => {
+  if (pedido.data_levantamento) {
+    return 'levantado';
+  }
+
+  if (pedido.can_decidir) {
+    return 'aguarda_decisao';
+  }
+
+  if (pedido.status === 'aprovado' && pedido.estado_pagamento !== 'pago') {
+    return 'aguarda_pagamento';
+  }
+
+  if (podeEmitir(pedido)) {
+    return 'por_emitir';
+  }
+
+  return ESTADO_POR_STATUS[resolveSolicitacaoStatusTutela(pedido)] ?? 'outro';
+};
+
+const timestamp = (pedido) => Date.parse(pedido.created_at_iso ?? '') || 0;
+
+const mensagemErro = (err) =>
+  Object.values(err || {})
+    .flat()
+    .map((mensagem) => String(mensagem))
+    .find(Boolean);
+
+// ─── Pequenos componentes ────────────────────────────────────────────────────
+function Estado({ estado }) {
+  const info = ESTADOS[estado];
+
+  return (
+    <Badge
+      className={`shrink-0 rounded-sm border-transparent px-2 font-normal ${info.badge}`}
+    >
+      {info.label}
+    </Badge>
+  );
+}
+
+function Passos({ estado }) {
+  const feitos = PASSOS_FEITOS[estado] ?? 1;
+
+  return (
+    <ol className="grid grid-cols-3 gap-2">
+      {PASSOS.map((passo, indice) => (
+        <li key={passo} className="flex flex-col gap-1.5">
+          <span
+            className={`h-1 ${indice < feitos ? 'bg-primary' : 'bg-muted'}`}
+          />
+          <span
+            className={`text-xs ${
+              indice < feitos
+                ? 'font-medium text-foreground'
+                : 'text-muted-foreground'
+            }`}
+          >
+            {passo}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Campo({ rotulo, children, className = '' }) {
+  return (
+    <div className={className}>
+      <p className="text-xs text-muted-foreground">{rotulo}</p>
+      <div className="mt-0.5 text-sm wrap-break-word">{children}</div>
+    </div>
+  );
+}
+
+// ─── Página ──────────────────────────────────────────────────────────────────
+export default function EmissaoSolicitacoesDocumentosPage() {
+  const {
+    solicitacoes = [],
+    instituicao_tipo: instituicaoTipo,
+    cursos_tutelados_filtro = [],
+    ver = null,
+    navegacao_documentos = [],
+  } = usePage().props;
+  const { confirm } = useDialog();
+
+  const [pedidoDetalhe, setPedidoDetalhe] = useState(null);
+  const [devolucao, setDevolucao] = useState(null);
+  const [motivo, setMotivo] = useState('');
+  const [pagina, setPagina] = useState(1);
+  const [filtros, setFiltros] = useState({
+    pesquisa: '',
+    tipo: 'todos',
+    estado: 'todos',
+    origem: 'todos',
+    curso: 'todos',
+  });
+
+  const atualizarFiltros = (alteracao) => {
+    setFiltros((actuais) => ({ ...actuais, ...alteracao }));
+    setPagina(1);
+  };
+
+  // Ao mudar de origem, o curso volta a "todos".
+  const escolherOrigem = (origem) =>
+    atualizarFiltros({ origem, curso: 'todos' });
+
+  const nomesCursos = useMemo(
+    () =>
+      new Map(
+        cursos_tutelados_filtro.map((curso) => [String(curso.id), curso.nome]),
+      ),
+    [cursos_tutelados_filtro],
+  );
+
+  const nomeCurso = (pedido) =>
+    pedido.curso_nome ??
+    nomesCursos.get(String(pedido.curso_tutelado_shared_id)) ??
+    '—';
+
+  const nomeOrigem = (pedido) =>
+    pedido.origem ?? (eEspelho(pedido) ? '—' : 'Própria instituição');
+
+  // O que precisa de emissão sobe para o topo; a ordem por data mantém-se.
+  const pedidos = useMemo(
+    () =>
+      [...solicitacoes].sort(
+        (a, b) =>
+          ORDEM.indexOf(estadoDe(a)) - ORDEM.indexOf(estadoDe(b)) ||
+          timestamp(b) - timestamp(a),
+      ),
+    [solicitacoes],
+  );
+
+  const contagem = pedidos.reduce((acc, pedido) => {
+    const estado = estadoDe(pedido);
+    acc[estado] = (acc[estado] ?? 0) + 1;
+
+    return acc;
+  }, {});
+
+  const origens = [
+    ...new Set(pedidos.map(nomeOrigem).filter((nome) => nome && nome !== '—')),
+  ].sort((a, b) => a.localeCompare(b));
+
+  const tipos = [
+    ...new Set(pedidos.map((pedido) => pedido.tipo_label).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b));
+
+  // Os cursos oferecidos dependem da origem escolhida.
+  const cursos = [
+    ...new Set(
+      pedidos
+        .filter(
+          (pedido) =>
+            filtros.origem === 'todos' || nomeOrigem(pedido) === filtros.origem,
+        )
+        .map(nomeCurso)
+        .filter((nome) => nome !== '—'),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+
+  const termo = filtros.pesquisa.trim().toLowerCase();
+  const filtrados = pedidos.filter((pedido) => {
+    if (filtros.tipo !== 'todos' && pedido.tipo_label !== filtros.tipo) {
+      return false;
+    }
+
+    if (filtros.estado !== 'todos' && estadoDe(pedido) !== filtros.estado) {
+      return false;
+    }
+
+    if (filtros.origem !== 'todos' && nomeOrigem(pedido) !== filtros.origem) {
+      return false;
+    }
+
+    if (filtros.curso !== 'todos' && nomeCurso(pedido) !== filtros.curso) {
+      return false;
+    }
+
+    if (!termo) {
+      return true;
+    }
+
+    return [
+      pedido.aluno,
+      pedido.numero_estudante,
+      pedido.numero_processo,
+      pedido.tipo_label,
+      pedido.motivo,
+    ]
+      .filter(Boolean)
+      .some((valor) => String(valor).toLowerCase().includes(termo));
+  });
+
+  const filtrosAtivos =
+    filtros.tipo !== 'todos' ||
+    filtros.estado !== 'todos' ||
+    filtros.origem !== 'todos' ||
+    filtros.curso !== 'todos' ||
+    Boolean(termo);
+
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
+  const paginaActual = Math.min(pagina, totalPaginas);
+  const visiveis = filtrados.slice(
+    (paginaActual - 1) * POR_PAGINA,
+    paginaActual * POR_PAGINA,
+  );
+
+  // ─── Acções ────────────────────────────────────────────────────────────────
+  const fecharDetalhe = () => setPedidoDetalhe(null);
+
+  function handleEmitir(pedido) {
+    confirm({
+      title: 'Emitir documento?',
+      description: eEspelho(pedido)
+        ? 'O documento fica emitido e o colégio é notificado.'
+        : 'O documento fica marcado como emitido.',
+      confirmLabel: 'Emitir',
+      confirmFn: () =>
+        router.post(
+          emitir(pedido.id).url,
+          {},
+          {
+            preserveScroll: true,
+            onError: (err) =>
+              toast.error('Não foi possível emitir o documento.', {
+                description: mensagemErro(err) ?? 'Tente novamente.',
+              }),
+          },
+        ),
+    });
+  }
+
+  function handleDecisao(pedido, decisao) {
+    const aprovado = decisao === 'aprovado';
+
+    confirm({
+      title: aprovado ? 'Aprovar pedido?' : 'Rejeitar pedido?',
+      description: aprovado
+        ? 'O pedido ficará disponível para confirmação do pagamento.'
+        : 'O pedido será rejeitado e deixará de seguir para emissão.',
+      confirmLabel: aprovado ? 'Aprovar' : 'Rejeitar',
+      confirmFn: () =>
+        router.post(
+          processarDecisao(pedido.id).url,
+          { decisao },
+          {
+            preserveScroll: true,
+            onError: (err) =>
+              toast.error('Não foi possível actualizar o pedido.', {
+                description: mensagemErro(err) ?? 'Tente novamente.',
+              }),
+          },
+        ),
+    });
+  }
+
+  function handleConfirmarPagamento(pedido) {
+    confirm({
+      title: 'Confirmar pagamento?',
+      description: 'Confirma que o pagamento deste pedido foi recebido?',
+      confirmLabel: 'Confirmar pagamento',
+      confirmFn: () =>
+        router.post(
+          marcarComoPagoAction(pedido.id).url,
+          {},
+          {
+            preserveScroll: true,
+            onError: (err) =>
+              toast.error('Não foi possível confirmar o pagamento.', {
+                description: mensagemErro(err) ?? 'Tente novamente.',
+              }),
+          },
+        ),
+    });
+  }
+
+  function abrirDevolucao(pedido) {
+    setMotivo('');
+    setDevolucao(pedido);
+  }
+
+  function handleDevolver() {
+    if (!devolucao || !motivo.trim()) {
+      return;
+    }
+
+    router.post(
+      devolverPelaTutela(devolucao.id).url,
+      { motivo },
+      {
+        preserveScroll: true,
+        onSuccess: () => setDevolucao(null),
+        onError: (err) =>
+          toast.error('Não foi possível devolver o pedido.', {
+            description: mensagemErro(err) ?? 'Tente novamente.',
+          }),
+      },
+    );
+  }
+
+  function handleLevantado(pedido) {
+    confirm({
+      title: 'Registar levantamento',
+      description: 'O documento foi entregue em mão?',
+      confirmLabel: 'Marcar levantado',
+      confirmFn: () =>
+        router.post(
+          marcarComoLevantado(pedido.id).url,
+          {},
+          {
+            preserveScroll: true,
+            onError: (err) =>
+              toast.error('Não foi possível registar o levantamento.', {
+                description: mensagemErro(err) ?? 'Tente novamente.',
+              }),
+          },
+        ),
+    });
+  }
+
+  // Na tabela: só a acção do passo seguinte. No modal: todas.
+  function renderAcoes(pedido, completo = false) {
+    const decisaoPermitida = Boolean(pedido.can_decidir);
+    const pagamentoPermitido =
+      instituicaoTipo === 'instituto' &&
+      pedido.can_marcar_pago &&
+      pedido.status === 'aprovado' &&
+      pedido.estado_pagamento !== 'pago';
+    const emitirPermitido = podeEmitir(pedido);
+    const devolverPermitido = podeDevolver(pedido);
+    const levantarPermitido = podeLevantar(pedido);
+    const pendencia = pendenciaDe(pedido);
+
+    if (
+      !emitirPermitido &&
+      !decisaoPermitida &&
+      !pagamentoPermitido &&
+      !devolverPermitido &&
+      !levantarPermitido &&
+      !(completo && pedido.pdf_url)
+    ) {
+      return <span className="text-xs text-muted-foreground">—</span>;
+    }
+
+    const tamanho = completo ? 'sm' : 'xs';
+    const texto = completo ? '' : 'text-[10px]';
+
+    return (
+      <div
+        className={`flex flex-wrap gap-1 ${completo ? '' : 'justify-end'}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {decisaoPermitida && (
+          <>
+            <Button
+              type="button"
+              size={tamanho}
+              className={texto}
+              onClick={() => handleDecisao(pedido, 'aprovado')}
+            >
+              Aprovar
+            </Button>
+            <Button
+              type="button"
+              size={tamanho}
+              variant="outline"
+              className={texto}
+              onClick={() => handleDecisao(pedido, 'rejeitado')}
+            >
+              Rejeitar
+            </Button>
+          </>
+        )}
+
+        {pagamentoPermitido && (
+          <Button
+            type="button"
+            size={tamanho}
+            variant="outline"
+            className={texto}
+            onClick={() => handleConfirmarPagamento(pedido)}
+          >
+            Confirmar pagamento
+          </Button>
+        )}
+
+        {emitirPermitido && (
+          <Button
+            type="button"
+            size={tamanho}
+            className={texto}
+            disabled={Boolean(pendencia)}
+            title={pendencia ?? undefined}
+            onClick={() => {
+              fecharDetalhe();
+              handleEmitir(pedido);
+            }}
+          >
+            {completo && eEspelho(pedido)
+              ? 'Emitir e notificar o colégio'
+              : 'Emitir'}
+          </Button>
+        )}
+
+        {devolverPermitido && completo && (
+          <Button
+            type="button"
+            size={tamanho}
+            variant="outline"
+            onClick={() => {
+              fecharDetalhe();
+              abrirDevolucao(pedido);
+            }}
+          >
+            Devolver
+          </Button>
+        )}
+
+        {levantarPermitido && (
+          <Button
+            type="button"
+            size={tamanho}
+            className={texto}
+            variant="outline"
+            onClick={() => {
+              fecharDetalhe();
+              handleLevantado(pedido);
+            }}
+          >
+            Marcar levantado
+          </Button>
+        )}
+
+        {completo && pedido.pdf_url && (
+          <Button asChild size={tamanho} variant="outline" className="gap-1">
+            <a href={pedido.pdf_url} download>
+              <Download className="size-3" />
+              PDF
+            </a>
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const partesResumo = [
+    contagem.aguarda_decisao > 0 &&
+      `${contagem.aguarda_decisao} a aguardar decisão`,
+    contagem.aguarda_pagamento > 0 &&
+      `${contagem.aguarda_pagamento} a aguardar pagamento`,
+    contagem.por_emitir > 0 && `${contagem.por_emitir} por emitir`,
+    contagem.emitido > 0 &&
+      plural(
+        contagem.emitido,
+        'emitido a aguardar levantamento',
+        'emitidos a aguardar levantamento',
+      ),
+  ].filter(Boolean);
+  const resumo = partesResumo.length
+    ? `Pedidos de colégios e do próprio instituto: ${partesResumo.join(' · ')}.`
+    : 'Pedidos de colégios e do próprio instituto. Não há nada por tratar.';
+
+  const estadoDetalhe = pedidoDetalhe ? estadoDe(pedidoDetalhe) : null;
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+      <Head title="Pedidos para emitir" />
+
+      <DocumentosHeader
+        title="Pedidos para emitir"
+        description="Emita os documentos pedidos pelos colégios e pelo próprio instituto."
+        links={navegacao_documentos}
+        action={
+          <RequestHistoryDrawer
+            viewType="received"
+            items={ver === 'historico' ? solicitacoes : undefined}
+            topAction
+          />
+        }
+      >
+        <Select
+          value={filtros.tipo}
+          onValueChange={(tipo) => atualizarFiltros({ tipo })}
+          disabled={tipos.length <= 1}
+        >
+          <SelectTrigger className="w-full sm:w-52" aria-label="Tipo">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os documentos</SelectItem>
+            {tipos.map((tipo) => (
+              <SelectItem key={tipo} value={tipo}>
+                {tipo}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={filtros.origem}
+          onValueChange={escolherOrigem}
+          disabled={origens.length <= 1}
+        >
+          <SelectTrigger className="w-full sm:w-56" aria-label="Instituição">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todas as instituições</SelectItem>
+            {origens.map((origem) => (
+              <SelectItem key={origem} value={origem}>
+                {origem}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={filtros.curso}
+          onValueChange={(curso) => atualizarFiltros({ curso })}
+          disabled={cursos.length === 0}
+        >
+          <SelectTrigger className="w-full sm:w-56" aria-label="Curso">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os cursos</SelectItem>
+            {cursos.map((curso) => (
+              <SelectItem key={curso} value={curso}>
+                {curso}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={filtros.estado}
+          onValueChange={(estado) => atualizarFiltros({ estado })}
+        >
+          <SelectTrigger className="w-full sm:w-48" aria-label="Estado">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os estados</SelectItem>
+            {ORDEM.filter(
+              (estado) => PRINCIPAIS.includes(estado) || contagem[estado] > 0,
+            ).map((estado) => (
+              <SelectItem key={estado} value={estado}>
+                {ESTADOS[estado].label} ({contagem[estado] ?? 0})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </DocumentosHeader>
+
+      <Card className="gap-0">
+        <CardHeader className="border-b">
+          <div className="flex flex-col gap-1">
+            <CardTitle>Pedidos ({filtrados.length})</CardTitle>
+            <CardDescription>{resumo}</CardDescription>
+          </div>
+        </CardHeader>
+
+        <TableSearch
+          value={filtros.pesquisa}
+          onChange={(pesquisa) => atualizarFiltros({ pesquisa })}
+          onSubmit={() =>
+            atualizarFiltros({ pesquisa: filtros.pesquisa.trim() })
+          }
+        />
+
+        {filtrados.length === 0 ? (
+          <EmptyState
+            variant="table"
+            title={
+              pedidos.length === 0
+                ? 'Nenhum pedido para emitir'
+                : 'Nenhum pedido encontrado'
+            }
+            description={
+              filtrosAtivos
+                ? 'Tente ajustar a pesquisa ou os filtros.'
+                : 'Quando chegar um pedido, aparece aqui.'
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/72">
+                <TableHead className="px-4">Aluno</TableHead>
+                <TableHead>Documento</TableHead>
+                {origens.length > 1 && <TableHead>Instituição</TableHead>}
+                <TableHead>Estado</TableHead>
+                <TableHead>Pedido em</TableHead>
+                <TableHead className="px-4 text-right">Acções</TableHead>
+              </TableRow>
+            </TableHeader>
+
+            <TableBody>
+              {visiveis.map((pedido) => (
+                <TableRow
+                  key={pedido.id}
+                  className="hover:cursor-pointer"
+                  onClick={() => setPedidoDetalhe(pedido)}
+                >
+                  <TableCell className="max-w-60 px-4">
+                    <p className="truncate font-medium">
+                      {pedido.aluno ?? 'Aluno'}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {pedido.numero_estudante ?? 'Sem nº de estudante'}
+                    </p>
+                  </TableCell>
+
+                  <TableCell>
+                    <p className="font-medium">{pedido.tipo_label}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {pedido.numero_processo ?? 'Processo a gerar'}
+                    </p>
+                  </TableCell>
+
+                  {origens.length > 1 && (
+                    <TableCell className="max-w-56">
+                      <p className="truncate">{nomeOrigem(pedido)}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {nomeCurso(pedido)}
+                      </p>
+                    </TableCell>
+                  )}
+
+                  <TableCell>
+                    <Estado estado={estadoDe(pedido)} />
+                    {podeEmitir(pedido) && pendenciaDe(pedido) && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {pendenciaDe(pedido)}
+                      </p>
+                    )}
+                  </TableCell>
+
+                  <TableCell className="text-muted-foreground">
+                    {pedido.created_at ?? '—'}
+                  </TableCell>
+
+                  <TableCell className="px-4 text-right">
+                    {renderAcoes(pedido)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+
+        <TablePagination
+          pagination={{ current_page: paginaActual, last_page: totalPaginas }}
+          onPageChange={setPagina}
+        />
+      </Card>
+
+      {/* ─── Detalhes do pedido ─────────────────────────────────────────── */}
+      <Dialog
+        open={Boolean(pedidoDetalhe)}
+        onOpenChange={(aberto) => {
+          if (!aberto) {
+            fecharDetalhe();
+          }
+        }}
+      >
+        {pedidoDetalhe && (
+          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>{pedidoDetalhe.tipo_label}</DialogTitle>
+              <DialogDescription>
+                Pedido de {pedidoDetalhe.aluno ?? 'aluno'} · processo{' '}
+                {pedidoDetalhe.numero_processo ?? 'a gerar'}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3 border bg-muted/30 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Estado estado={estadoDetalhe} />
+                <span className="text-xs text-muted-foreground">
+                  {ESTADOS[estadoDetalhe].mensagem}
+                </span>
+              </div>
+              {PASSOS_FEITOS[estadoDetalhe] && (
+                <Passos estado={estadoDetalhe} />
+              )}
+              {podeEmitir(pedidoDetalhe) && pendenciaDe(pedidoDetalhe) && (
+                <p className="text-xs text-red-600">
+                  Não é possível emitir: {pendenciaDe(pedidoDetalhe)}
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo rotulo="Aluno">
+                <span className="font-medium">
+                  {pedidoDetalhe.aluno ?? 'Aluno'}
+                </span>
+                {pedidoDetalhe.numero_estudante && (
+                  <span className="text-muted-foreground">
+                    {' '}
+                    · {pedidoDetalhe.numero_estudante}
+                  </span>
+                )}
+              </Campo>
+              <Campo rotulo="Instituição">{nomeOrigem(pedidoDetalhe)}</Campo>
+              <Campo rotulo="Curso">{nomeCurso(pedidoDetalhe)}</Campo>
+              <Campo rotulo="Pedido em">
+                {pedidoDetalhe.created_at ?? '—'}
+              </Campo>
+              {pedidoDetalhe.data_emissao && (
+                <Campo rotulo="Emitido em">{pedidoDetalhe.data_emissao}</Campo>
+              )}
+              {pedidoDetalhe.data_levantamento && (
+                <Campo rotulo="Levantado em">
+                  {pedidoDetalhe.data_levantamento}
+                </Campo>
+              )}
+              <Campo rotulo="Motivo" className="sm:col-span-2">
+                {pedidoDetalhe.motivo ?? '—'}
+              </Campo>
+              {pedidoDetalhe.observacoes && (
+                <Campo rotulo="Observações" className="sm:col-span-2">
+                  {pedidoDetalhe.observacoes}
+                </Campo>
+              )}
+              {pedidoDetalhe.motivo_devolucao_tutela && (
+                <Campo rotulo="Motivo da devolução" className="sm:col-span-2">
+                  {pedidoDetalhe.motivo_devolucao_tutela}
+                </Campo>
+              )}
+            </div>
+
+            {renderAcoes(pedidoDetalhe, true)}
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {/* ─── Devolver ao colégio ────────────────────────────────────────── */}
+      <Dialog
+        open={Boolean(devolucao)}
+        onOpenChange={(aberto) => {
+          if (!aberto) {
+            setDevolucao(null);
+          }
+        }}
+      >
+        {devolucao && (
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Devolver ao colégio</DialogTitle>
+              <DialogDescription>
+                {devolucao.tipo_label} · {devolucao.aluno ?? 'aluno'}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-2">
+              <Label htmlFor="motivo-devolucao">
+                O que o colégio deve corrigir?
+              </Label>
+              <Textarea
+                id="motivo-devolucao"
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Explique em poucas palavras."
+                rows={4}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDevolucao(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={!motivo.trim()}
+                onClick={handleDevolver}
+              >
+                Devolver
+              </Button>
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
+    </div>
+  );
+}

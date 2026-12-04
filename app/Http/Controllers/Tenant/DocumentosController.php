@@ -3,209 +3,110 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Central\Tenant;
 use App\Models\Tenant\Aluno;
+use App\Models\Tenant\DocumentoEmitido;
 use App\Models\Tenant\ItemPagavel;
-use App\Models\Tenant\Turma;
+use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\User;
-use App\Services\Tenant\CertificadoService;
-use App\Services\Tenant\DeclaracaoComNotaService;
-use App\Services\Tenant\DeclaracaoSemNotaService;
+use App\Services\Tenant\CertificadosEmissaoService;
+use App\Services\Tenant\DocumentoEmitidoService;
+use App\Services\Tenant\DocumentoPdfService;
+use App\Services\Tenant\DocumentosNavigationService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use Symfony\Component\Process\Process;
+use Throwable;
+use ZipStream\ZipStream;
 
 class DocumentosController extends Controller
 {
     public function __construct(
-        private DeclaracaoSemNotaService $declaracaoService,
-        private DeclaracaoComNotaService $declaracaoComNotaService,
-        private CertificadoService $certificadoService,
+        private readonly DocumentoPdfService $documentoPdfService,
+        private readonly DocumentoEmitidoService $documentoEmitidoService,
+        private readonly CertificadosEmissaoService $certificadosEmissaoService,
+        private readonly DocumentosNavigationService $documentosNavigation,
     ) {}
-
-    private function emitirCertificado(Aluno $aluno, Turma $turma, $candidato, string $classeNome): mixed
-    {
-        if (! str_contains($classeNome, '13ª')) {
-            abort(response()->json(['message' => 'O certificado só pode ser emitido para alunos da 13ª classe.']));
-        }
-
-        // Usa o CertificadoService (agrega todas as turmas do aluno)
-        $calc = $this->certificadoService->calcular($aluno, $turma);
-
-        $todasDisciplinas = array_merge(...array_values($calc['notas']));
-
-        if (empty($todasDisciplinas)) {
-            abort(response()->json(['message' => 'O aluno não tem notas lançadas para gerar o certificado.']));
-        }
-
-        $pdf = $this->certificadoService->gerarPdf($aluno, $turma);
-
-        return response($pdf)
-            ->header('Content-Type', 'application/pdf')
-            ->header('Content-Disposition', 'attachment; filename="Certificado_'.str_replace(' ', '_', $candidato->nome).'.pdf"');
-    }
-
-    private function emitirDeclaracaoSemNotas(Aluno $aluno, Turma $turma, $candidato, string $classeNome, ?string $efeito): mixed
-    {
-        if (str_contains($classeNome, '13ª')) {
-            abort(response()->json(['message' => 'A declaração sem notas não pode ser emitida para alunos da 13ª classe.']));
-        }
-
-        $cct = $turma->cursoClasseTurno;
-        $cc = $cct->cursoClasse;
-        $ct = $cc->cursoTutelado;
-        $inst = $ct->instituicaoCurso->instituicao;
-
-        $docx = $this->declaracaoService->gerar($inst, $ct, $cc, $cct, $turma, $aluno, $efeito);
-        $pdf = $this->converterParaPdf($docx);
-
-        return response()
-            ->download($pdf, 'Declaracao_Sem_Notas_'.str_replace(' ', '_', $candidato->nome).'.pdf', ['Content-Type' => 'application/pdf'])
-            ->deleteFileAfterSend(true);
-    }
-
-    private function emitirDeclaracaoComNotas(Aluno $aluno, Turma $turma, $candidato, string $classeNome, ?string $efeito): mixed
-    {
-        if (str_contains($classeNome, '13ª')) {
-            abort(response()->json(['message' => 'A declaração com notas não pode ser emitida para alunos da 13ª classe.']));
-        }
-
-        // Verifica se tem notas
-        $dados = $this->declaracaoComNotaService->calcularDados($aluno, $turma);
-        $todasDisciplinas = array_merge(
-            $dados['notas']['sociocultural'] ?? [],
-            $dados['notas']['cientifica'] ?? [],
-            $dados['notas']['tecnica'] ?? [],
-        );
-
-        if (empty($todasDisciplinas)) {
-            abort(response()->json(['message' => 'O aluno não tem notas lançadas para gerar a declaração com notas.']));
-        }
-
-        $docx = $this->declaracaoComNotaService->gerar($aluno, $turma, $efeito);
-        $pdf = $this->converterParaPdf($docx);
-
-        return response()
-            ->download($pdf, 'Declaracao_Com_Notas_'.str_replace(' ', '_', $candidato->nome).'.pdf', ['Content-Type' => 'application/pdf'])
-            ->deleteFileAfterSend(true);
-    }
-
-    private function converterParaPdf(string $docx): string
-    {
-        $outDir = sys_get_temp_dir();
-        $process = new Process([
-            '/usr/bin/soffice',
-            '--headless',
-            '--convert-to',
-            'pdf',
-            '--outdir',
-            $outDir,
-            $docx,
-        ]);
-        $process->setTimeout(30);
-        $process->run();
-
-        return $outDir.'/'.pathinfo($docx, PATHINFO_FILENAME).'.pdf';
-    }
-
-    // private function emitirCertificado(Aluno $aluno, Turma $turma, $candidato, string $classeNome): mixed
-    // {
-    //     if (!str_contains($classeNome, '13ª')) {
-    //         abort(response()->json(['message' => 'O certificado só pode ser emitido para alunos da 13ª classe.']));
-    //     }
-
-    //     // Verifica se tem notas
-    //     $dados = $this->declaracaoComNotaService->calcularDados($aluno, $turma);
-    //     $todasDisciplinas = array_merge(
-    //         $dados['notas']['sociocultural'] ?? [],
-    //         $dados['notas']['cientifica'] ?? [],
-    //         $dados['notas']['tecnica'] ?? [],
-    //     );
-
-    //     if (empty($todasDisciplinas)) {
-    //         abort(response()->json(['message' => 'O aluno não tem notas lançadas para gerar o certificado.']));
-    //     }
-
-    //     $pdf = $this->certificadoService->gerarPdf($aluno, $turma);
-
-    //     return response($pdf)
-    //         ->header('Content-Type', 'application/pdf')
-    //         ->header('Content-Disposition', 'attachment; filename="Certificado_' . str_replace(' ', '_', $candidato->nome) . '.pdf"');
-    // }
-
-    // private function emitirDeclaracaoSemNotas(Aluno $aluno, Turma $turma, $candidato, string $classeNome, ?string $efeito): mixed
-    // {
-    //     if (str_contains($classeNome, '13ª')) {
-    //         abort(response()->json(['message' => 'A declaração sem notas não pode ser emitida para alunos da 13ª classe.']));
-    //     }
-
-    //     $cct = $turma->cursoClasseTurno;
-    //     $cc = $cct->cursoClasse;
-    //     $ct = $cc->cursoTutelado;
-    //     $inst = $ct->instituicaoCurso->instituicao;
-
-    //     $docx = $this->declaracaoService->gerar($inst, $ct, $cc, $cct, $turma, $aluno, $efeito);
-    //     $pdf = $this->converterParaPdf($docx);
-
-    //     return response()
-    //         ->download($pdf, 'Declaracao_Sem_Notas_' . str_replace(' ', '_', $candidato->nome) . '.pdf', ['Content-Type' => 'application/pdf'])
-    //         ->deleteFileAfterSend(true);
-    // }
-
-    // private function emitirDeclaracaoComNotas(Aluno $aluno, Turma $turma, $candidato, string $classeNome, ?string $efeito): mixed
-    // {
-    //     if (str_contains($classeNome, '13ª')) {
-    //         abort(response()->json(['message' => 'A declaração com notas não pode ser emitida para alunos da 13ª classe.']));
-    //     }
-
-    //     // Verifica se tem notas
-    //     $dados = $this->declaracaoComNotaService->calcularDados($aluno, $turma);
-    //     $todasDisciplinas = array_merge(
-    //         $dados['notas']['sociocultural'] ?? [],
-    //         $dados['notas']['cientifica'] ?? [],
-    //         $dados['notas']['tecnica'] ?? [],
-    //     );
-
-    //     if (empty($todasDisciplinas)) {
-    //         abort(response()->json(['message' => 'O aluno não tem notas lançadas para gerar a declaração com notas.']));
-    //     }
-
-    //     $docx = $this->declaracaoComNotaService->gerar($aluno, $turma, $efeito);
-    //     $pdf = $this->converterParaPdf($docx);
-
-    //     return response()
-    //         ->download($pdf, 'Declaracao_Com_Notas_' . str_replace(' ', '_', $candidato->nome) . '.pdf', ['Content-Type' => 'application/pdf'])
-    //         ->deleteFileAfterSend(true);
-    // }
-
-    // private function converterParaPdf(string $docx): string
-    // {
-    //     $outDir = sys_get_temp_dir();
-    //     $process = new Process([
-    //         '/usr/bin/soffice',
-    //         '--headless',
-    //         '--convert-to',
-    //         'pdf',
-    //         '--outdir',
-    //         $outDir,
-    //         $docx,
-    //     ]);
-    //     $process->setTimeout(30);
-    //     $process->run();
-
-    //     return $outDir . '/' . pathinfo($docx, PATHINFO_FILENAME) . '.pdf';
-    // }
 
     // ── Listagem ──────────────────────────────────────────────────────────
 
-    public function index()
+    public function index(Request $request)
     {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
+        $this->garantirAcessoAoModulo($user);
+
+        $filtros = $request->validate([
+            'tenant_tutelado_id' => ['nullable', 'string', 'max:64'],
+            'curso_tutelado_id' => ['nullable', 'uuid'],
+            'pesquisa' => ['nullable', 'string', 'max:100'],
+            'tab' => ['nullable', Rule::in(['por_emitir', 'emitidos'])],
+        ]);
+        $instituicoesCertificaveis = $this->certificadosEmissaoService->instituicoesCertificaveis($user);
+        $tenantActualId = (string) tenancy()->tenant->getTenantKey();
+        $tenantTuteladoId = $filtros['tenant_tutelado_id'] ?? $tenantActualId;
+        $instituicaoSelecionada = $instituicoesCertificaveis->firstWhere('tenant_id', $tenantTuteladoId);
+
+        abort_unless($instituicaoSelecionada, 404);
+
+        $tenantSelecionado = Tenant::query()->findOrFail($tenantTuteladoId);
+        $cursoTuteladoId = $filtros['curso_tutelado_id'] ?? null;
+        $tab = $filtros['tab'] ?? 'por_emitir';
+        $pesquisa = trim($filtros['pesquisa'] ?? '');
+
+        $dadosCertificados = $tenantSelecionado->runSafely(function () use (
+            $instituicaoSelecionada,
+            $cursoTuteladoId,
+            $pesquisa,
+            $tab
+        ): array {
+            $cursosCertificaveis = $this->certificadosEmissaoService->cursosCertificaveis(
+                $instituicaoSelecionada['instituicao_id'],
+                $instituicaoSelecionada['tipo_tutela'],
+                $instituicaoSelecionada['curso_tutelado_ids'],
+            );
+
+            if ($cursoTuteladoId !== null && ! $cursosCertificaveis->contains('id', $cursoTuteladoId)) {
+                abort(404);
+            }
+
+            $query = $tab === 'emitidos'
+                ? $this->certificadosEmissaoService->documentosEmitidos(
+                    $instituicaoSelecionada['instituicao_id'],
+                    $cursosCertificaveis,
+                    $cursoTuteladoId,
+                    $pesquisa,
+                )
+                : $this->certificadosEmissaoService->matriculasElegiveis(
+                    $instituicaoSelecionada['instituicao_id'],
+                    $cursosCertificaveis,
+                    $cursoTuteladoId,
+                    $pesquisa,
+                );
+
+            $certificados = $query
+                ->paginate(15)
+                ->withQueryString()
+                ->through(fn (DocumentoEmitido|TurmaAluno $registo): array => $this->mapearCertificado(
+                    $registo,
+                    $registo instanceof DocumentoEmitido,
+                ));
+
+            return [
+                'cursos' => $cursosCertificaveis->all(),
+                'certificados' => $certificados,
+            ];
+        });
 
         $documentos = ItemPagavel::where('instituicao_id', $user->instituicao_id)
             ->where('tipo', 'documento')
             ->where('ativo', 1)
+            ->whereDoesntHave('documento', fn ($query) => $query->where('subtipo', 'certificado'))
             ->with('documento')
             ->orderBy('created_at', 'desc')
             ->get(['id', 'nome', 'curso_classe_id', 'valor'])
@@ -219,8 +120,24 @@ class DocumentosController extends Controller
 
         return Inertia::render('tenant/documentos/index', [
             'documentos' => $documentos,
+            'certificados' => $dadosCertificados['certificados'],
+            'cursos_certificaveis' => $dadosCertificados['cursos'],
+            'instituicoes_certificaveis' => $instituicoesCertificaveis
+                ->map(fn (array $instituicao): array => [
+                    'tenant_id' => $instituicao['tenant_id'],
+                    'nome' => $instituicao['nome'],
+                ])
+                ->all(),
+            'instituicao_emissora' => $instituicaoSelecionada['nome'],
+            'filtros_certificados' => [
+                'tenant_tutelado_id' => $tenantTuteladoId,
+                'curso_tutelado_id' => $cursoTuteladoId,
+                'pesquisa' => $pesquisa,
+                'tab' => $tab,
+            ],
+            'navegacao_documentos' => $this->documentosNavigation->links($user, 'direct'),
             'can' => [
-                'emitir' => auth()->user()->can('documentos.emitir'),
+                'emitir' => $user->can('documentos.emitir'),
             ],
         ]);
     }
@@ -230,6 +147,7 @@ class DocumentosController extends Controller
     {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
+        $this->garantirAcessoAoModulo($user);
 
         $q = trim($request->query('q', ''));
         $subtipo = $request->query('subtipo');
@@ -328,6 +246,7 @@ class DocumentosController extends Controller
     {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
+        $this->garantirAcessoAoModulo($user);
 
         $request->validate([
             'item_pagavel_id' => 'required|uuid|exists:itens_pagaveis,id',
@@ -352,6 +271,7 @@ class DocumentosController extends Controller
 
         // Resolver aluno com tudo o que os services precisam
         $aluno = Aluno::where('id', $request->aluno_id)
+            ->where('instituicao_id', $user->instituicao_id)
             ->with([
                 'inscricao.candidato',
                 'inscricao.anoLectivo',
@@ -399,25 +319,417 @@ class DocumentosController extends Controller
             abort(422, 'Aluno sem turma associada para emitir este documento.');
         }
 
-        $nome = strtolower($item->nome);
-        $candidato = $aluno->inscricao->candidato;
+        $candidato = $aluno->inscricao?->candidato;
 
-        $item->load('documento');
-        $documento = $item->documento;
-
-        if (! $documento) {
-            abort(422, 'Este documento não tem subtipo configurado.');
+        if (! $candidato) {
+            abort(422, 'Não foi possível identificar o aluno para emitir o documento.');
         }
 
-        $classeNome = $turma->cursoClasseTurno->cursoClasse->classe->nome ?? '';
         $efeito = $request->input('efeito');
-        $candidato = $aluno->inscricao->candidato;
-
-        return match ($documento->subtipo) {
-            'certificado' => $this->emitirCertificado($aluno, $turma, $candidato, $classeNome),
-            'declaracao_sem_notas' => $this->emitirDeclaracaoSemNotas($aluno, $turma, $candidato, $classeNome, $efeito),
-            'declaracao_com_notas' => $this->emitirDeclaracaoComNotas($aluno, $turma, $candidato, $classeNome, $efeito),
-            default => abort(422, 'Tipo não reconhecido.'),
+        $tipoDocumento = match ($documento->subtipo) {
+            'declaracao_sem_notas' => 'declaracao',
+            default => $documento->subtipo,
         };
+        $pdf = $this->documentoPdfService->gerar($aluno, $turma, $tipoDocumento, $efeito);
+        if ($tipoDocumento === 'certificado') {
+            $this->documentoEmitidoService->registar(
+                tipo: 'certificado',
+                aluno: $aluno,
+                turma: $turma,
+            );
+        }
+
+        $prefixoFicheiro = match ($documento->subtipo) {
+            'certificado' => 'Certificado',
+            'declaracao_sem_notas' => 'Declaracao_Sem_Notas',
+            'declaracao_com_notas' => 'Declaracao_Com_Notas',
+            default => 'Documento',
+        };
+        $filename = $prefixoFicheiro.'_'.Str::slug($candidato->nome).'.pdf';
+
+        return response($pdf)
+            ->header('Content-Type', 'application/pdf')
+            ->header('Content-Disposition', 'attachment; filename="'.$filename.'"');
+    }
+
+    public function exportarCertificados(Request $request)
+    {
+        /** @var User $user */
+        $user = Auth::guard('tenant')->user();
+        $this->garantirAcessoAoModulo($user);
+        abort_unless($user->can('documentos.emitir'), 403);
+
+        $dados = $request->validate([
+            'tab' => ['required', Rule::in(['por_emitir', 'emitidos'])],
+            'todos' => ['sometimes', 'boolean'],
+            'tenant_tutelado_id' => ['nullable', 'string', 'max:64'],
+            'curso_tutelado_id' => ['nullable', 'uuid'],
+            'pesquisa' => ['nullable', 'string', 'max:100'],
+            'ids' => [Rule::requiredIf(! $request->boolean('todos')), 'array', 'min:1', 'max:15'],
+            'ids.*' => ['required', 'uuid', 'distinct'],
+        ]);
+        $instituicoesCertificaveis = $this->certificadosEmissaoService->instituicoesCertificaveis($user);
+        $tenantActualId = (string) tenancy()->tenant->getTenantKey();
+        $tenantTuteladoId = $dados['tenant_tutelado_id'] ?? $tenantActualId;
+        $instituicaoSelecionada = $instituicoesCertificaveis->firstWhere('tenant_id', $tenantTuteladoId);
+
+        abort_unless($instituicaoSelecionada, 404);
+
+        if ($request->boolean('todos') && $dados['tab'] !== 'por_emitir') {
+            throw ValidationException::withMessages([
+                'todos' => 'A emissão em lote está disponível apenas para certificados por emitir.',
+            ]);
+        }
+
+        $tenantSelecionado = Tenant::query()->findOrFail($tenantTuteladoId);
+        $cursoTuteladoId = $dados['curso_tutelado_id'] ?? null;
+        $pesquisa = trim($dados['pesquisa'] ?? '');
+        $emissaoRemota = $tenantTuteladoId !== $tenantActualId;
+        $instituicaoEmissora = $emissaoRemota
+            ? $user->instituicao?->only(['nome', 'sigla', 'cidade', 'provincia'])
+            : null;
+
+        if ($request->boolean('todos')) {
+            $hasCertificates = $tenantSelecionado->runSafely(fn (): bool => $this->queryCertificados(
+                $instituicaoSelecionada,
+                'por_emitir',
+                $cursoTuteladoId,
+                $pesquisa,
+            )->exists());
+
+            abort_unless($hasCertificates, 404);
+
+            return response()->streamDownload(function () use (
+                $tenantSelecionado,
+                $instituicaoSelecionada,
+                $cursoTuteladoId,
+                $pesquisa,
+                $instituicaoEmissora
+            ): void {
+                $tenantSelecionado->runSafely(function () use (
+                    $instituicaoSelecionada,
+                    $cursoTuteladoId,
+                    $pesquisa,
+                    $instituicaoEmissora,
+                    $tenantSelecionado
+                ): void {
+                    $query = $this->queryCertificados(
+                        $instituicaoSelecionada,
+                        'por_emitir',
+                        $cursoTuteladoId,
+                        $pesquisa,
+                    );
+
+                    abort_unless((clone $query)->exists(), 404);
+
+                    $zip = new ZipStream(sendHttpHeaders: false);
+                    $falhas = [];
+
+                    $query->reorder()->chunkById(
+                        15,
+                        function ($registos) use ($zip, &$falhas, $instituicaoEmissora, $tenantSelecionado): void {
+                            $this->adicionarCertificadosAoZip(
+                                $zip,
+                                $registos,
+                                true,
+                                $falhas,
+                                $instituicaoEmissora,
+                                $tenantSelecionado,
+                            );
+                        },
+                        'turma_aluno.id',
+                        'id',
+                    );
+
+                    $this->adicionarRelatorioFalhasAoZip($zip, $falhas);
+                    $zip->finish();
+                });
+            }, 'certificados.zip', ['Content-Type' => 'application/zip']);
+        }
+
+        $ids = $dados['ids'];
+
+        if (count($ids) === 1) {
+            $ficheiro = $tenantSelecionado->runSafely(function () use (
+                $instituicaoSelecionada,
+                $dados,
+                $ids,
+                $cursoTuteladoId,
+                $pesquisa,
+                $instituicaoEmissora,
+                $tenantSelecionado
+            ): array {
+                $registo = $this->queryCertificados(
+                    $instituicaoSelecionada,
+                    $dados['tab'],
+                    $cursoTuteladoId,
+                    $pesquisa,
+                )->where('id', $ids[0])->firstOrFail();
+
+                return [
+                    'pdf' => $this->gerarPdfCertificado(
+                        $registo,
+                        $dados['tab'] === 'por_emitir',
+                        $instituicaoEmissora,
+                        $tenantSelecionado,
+                    ),
+                    'filename' => $this->nomeFicheiroCertificado($registo),
+                ];
+            });
+
+            return response($ficheiro['pdf'])
+                ->header('Content-Type', 'application/pdf')
+                ->header('Content-Disposition', 'attachment; filename="'.$ficheiro['filename'].'"');
+        }
+
+        if (count($ids) > 1) {
+            $registosEncontrados = $tenantSelecionado->runSafely(function () use (
+                $instituicaoSelecionada,
+                $dados,
+                $ids,
+                $cursoTuteladoId,
+                $pesquisa
+            ) {
+                $query = $this->queryCertificados(
+                    $instituicaoSelecionada,
+                    $dados['tab'],
+                    $cursoTuteladoId,
+                    $pesquisa,
+                );
+
+                return $dados['tab'] === 'emitidos'
+                    ? $query->whereIn('id', $ids)->count()
+                    : $query->whereIn('turma_aluno.id', $ids)->count();
+            });
+
+            abort_unless($registosEncontrados === count($ids), 404);
+        }
+
+        return response()->streamDownload(function () use (
+            $tenantSelecionado,
+            $instituicaoSelecionada,
+            $dados,
+            $ids,
+            $cursoTuteladoId,
+            $pesquisa,
+            $instituicaoEmissora
+        ): void {
+            $tenantSelecionado->runSafely(function () use (
+                $instituicaoSelecionada,
+                $dados,
+                $ids,
+                $cursoTuteladoId,
+                $pesquisa,
+                $instituicaoEmissora,
+                $tenantSelecionado
+            ): void {
+                $query = $this->queryCertificados(
+                    $instituicaoSelecionada,
+                    $dados['tab'],
+                    $cursoTuteladoId,
+                    $pesquisa,
+                );
+                $registos = $dados['tab'] === 'emitidos'
+                    ? $query->whereIn('id', $ids)->get()
+                    : $query->whereIn('turma_aluno.id', $ids)->get();
+
+                abort_unless($registos->count() === count($ids), 404);
+
+                $zip = new ZipStream(sendHttpHeaders: false);
+                $falhas = [];
+                $this->adicionarCertificadosAoZip(
+                    $zip,
+                    $registos,
+                    $dados['tab'] === 'por_emitir',
+                    $falhas,
+                    $instituicaoEmissora,
+                    $tenantSelecionado,
+                );
+                $this->adicionarRelatorioFalhasAoZip($zip, $falhas);
+                $zip->finish();
+            });
+        }, 'certificados.zip', ['Content-Type' => 'application/zip']);
+    }
+
+    /**
+     * @param  list<string>  $falhas
+     */
+    private function adicionarCertificadosAoZip(
+        ZipStream $zip,
+        iterable $registos,
+        bool $registarEmissao,
+        array &$falhas,
+        ?array $instituicaoEmissora,
+        Tenant $tenantEmissor,
+    ): void {
+        foreach ($registos as $registo) {
+            try {
+                $pdf = $this->gerarPdfCertificado(
+                    $registo,
+                    $registarEmissao,
+                    $instituicaoEmissora,
+                    $tenantEmissor,
+                );
+                $zip->addFile(
+                    fileName: $this->nomeFicheiroCertificado($registo),
+                    data: $pdf,
+                );
+            } catch (Throwable $exception) {
+                report($exception);
+                Log::warning('Falha ao gerar certificado durante emissão em lote.', [
+                    'registo_id' => $registo->getKey(),
+                ]);
+
+                $nomeAluno = $registo->aluno?->inscricao?->candidato?->nome ?? 'Aluno sem nome';
+                $falhas[] = $nomeAluno.': '.$this->mensagemFalhaGeracao($exception);
+            }
+        }
+    }
+
+    /**
+     * @param  list<string>  $falhas
+     */
+    private function adicionarRelatorioFalhasAoZip(ZipStream $zip, array $falhas): void
+    {
+        if ($falhas === []) {
+            return;
+        }
+
+        $zip->addFile(
+            fileName: 'Falhas_de_emissao.txt',
+            data: implode(PHP_EOL, $falhas),
+        );
+    }
+
+    private function gerarPdfCertificado(
+        TurmaAluno|DocumentoEmitido $registo,
+        bool $registarEmissao,
+        ?array $instituicaoEmissora = null,
+        ?Tenant $tenantEmissor = null,
+    ): string {
+        $aluno = $registo->aluno;
+        $turma = $registo->turma;
+
+        abort_unless($aluno && $turma, 404);
+
+        $urlVerificacao = $instituicaoEmissora !== null && $tenantEmissor
+            ? $this->urlVerificacaoCertificado($tenantEmissor, (string) $aluno->getKey())
+            : null;
+
+        $pdf = $this->documentoPdfService->gerar(
+            $aluno,
+            $turma,
+            'certificado',
+            null,
+            $instituicaoEmissora,
+            $urlVerificacao,
+        );
+
+        if ($registarEmissao) {
+            $this->documentoEmitidoService->registar(
+                tipo: 'certificado',
+                aluno: $aluno,
+                turma: $turma,
+                usarUtilizadorAutenticado: $instituicaoEmissora === null,
+            );
+        }
+
+        return $pdf;
+    }
+
+    private function nomeFicheiroCertificado(TurmaAluno|DocumentoEmitido $registo): string
+    {
+        $aluno = $registo->aluno;
+        $nome = $aluno?->inscricao?->candidato?->nome ?? 'aluno';
+        $matricula = $aluno?->matricula ?? $aluno?->numero_processo ?? (string) $aluno?->getKey();
+
+        return 'Certificado_'.Str::slug($nome.'_'.$matricula).'.pdf';
+    }
+
+    private function mensagemFalhaGeracao(Throwable $exception): string
+    {
+        if ($exception instanceof ValidationException) {
+            return collect($exception->errors())->flatten()->implode(' ');
+        }
+
+        return 'Não foi possível gerar este certificado. Verifique os dados académicos e tente novamente.';
+    }
+
+    private function mapearCertificado(TurmaAluno|DocumentoEmitido $registo, bool $emitido): array
+    {
+        $aluno = $registo->aluno;
+        $turma = $registo->turma;
+        $cursoClasse = $turma?->cursoClasseTurno?->cursoClasse;
+
+        return [
+            'id' => (string) $registo->getKey(),
+            'tipo_registo' => $emitido ? 'emitido' : 'matricula',
+            'aluno_id' => $aluno?->getKey(),
+            'nome' => $aluno?->inscricao?->candidato?->nome ?? 'Aluno sem nome',
+            'matricula' => $aluno?->matricula,
+            'numero_processo' => $aluno?->numero_processo,
+            'curso_tutelado_id' => $cursoClasse?->curso_tutelado_id,
+            'curso' => $cursoClasse?->cursoTutelado?->instituicaoCurso?->curso?->nome ?? '—',
+            'classe' => $cursoClasse?->classe?->nome ?? '—',
+            'turma' => $turma?->nome ?? '—',
+            'data_emissao' => $emitido ? $registo->created_at?->format('d/m/Y H:i') : null,
+            'emitido_por' => $emitido && $registo->relationLoaded('geradoPor')
+                ? $registo->geradoPor?->nome
+                : null,
+        ];
+    }
+
+    private function garantirAcessoAoModulo(User $user): void
+    {
+        abort_unless($user->can('documentos.viewAny'), 403);
+    }
+
+    /**
+     * @param  array{instituicao_id: string, tipo_tutela: string, curso_tutelado_ids: ?array}  $instituicao
+     */
+    private function queryCertificados(
+        array $instituicao,
+        string $tab,
+        ?string $cursoTuteladoId,
+        ?string $pesquisa,
+    ): Builder {
+        $cursos = $this->certificadosEmissaoService->cursosCertificaveis(
+            $instituicao['instituicao_id'],
+            $instituicao['tipo_tutela'],
+            $instituicao['curso_tutelado_ids'],
+        );
+
+        if ($cursoTuteladoId !== null && ! $cursos->contains('id', $cursoTuteladoId)) {
+            abort(404);
+        }
+
+        return $tab === 'emitidos'
+            ? $this->certificadosEmissaoService->documentosEmitidos(
+                $instituicao['instituicao_id'],
+                $cursos,
+                $cursoTuteladoId,
+                $pesquisa,
+            )
+            : $this->certificadosEmissaoService->matriculasElegiveis(
+                $instituicao['instituicao_id'],
+                $cursos,
+                $cursoTuteladoId,
+                $pesquisa,
+            );
+    }
+
+    private function urlVerificacaoCertificado(Tenant $tenant, string $alunoId): string
+    {
+        $domain = $tenant->domains()->value('domain');
+
+        if (! $domain) {
+            throw ValidationException::withMessages([
+                'tenant_tutelado_id' => 'A instituição seleccionada não tem um domínio configurado para validar certificados.',
+            ]);
+        }
+
+        $scheme = request()->getScheme();
+
+        return $scheme.'://'.$domain.'/certificados/'.rawurlencode($alunoId).'/verificar';
     }
 }

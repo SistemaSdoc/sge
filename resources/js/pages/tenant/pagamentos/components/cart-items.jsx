@@ -11,7 +11,6 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { formatMoney, frequencyLabel, MONTH_LABELS } from '@/lib/pagamentos';
 import { cn } from '@/lib/utils';
-import { TriangleAlert } from 'lucide-react';
 
 export function CartItem({
   item,
@@ -24,6 +23,7 @@ export function CartItem({
   valorDoMes,
 }) {
   const isMonthly = item.frequencia === 'mensal';
+  const isDocument = item.tipo === 'documento';
 
   const normalizedPaidMonths = (paidMonths ?? [])
     .map((month) => Number(month))
@@ -35,15 +35,20 @@ export function CartItem({
     isMonthly && MONTH_LABELS.length === uniquePaidMonths.length;
 
   const alreadyPaid =
-    (!isMonthly && uniquePaidMonths.length > 0) || isFullyPaid;
+    (isMonthly && isFullyPaid) ||
+    (!isMonthly && !isDocument && uniquePaidMonths.length > 0);
 
-  const isDisabled = disabled || alreadyPaid;
+  const isDisabled =
+    disabled ||
+    alreadyPaid ||
+    (isDocument && !item.tem_solicitacao_documento_pendente);
 
   // Meses seleccionados que têm multa aplicável, segundo o backend.
   const mesesComMulta =
     isMonthly && valorDoMes
       ? selectedMonths.filter((mes) => {
           const info = valorDoMes(mes);
+
           return info && Number(info.multa) > 0;
         })
       : [];
@@ -76,6 +81,14 @@ export function CartItem({
               {isMonthly && isFullyPaid ? 'Todos os meses pagos' : 'Já pago'}
             </Badge>
           )}
+
+          {isDocument &&
+            !disabled &&
+            !item.tem_solicitacao_documento_pendente && (
+              <Badge variant="outline" className="p-1 text-[10px]">
+                Sem pedido pendente
+              </Badge>
+            )}
 
           {isMonthly && item.multa_dias_tolerancia && item.multa_valor && (
             <Badge variant="outline" className="gap-1 p-1 text-[10px]">

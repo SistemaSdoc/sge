@@ -1,9 +1,11 @@
 <?php
 
+use App\Actions\Tenant\SolicitacaoDocumento\EmitirSolicitacaoDocumento;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\SolicitacaoDocumento;
 use App\Models\Tenant\User;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 
@@ -14,7 +16,7 @@ beforeEach(function () {
     Role::firstOrCreate(['name' => 'Director']);
 });
 
-it('listing endpoints include the standardized fields and flags (aluno index)', function () {
+it('student listing contains only student-facing status fields', function () {
     $instituicao = Instituicao::create([
         'nome' => 'Inst Teste',
         'sigla' => 'IT',
@@ -32,7 +34,7 @@ it('listing endpoints include the standardized fields and flags (aluno index)', 
         'situacao' => 'activo',
     ]);
 
-    $solicitacao = SolicitacaoDocumento::create([
+    SolicitacaoDocumento::create([
         'aluno_id' => $aluno->id,
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
@@ -46,15 +48,179 @@ it('listing endpoints include the standardized fields and flags (aluno index)', 
     $response = $this->get('/dashboard/solicitacoes-documentos');
 
     $response->assertOk();
-    $response->assertInertia(fn (Assert $page) => $page->component('dashboards/aluno/solicitacoes-documentos/index')
+    $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/aluno/index')
         ->has('solicitacoes', 1)
-        ->where('solicitacoes.0.responsavel_instituicao_id', $solicitacao->instituicaoResponsavelId())
-        ->where('solicitacoes.0.can_decidir', false)
-        ->where('solicitacoes.0.can_marcar_pago', false)
-        ->where('solicitacoes.0.can_marcar_pronto', false)
+        ->where('solicitacoes.0.status', 'pendente')
         ->where('solicitacoes.0.estado_pagamento', 'pendente')
+        ->missing('solicitacoes.0.responsavel_instituicao_id')
+        ->missing('solicitacoes.0.can_decidir')
+        ->missing('solicitacoes.0.can_marcar_pago')
+        ->missing('solicitacoes.0.can_marcar_pronto')
         ->etc()
     );
+});
+
+it('hides tutela workflow details from the student while showing the simplified preparation status', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio de Origem',
+        'sigla' => 'CO',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Tutor',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $colegio->id]);
+    $user->assignRole('Aluno');
+    $aluno = Aluno::create([
+        'user_id' => $user->id,
+        'situacao' => 'activo',
+    ]);
+
+    SolicitacaoDocumento::create([
+        'aluno_id' => $aluno->id,
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Continuidade dos estudos',
+        'status' => 'aprovado',
+        'data_aprovacao' => now(),
+        'estado_pagamento' => 'pago',
+        'data_pagamento_confirmado' => now(),
+        'data_encaminhamento' => now(),
+        'estado_tutela' => 'emitido',
+        'numero_registro_tutora' => 'REG/2026/001',
+        'motivo_devolucao_tutela' => 'Informação interna',
+    ]);
+
+    $this->actingAs($user);
+
+    $response = $this->get('/dashboard/solicitacoes-documentos');
+
+    $response->assertOk();
+    $response->assertInertia(fn (Assert $page) => $page
+        ->where('solicitacoes.0.fluxo_status', 'em_preparacao')
+        ->where('solicitacoes.0.estado_pagamento', 'pago')
+        ->missing('solicitacoes.0.estado_tutela')
+        ->missing('solicitacoes.0.motivo_devolucao_tutela')
+        ->missing('solicitacoes.0.numero_registro_tutora')
+        ->missing('solicitacoes.0.tutela_externa')
+        ->etc()
+    );
+});
+
+it('allows authorized issuer staff to download a generated PDF without storing it in the application', function () {
+    $instituicao = Instituicao::create([
+        'nome' => 'Instituto Emissor',
+        'sigla' => 'IE',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
+    $user->assignRole('Director');
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $instituicao->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_emissora_id' => $instituicao->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Impressão autorizada',
+        'numero_processo' => '001/2026',
+        'status' => 'pronto',
+        'data_emissao' => now(),
+    ]);
+
+    $gerador = Mockery::mock(EmitirSolicitacaoDocumento::class);
+    $gerador->shouldReceive('gerarPdf')
+        ->once()
+        ->withArgs(fn (SolicitacaoDocumento $pedido): bool => $pedido->is($solicitacao))
+        ->andReturn('%PDF-1.7 conteúdo de teste');
+    $this->app->instance(EmitirSolicitacaoDocumento::class, $gerador);
+
+    $this->actingAs($user);
+
+    $response = $this->get('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/pdf');
+
+    $response->assertOk()
+        ->assertHeader('content-type', 'application/pdf')
+        ->assertHeader('content-disposition', 'attachment; filename="certificado-001-2026.pdf"');
+    expect($response->getContent())->toBe('%PDF-1.7 conteúdo de teste');
+});
+
+it('emits a tutored certificate without requiring a manual registry number', function () {
+    $instituicao = Instituicao::create([
+        'nome' => 'Instituto Tutor',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
+    $user->assignRole('Director');
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => (string) Str::uuid(),
+        'instituicao_tutora_id' => $instituicao->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Certificado tutelado',
+        'status' => 'pendente',
+        'estado_tutela' => 'solicitado',
+        'tenant_origem_id' => 'colegio-origem',
+        'solicitacao_origem_id' => (string) Str::uuid(),
+    ]);
+
+    $gerador = Mockery::mock(EmitirSolicitacaoDocumento::class);
+    $gerador->shouldReceive('handle')
+        ->once()
+        ->with($solicitacao);
+    $this->app->instance(EmitirSolicitacaoDocumento::class, $gerador);
+
+    $this->actingAs($user);
+
+    $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/emitir')
+        ->assertRedirect();
+});
+
+it('does not allow another institution to download an issued PDF', function () {
+    $instituicaoEmissora = Instituicao::create([
+        'nome' => 'Instituto Emissor',
+        'sigla' => 'IE',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+    $outraInstituicao = Instituicao::create([
+        'nome' => 'Outro Instituto',
+        'sigla' => 'OI',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $outraInstituicao->id]);
+    $user->assignRole('Director');
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $instituicaoEmissora->id,
+        'instituicao_tutora_id' => $instituicaoEmissora->id,
+        'instituicao_emissora_id' => $instituicaoEmissora->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Pedido protegido',
+        'status' => 'pronto',
+        'data_emissao' => now(),
+    ]);
+
+    $gerador = Mockery::mock(EmitirSolicitacaoDocumento::class);
+    $gerador->shouldNotReceive('gerarPdf');
+    $this->app->instance(EmitirSolicitacaoDocumento::class, $gerador);
+
+    $this->actingAs($user);
+
+    $this->get('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/pdf')
+        ->assertNotFound();
 });
 
 it('colegio listing includes fields and flags', function () {
@@ -82,7 +248,7 @@ it('colegio listing includes fields and flags', function () {
     $response = $this->get('/dashboard/solicitacoes-documentos/colegio');
 
     $response->assertOk();
-    $response->assertInertia(fn (Assert $page) => $page->component('dashboards/colegio/solicitacoes-documentos/index')
+    $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/colegio/index')
         ->has('solicitacoes', 1)
         ->where('solicitacoes.0.responsavel_instituicao_id', $solicitacao->instituicaoResponsavelId())
         ->where('solicitacoes.0.can_decidir', false)
@@ -93,7 +259,104 @@ it('colegio listing includes fields and flags', function () {
     );
 });
 
-it('emissao listing includes fields and flags', function () {
+it('does not offer a second decision for an already approved paid declaration', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio de Origem',
+        'sigla' => 'CO',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $colegio->id]);
+    $user->assignRole('Secretaria');
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $colegio->id,
+        'tipo_documento' => 'declaracao_com_notas',
+        'motivo' => 'Declaração já aprovada e paga',
+        'status' => 'aprovado',
+        'estado_pagamento' => 'pago',
+        'data_aprovacao' => now(),
+    ]);
+
+    $this->actingAs($user);
+
+    $this->get('/dashboard/solicitacoes-documentos/colegio')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('solicitacoes.0.fluxo_status', 'pago')
+            ->where('solicitacoes.0.can_decidir', false)
+        );
+
+    $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/decidir', [
+        'decisao' => 'aprovado',
+    ])->assertUnprocessable();
+
+    expect($solicitacao->fresh()->status)->toBe('aprovado')
+        ->and($solicitacao->fresh()->data_aprovacao)->not->toBeNull();
+});
+
+it('shows delivered requests in the college list and all requests in its history drawer', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio de Origem',
+        'sigla' => 'CO',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Tutor',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $colegio->id]);
+    $user->assignRole('Secretaria');
+
+    $pedidoEntregue = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Certificado levantado no instituto',
+        'status' => 'aprovado',
+        'estado_tutela' => 'entregue',
+        'data_encaminhamento' => now()->subDays(2),
+    ]);
+
+    SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $colegio->id,
+        'tipo_documento' => 'declaracao',
+        'motivo' => 'Declaração pendente',
+        'status' => 'pendente',
+        'created_at' => now()->subDay(),
+    ]);
+
+    $this->actingAs($user);
+
+    $this->get('/dashboard/solicitacoes-documentos/colegio')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/solicitacoes-documentos/colegio/index')
+            ->has('solicitacoes', 2)
+            ->where('solicitacoes.0.id', $pedidoEntregue->id)
+            ->where('solicitacoes.0.fluxo_status', 'entregue')
+            ->where('navegacao_documentos.0.active', true)
+        );
+
+    $history = $this->get('/dashboard/solicitacoes-documentos/history');
+
+    $history->assertOk();
+    expect($history->json('data'))->toHaveCount(2)
+        ->and(array_column($history->json('data'), 'fluxo_status'))
+        ->toContain('entregue')
+        ->toContain('pendente');
+});
+
+it('emissao listing exposes actions according to the request state', function () {
     $instituicao = Instituicao::create([
         'nome' => 'Emissor Teste',
         'sigla' => 'ET',
@@ -113,6 +376,7 @@ it('emissao listing includes fields and flags', function () {
         'motivo' => 'Para emissão',
         'status' => 'pago',
         'estado_pagamento' => 'pago',
+        'data_aprovacao' => now(),
     ]);
 
     $this->actingAs($user);
@@ -120,14 +384,13 @@ it('emissao listing includes fields and flags', function () {
     $response = $this->get('/dashboard/solicitacoes-documentos/emissao');
 
     $response->assertOk();
-    $response->assertInertia(fn (Assert $page) => $page->component('dashboards/emissao/solicitacoes-documentos/index')
+    $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/emissao/index')
         ->has('solicitacoes', 1)
         ->where('solicitacoes.0.responsavel_instituicao_id', $solicitacao->instituicaoResponsavelId())
         ->where('solicitacoes.0.can_decidir', false)
-        ->where('solicitacoes.0.can_marcar_pago', true)
+        ->where('solicitacoes.0.can_marcar_pago', false)
         ->where('solicitacoes.0.can_marcar_pronto', true)
         ->where('solicitacoes.0.estado_pagamento', 'pago')
-        ->where('solicitacoes.0.accao_disponivel', 'emitir')
         ->etc()
     );
 });
@@ -170,13 +433,118 @@ it('emissao index excludes approved requests that are not yet paid', function ()
     $response = $this->get('/dashboard/solicitacoes-documentos/emissao');
 
     $response->assertOk();
-    $response->assertInertia(fn (Assert $page) => $page->component('dashboards/emissao/solicitacoes-documentos/index')
+    $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/emissao/index')
         ->has('solicitacoes', 1)
         ->where('solicitacoes.0.status', 'pago')
     );
 });
 
-it('tutela listing includes fields for both locais and tuteladas', function () {
+it('includes local institute requests awaiting decision or payment in the emission list', function () {
+    $instituicao = Instituicao::create([
+        'nome' => 'Instituto Pedidos',
+        'sigla' => 'IPD',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $director = User::factory()->create(['instituicao_id' => $instituicao->id]);
+    $director->assignRole('Director');
+
+    $alunoUser = User::factory()->create(['instituicao_id' => $instituicao->id]);
+    $alunoUser->assignRole('Aluno');
+    $aluno = Aluno::create([
+        'user_id' => $alunoUser->id,
+        'situacao' => 'activo',
+    ]);
+
+    $pedidoAguardaDecisao = SolicitacaoDocumento::create([
+        'aluno_id' => $aluno->id,
+        'instituicao_origem_id' => $instituicao->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_emissora_id' => $instituicao->id,
+        'tipo_documento' => 'declaracao',
+        'motivo' => 'Pedido local pendente',
+        'status' => 'pendente',
+        'created_at' => now()->subMinute(),
+    ]);
+
+    $pedidoAguardaPagamento = SolicitacaoDocumento::create([
+        'aluno_id' => $aluno->id,
+        'instituicao_origem_id' => $instituicao->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_emissora_id' => $instituicao->id,
+        'tipo_documento' => 'declaracao_com_notas',
+        'motivo' => 'Pedido local aprovado',
+        'status' => 'aprovado',
+        'data_aprovacao' => now(),
+        'estado_pagamento' => 'pendente',
+    ]);
+
+    $this->actingAs($director);
+
+    $this->get('/dashboard/solicitacoes-documentos/emissao')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/solicitacoes-documentos/emissao/index')
+            ->has('solicitacoes', 2)
+            ->where('solicitacoes.0.id', $pedidoAguardaDecisao->id)
+            ->where('solicitacoes.0.origem', 'Instituto Pedidos')
+            ->where('solicitacoes.0.can_decidir', true)
+            ->where('solicitacoes.1.id', $pedidoAguardaPagamento->id)
+            ->where('solicitacoes.1.aluno_id', $aluno->id)
+            ->where('solicitacoes.1.pagamento_pendente', true)
+            ->where('solicitacoes.1.can_decidir', false)
+            ->etc()
+        );
+});
+
+it('keeps delivered mirrored certificates in the emission list with their final state', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio de Origem',
+        'sigla' => 'CO',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Tutor',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $instituto->id]);
+    $user->assignRole('Director');
+
+    SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tenant_tutor_id' => 'instituto-tutor',
+        'tenant_origem_id' => 'colegio-origem',
+        'solicitacao_origem_id' => (string) Str::uuid(),
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Certificado levantado',
+        'status' => 'entregue',
+        'estado_tutela' => 'entregue',
+        'data_emissao' => now()->subDay(),
+        'data_levantamento' => now(),
+    ]);
+
+    $this->actingAs($user);
+
+    $this->get('/dashboard/solicitacoes-documentos/emissao')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/solicitacoes-documentos/emissao/index')
+            ->has('solicitacoes', 1)
+            ->where('solicitacoes.0.status', 'entregue')
+            ->where('solicitacoes.0.estado_tutela', 'entregue')
+            ->where('solicitacoes.0.fluxo_status', 'entregue')
+        );
+});
+
+it('tutela listing includes tuteladas and keeps local requests in emission', function () {
     $instituicao = Instituicao::create([
         'nome' => 'Instituto Teste',
         'sigla' => 'IT',
@@ -212,6 +580,7 @@ it('tutela listing includes fields for both locais and tuteladas', function () {
         'tipo_documento' => 'declaracao',
         'motivo' => 'Tutelada',
         'status' => 'pendente',
+        'data_encaminhamento' => now(),
         'data_aprovacao' => now(),
     ]);
 
@@ -220,8 +589,7 @@ it('tutela listing includes fields for both locais and tuteladas', function () {
     $response = $this->get('/dashboard/solicitacoes-documentos/tutela');
 
     $response->assertOk();
-    $response->assertInertia(fn (Assert $page) => $page->component('dashboards/tutela/solicitacoes-documentos/index')
-        ->has('solicitacoes_locais', 1)
+    $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/tutela/index')
         ->has('solicitacoes_tuteladas', 1)
         ->etc()
     );
@@ -288,14 +656,14 @@ it('pendente request shows no payment/ready action flags', function () {
 
     $this->actingAs($user);
 
-    $response = $this->get('/dashboard/solicitacoes-documentos/tutela');
+    $response = $this->get('/dashboard/solicitacoes-documentos/emissao');
 
     $response->assertOk();
-    $response->assertInertia(fn (Assert $page) => $page->component('dashboards/tutela/solicitacoes-documentos/index')
-        ->has('solicitacoes_locais', 1)
-            // pendente -> cannot mark paid/pronto
-        ->where('solicitacoes_locais.0.can_marcar_pago', false)
-        ->where('solicitacoes_locais.0.can_marcar_pronto', false)
+    $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/emissao/index')
+        ->has('solicitacoes', 1)
+        ->where('solicitacoes.0.can_decidir', true)
+        ->where('solicitacoes.0.can_marcar_pago', false)
+        ->where('solicitacoes.0.can_marcar_pronto', false)
         ->etc()
     );
 });
@@ -327,7 +695,7 @@ it('aprovado request where current user is responsible -> can_marcar_pago true',
     $response = $this->get('/dashboard/solicitacoes-documentos/emissao');
 
     $response->assertOk();
-    $response->assertInertia(fn (Assert $page) => $page->component('dashboards/emissao/solicitacoes-documentos/index')
+    $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/emissao/index')
         ->has('solicitacoes', 1)
         ->where('solicitacoes.0.id', $solicitacao->id)
         ->where('solicitacoes.0.can_marcar_pago', true)
@@ -383,7 +751,7 @@ it('aprovado request where current user is NOT responsible -> can_marcar_pago fa
     $this->actingAs($dummyUser);
     $response = $this->get('/dashboard/solicitacoes-documentos');
     $response->assertOk();
-    $response->assertInertia(fn (Assert $page) => $page->component('dashboards/aluno/solicitacoes-documentos/index')
+    $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/aluno/index')
         ->has('solicitacoes', 1)
         ->where('solicitacoes.0.id', $solicitacao->id)
         ->where('solicitacoes.0.can_marcar_pago', false)
@@ -425,7 +793,7 @@ it('certificado originated from colegio resolves responsibility to instituto', f
     $response = $this->get('/dashboard/solicitacoes-documentos');
 
     $response->assertOk();
-    $response->assertInertia(fn (Assert $page) => $page->component('dashboards/aluno/solicitacoes-documentos/index')
+    $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/aluno/index')
         ->has('solicitacoes', 1)
         ->where('solicitacoes.0.responsavel_instituicao_id', $instituto->id)
         ->etc()

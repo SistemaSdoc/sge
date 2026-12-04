@@ -3,6 +3,7 @@
 use App\Actions\Tenant\BancaJuriPap\PrepareBancaJuriPapForm;
 use App\Actions\Tenant\CursoTutelado\CreateCursoTutelado;
 use App\Actions\Tenant\CursoTutelado\UpdateCursoTutelado;
+use App\Actions\Tenant\SolicitacaoDocumento\EncaminharCertificadosParaTutela;
 use App\Enums\TutelaStatus;
 use App\Http\Controllers\Tenant\ExportarPautaController;
 use App\Http\Controllers\Tenant\NotificacaoController;
@@ -12,7 +13,9 @@ use App\Jobs\Tenant\Tutela\SincronizarAssociacaoTutela;
 use App\Models\Central\AnoLectivo;
 use App\Models\Central\CursoTuteladoShared;
 use App\Models\Central\Tenant;
+use App\Models\Tenant\Aluno;
 use App\Models\Tenant\BancaJuriPap;
+use App\Models\Tenant\Candidato;
 use App\Models\Tenant\Classe;
 use App\Models\Tenant\Curso;
 use App\Models\Tenant\CursoClasse;
@@ -20,10 +23,12 @@ use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\CursoTuteladoProfessor;
 use App\Models\Tenant\GrupoPap;
+use App\Models\Tenant\Inscricao;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\InstituicaoCurso;
 use App\Models\Tenant\NivelEnsino;
 use App\Models\Tenant\Professor;
+use App\Models\Tenant\SolicitacaoDocumento;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\Turno;
 use App\Models\Tenant\User;
@@ -32,7 +37,9 @@ use App\Services\Central\TenantService;
 use App\Services\Tenant\AprovacaoTemaService;
 use App\Services\Tenant\CrossTenantAccessService;
 use App\Services\Tenant\CursoTuteladoViewService;
+use App\Services\Tenant\ElegibilidadeDocumentoService;
 use App\Services\Tenant\GrupoPapViewService;
+use App\Services\Tenant\SolicitacaoDocumento\EnviarCertificadoParaTutela;
 use App\Services\Tenant\Tutela\Data\InstituicaoTutoraData;
 use App\Services\Tenant\Tutela\TutelaService;
 use App\Services\Tenant\Tutela\TutelaTenantService;
@@ -45,6 +52,8 @@ use Illuminate\Support\Facades\Excel;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -180,6 +189,16 @@ test('tutor consegue validar acesso ao colegio com vinculo activo', function ():
 
     expect($tenant->id)->toBe($this->tenantColegio->id)
         ->and($this->vinculo->fresh()->status)->toBe(TutelaStatus::ACTIVO);
+});
+
+test('restores the original tenant when a cross-tenant operation fails', function (): void {
+    tenancy()->initialize($this->tenantColegio);
+
+    expect(fn () => $this->tenantTutor->runSafely(
+        fn () => throw new RuntimeException('Falha simulada no tenant tutor.')
+    ))->toThrow(RuntimeException::class, 'Falha simulada no tenant tutor.');
+
+    expect(tenancy()->tenant->getTenantKey())->toBe($this->tenantColegio->id);
 });
 
 test('o colegio usa os documentos do curso tutelado da instituicao tutora quando o curso externo nao tem ficheiros locais', function (): void {
@@ -1402,4 +1421,269 @@ test('a submissao PAP remota notifica membros do grupo disciplinar do instituto 
         $tutorData['membro'],
         TemaSubmetidoCoordenacaoNotification::class,
     );
+});
+
+test('aluno de curso tutelado externo pode encaminhar documentos emitidos pela tutela', function (): void {
+    $curso = Curso::create([
+        'nome' => 'Curso Técnico Tutelado',
+        'duracao_anos' => 3,
+    ]);
+
+    $cursoTutor = $this->tenantTutor->run(function () use ($curso): array {
+        $instituto = Instituicao::create([
+            'nome' => 'Instituto Tutor de Certificados',
+            'tipo' => 'instituto',
+            'status' => 1,
+        ]);
+        $instituicaoCurso = InstituicaoCurso::create([
+            'curso_id' => $curso->id,
+            'instituicao_id' => $instituto->id,
+            'duracao_anos' => 3,
+        ]);
+        $tutelaPropria = CursoTutelado::create([
+            'instituicao_curso_id' => $instituicaoCurso->id,
+            'instituicao_tutora_id' => $instituto->id,
+            'tipo_tutela' => 'propria',
+        ]);
+        $classe = Classe::create([
+            'nome' => '12ª Classe',
+            'nivel_ensino' => 'Secundário',
+            'ordem' => 12,
+            'emite_certificado' => true,
+        ]);
+        $nivel = NivelEnsino::create(['nome' => 'Secundário']);
+        CursoClasse::create([
+            'curso_tutelado_id' => $tutelaPropria->id,
+            'classe_id' => $classe->id,
+            'nivel_ensino_id' => $nivel->id,
+        ]);
+
+        return [
+            'instituicao_id' => $instituto->id,
+        ];
+    });
+
+    $shared = CursoTuteladoShared::create([
+        'tenant_tutor_id' => $this->tenantTutor->id,
+        'tenant_tutelado_id' => $this->tenantColegio->id,
+        'curso_tutelado_tutelado_id' => 'curso-pendente',
+        'curso_id' => $curso->id,
+        'tenant_tutor_nome' => 'Instituto Tutor de Certificados',
+        'curso_nome' => $curso->nome,
+        'duracao_anos' => 3,
+        'status' => 'activo',
+    ]);
+
+    $this->tenantColegio->run(function () use ($curso, $shared, $cursoTutor): void {
+        $colegio = Instituicao::create([
+            'nome' => 'Colégio Tutelado de Certificados',
+            'tipo' => 'colegio',
+            'status' => 1,
+        ]);
+        $instituicaoCurso = InstituicaoCurso::create([
+            'curso_id' => $curso->id,
+            'instituicao_id' => $colegio->id,
+            'duracao_anos' => 3,
+        ]);
+        $cursoTutelado = CursoTutelado::create([
+            'instituicao_curso_id' => $instituicaoCurso->id,
+            'instituicao_tutora_id' => $colegio->id,
+            'tipo_tutela' => 'externa',
+            'curso_tutelado_shared_id' => $shared->id,
+        ]);
+        $shared->update(['curso_tutelado_tutelado_id' => $cursoTutelado->getKey()]);
+        $classe = Classe::create([
+            'nome' => '12ª Classe',
+            'nivel_ensino' => 'Secundário',
+            'ordem' => 12,
+            'emite_certificado' => false,
+        ]);
+        $nivel = NivelEnsino::create(['nome' => 'Secundário']);
+        $cursoClasse = CursoClasse::create([
+            'curso_tutelado_id' => $cursoTutelado->id,
+            'classe_id' => $classe->id,
+            'nivel_ensino_id' => $nivel->id,
+        ]);
+        $turno = Turno::create(['nome' => 'Manhã']);
+        $cursoClasseTurno = CursoClasseTurno::create([
+            'curso_classe_id' => $cursoClasse->id,
+            'turno_id' => $turno->id,
+        ]);
+        $anoLectivo = AnoLectivo::create([
+            'nome' => '2026/2027',
+            'data_inicio' => '2026-09-01',
+            'data_fim' => '2027-07-31',
+            'activo' => true,
+            'estado' => 'activo',
+        ]);
+        $candidato = Candidato::create([
+            'nome' => 'Aluno Finalista',
+            'bi' => '123456789AA901',
+            'numero_estudante' => 'EST-'.Str::uuid(),
+            'telefone' => '999000111',
+            'email' => 'finalista-tutelado@example.test',
+        ]);
+        $inscricao = Inscricao::create([
+            'curso_classe_turno_id' => $cursoClasseTurno->id,
+            'candidato_id' => $candidato->id,
+            'ano_lectivo_id' => $anoLectivo->id,
+            'status' => 'aprovado',
+        ]);
+        $user = User::factory()->create([
+            'nome' => 'Aluno Finalista',
+            'email' => 'aluno-finalista-tutelado@example.test',
+            'instituicao_id' => $colegio->id,
+        ]);
+        $user->assignRole(Role::firstOrCreate(['name' => 'Aluno']));
+        $aluno = Aluno::create([
+            'user_id' => $user->id,
+            'inscricao_id' => $inscricao->id,
+            'situacao' => 'activo',
+        ]);
+
+        $this->actingAs($user, 'tenant');
+
+        $this->get('/dashboard/solicitacoes-documentos')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('tenant/solicitacoes-documentos/aluno/index')
+                ->where('pode_certificado', true)
+                ->where('tipos.3.value', 'certificado')
+            );
+
+        $elegibilidade = app(ElegibilidadeDocumentoService::class);
+        $contextoCertificado = $elegibilidade->contextoCertificado($aluno);
+
+        expect($contextoCertificado)
+            ->not->toBeNull()
+            ->and($contextoCertificado['tenant_tutor_id'])->toBe($this->tenantTutor->id)
+            ->and($contextoCertificado['instituicao_tutora_id'])->toBe($cursoTutor['instituicao_id']);
+
+        $this->post('/dashboard/solicitacoes-documentos', [
+            'tipo_documento' => 'certificado',
+            'motivo' => 'Comprovar a conclusão do curso',
+        ])->assertRedirect('/dashboard/solicitacoes-documentos');
+
+        $solicitacao = SolicitacaoDocumento::query()
+            ->where('aluno_id', $aluno->getKey())
+            ->where('tipo_documento', 'certificado')
+            ->firstOrFail();
+
+        $solicitacao->aprovar($colegio->getKey());
+        $solicitacao->forceFill([
+            'estado_pagamento' => 'pago',
+            'data_pagamento_confirmado' => now(),
+        ])->save();
+
+        expect($solicitacao->instituicao_tutora_id)->toBe($cursoTutor['instituicao_id'])
+            ->and($solicitacao->instituicao_emissora_id)->toBe($cursoTutor['instituicao_id'])
+            ->and($solicitacao->tenant_tutor_id)->toBe($this->tenantTutor->id)
+            ->and($solicitacao->curso_tutelado_shared_id)->toBe($shared->id)
+            ->and($solicitacao->fluxo_status)->toBe('pronto_tutela');
+
+        $declaracao = SolicitacaoDocumento::create([
+            'aluno_id' => $aluno->getKey(),
+            'curso_id' => $curso->getKey(),
+            'classe_id' => $classe->getKey(),
+            'instituicao_origem_id' => $colegio->getKey(),
+            'instituicao_tutora_id' => $cursoTutor['instituicao_id'],
+            'instituicao_emissora_id' => $cursoTutor['instituicao_id'],
+            'tenant_tutor_id' => $this->tenantTutor->id,
+            'curso_tutelado_shared_id' => $shared->getKey(),
+            'tipo_documento' => 'declaracao_com_notas',
+            'motivo' => 'Declaração com notas para comprovar o percurso escolar',
+            'status' => SolicitacaoDocumento::STATUS_APROVADO,
+            'estado_pagamento' => 'pago',
+            'data_aprovacao' => now(),
+            'data_pagamento_confirmado' => now(),
+        ]);
+
+        $enviarCertificado = app(EnviarCertificadoParaTutela::class);
+        $encaminharCertificados = app(EncaminharCertificadosParaTutela::class);
+
+        expect($encaminharCertificados->handle($colegio->getKey()))->toBe(2);
+
+        $solicitacao->refresh();
+        $pedidoTutora = $this->tenantTutor->run(fn (): SolicitacaoDocumento => SolicitacaoDocumento::query()
+            ->where('tenant_origem_id', $this->tenantColegio->id)
+            ->where('solicitacao_origem_id', $solicitacao->id)
+            ->firstOrFail());
+
+        $this->tenantTutor->run(function () use ($pedidoTutora): void {
+            $pedidoTutora->forceFill([
+                'classe_id' => null,
+                'status' => SolicitacaoDocumento::STATUS_PENDENTE,
+                'estado_pagamento' => 'pendente',
+                'data_aprovacao' => null,
+                'data_pagamento_confirmado' => null,
+            ])->save();
+        });
+
+        expect($enviarCertificado->handle($solicitacao->fresh()))->toBeFalse();
+
+        $pedidoTutora = $this->tenantTutor->run(fn (): SolicitacaoDocumento => SolicitacaoDocumento::query()
+            ->where('tenant_origem_id', $this->tenantColegio->id)
+            ->where('solicitacao_origem_id', $solicitacao->id)
+            ->firstOrFail());
+
+        expect($solicitacao->data_encaminhamento)
+            ->not->toBeNull()
+            ->and($pedidoTutora->instituicao_tutora_id)->toBe($cursoTutor['instituicao_id'])
+            ->and($pedidoTutora->data_encaminhamento)->not->toBeNull()
+            ->and($pedidoTutora->aluno_nome_snapshot)->toBe('Aluno Finalista')
+            ->and($pedidoTutora->estado_tutela)->toBe('solicitado')
+            ->and($pedidoTutora->classe_id)->toBe($solicitacao->classe_id)
+            ->and($pedidoTutora->tipo_documento)->toBe('certificado')
+            ->and($pedidoTutora->estado_pagamento)->toBe('pago')
+            ->and($pedidoTutora->status)->toBe(SolicitacaoDocumento::STATUS_PAGO);
+
+        $pedidoTutoraDeclaracao = $this->tenantTutor->run(fn (): SolicitacaoDocumento => SolicitacaoDocumento::query()
+            ->where('tenant_origem_id', $this->tenantColegio->id)
+            ->where('solicitacao_origem_id', $declaracao->getKey())
+            ->firstOrFail());
+
+        expect($pedidoTutoraDeclaracao->classe_id)->toBe($declaracao->classe_id)
+            ->and($pedidoTutoraDeclaracao->tipo_documento)->toBe('declaracao_com_notas')
+            ->and($pedidoTutoraDeclaracao->estado_pagamento)->toBe('pago')
+            ->and($pedidoTutoraDeclaracao->status)->toBe(SolicitacaoDocumento::STATUS_PAGO)
+            ->and($pedidoTutoraDeclaracao->data_aprovacao)->not->toBeNull();
+
+        $this->tenantTutor->run(function () use ($pedidoTutora): void {
+            $pedidoTutora->emitirPelaTutela('REG/2026/0001');
+        });
+
+        $solicitacao->refresh();
+
+        expect($solicitacao->status)->toBe(SolicitacaoDocumento::STATUS_APROVADO)
+            ->and($solicitacao->estado_pagamento)->toBe('pago')
+            ->and($solicitacao->estado_tutela)->toBe('emitido')
+            ->and($solicitacao->numero_registro_tutora)->toBe('REG/2026/0001');
+
+        $classeAnterior = Classe::create([
+            'nome' => '11ª Classe',
+            'nivel_ensino' => 'Secundário',
+            'ordem' => 11,
+            'emite_certificado' => false,
+        ]);
+        $cursoClasseAnterior = CursoClasse::create([
+            'curso_tutelado_id' => $cursoTutelado->getKey(),
+            'classe_id' => $classeAnterior->getKey(),
+            'nivel_ensino_id' => $nivel->getKey(),
+        ]);
+        $cursoClasseTurnoAnterior = CursoClasseTurno::create([
+            'curso_classe_id' => $cursoClasseAnterior->getKey(),
+            'turno_id' => $turno->getKey(),
+        ]);
+        $inscricao->forceFill([
+            'curso_classe_turno_id' => $cursoClasseTurnoAnterior->getKey(),
+        ])->save();
+
+        $contextoDeclaracao = app(ElegibilidadeDocumentoService::class)
+            ->contextoCertificado($aluno->fresh(), 'declaracao_com_notas');
+
+        expect($contextoDeclaracao)
+            ->not->toBeNull()
+            ->and($contextoDeclaracao['tenant_tutor_id'])->toBe($this->tenantTutor->id)
+            ->and($contextoDeclaracao['instituicao_tutora_id'])->toBe($cursoTutor['instituicao_id']);
+    });
 });

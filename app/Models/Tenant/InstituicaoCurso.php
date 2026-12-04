@@ -38,7 +38,7 @@ class InstituicaoCurso extends Pivot
     public function curso(): BelongsTo
     {
         // [ALTERADO] o curso vive no catálogo central (CentralConnection), não na BD do tenant
-        return $this->belongsTo(CursoCentral::class, 'curso_id')->withTrashed();
+        return $this->belongsTo(Curso::class, 'curso_id')->withTrashed();
     }
 
     public function cursoTutelado()
