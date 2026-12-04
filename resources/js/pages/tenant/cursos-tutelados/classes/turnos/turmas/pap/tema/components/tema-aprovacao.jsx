@@ -11,13 +11,16 @@ export function TemaAprovacao({
   grupoPap,
   params,
   can,
-  historico = [],
+  correcoesTema = [],
   variant = 'card',
 }) {
+  /** Estados de aprovação partilhados pela página Inertia. */
   const { papStatuses } = usePage().props;
 
+  /** Estado actual do tema em minúsculas. */
   const statusAtual = (grupoPap.status_aprovacao || '').toLowerCase();
 
+  /** Estados em que o tema pode ser corrigido. */
   const estadosCorrigiveis = [
     papStatuses.tema.reprovado.value,
     papStatuses.tema.melhoria_solicitada.value,
@@ -25,12 +28,15 @@ export function TemaAprovacao({
     papStatuses.tema.melhoria_solicitada_coordenacao.value,
   ];
 
+  /** Texto e estilo correspondentes ao estado actual. */
   const config = getTemaStatus(statusAtual, papStatuses.tema);
 
+  /** Indica se o utilizador pode definir ou corrigir o tema. */
   const podeEditarTema =
     (statusAtual === papStatuses.tema.rascunho.value && can?.definirTema) ||
     (can?.corrigirTema && estadosCorrigiveis.includes(statusAtual));
 
+  /** Endereço de edição adequado ao estado do tema. */
   const urlEdicaoTema =
     statusAtual === papStatuses.tema.rascunho.value
       ? formDefinirTema.url(params)
@@ -39,9 +45,9 @@ export function TemaAprovacao({
   if (variant === 'editorial') {
     return (
       <TemaEditorial
+        key={statusAtual}
         grupoPap={grupoPap}
-        config={config}
-        historico={[...historico]}
+        correcoesTema={correcoesTema}
         statusAtual={statusAtual}
         params={params}
         can={can}

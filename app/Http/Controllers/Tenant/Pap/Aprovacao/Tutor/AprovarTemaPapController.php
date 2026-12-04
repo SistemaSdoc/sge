@@ -84,15 +84,6 @@ class AprovarTemaPapController extends Controller
 
         Gate::forUser($user)->authorize('aprovarComoTutor', $grupoPap);
 
-        $params = compact(
-            'instituicao',
-            'cursoTutelado',
-            'cursoClasse',
-            'cursoClasseTurno',
-            'turma',
-            'grupoPap',
-        );
-
         $resultado = $this->decisaoTemaTutorService->enviarParaCoordenacao(
             $grupoPap,
             $user,
@@ -100,11 +91,11 @@ class AprovarTemaPapController extends Controller
         );
 
         if (! $resultado) {
-            return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
                 ->withErrors(['grupo' => 'Este tema não pode ser enviado à coordenação neste momento.']);
         }
 
-        return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
             ->with('toast', [
                 'type' => 'success',
                 'message' => 'Tema enviado para a coordenação.',

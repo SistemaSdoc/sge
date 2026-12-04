@@ -1,129 +1,212 @@
+import { Link } from '@inertiajs/react';
+import { Download, Dot } from 'lucide-react';
 import {
-  ChevronDown,
-  ChevronUp,
-  Download,
-  Eye,
-  AlertCircle,
-} from 'lucide-react';
-import { useState } from 'react';
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
 import { FEEDBACK_CONFIG } from './feedback-config';
 
 export function VersaoCard({
   versao,
+  isActual = false,
   canDownload,
   downloadUrl,
   visualizarUrl,
   getDownloadCorrecaoUrl,
-  feedbackCountLabel = 'Comentário(s)',
 }) {
-  const [expandido, setExpandido] = useState(false);
+  const dataSubmissao = new Date(versao.created_at);
 
   return (
-    <div className="space-y-3 border bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
-            <span className="text-xs font-semibold text-primary">
-              v{versao.numero_versao}
-            </span>
+    <Card className="gap-0 rounded-none py-0 ring-1 ring-border">
+      <CardHeader className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex min-w-0 flex-nowrap items-center gap-x-1">
+            <CardTitle className="min-w-0 flex-1 truncate text-sm font-medium">
+              {versao.nome_original}
+            </CardTitle>
+
+            {isActual && (
+              <>
+                <Dot className="size-4 shrink-0 text-muted-foreground" />
+
+                <Badge variant="outline" className="shrink-0 text-xs">
+                  Versão actual
+                </Badge>
+              </>
+            )}
           </div>
-          <div>
-            <p className="text-sm font-medium">{versao.nome_original}</p>
-            <p className="text-xs text-muted-foreground">
-              {versao.submetido_por} ·{' '}
-              {new Date(versao.created_at).toLocaleString('pt-PT', {
+
+          <CardDescription className="flex flex-wrap items-center gap-x-1 gap-y-1">
+            <span>{versao.submetido_por ?? 'Utilizador'}</span>
+
+            <Dot className="size-4 shrink-0" />
+
+            <time dateTime={dataSubmissao.toISOString()}>
+              {dataSubmissao.toLocaleString('pt-PT', {
                 day: '2-digit',
                 month: 'short',
                 year: 'numeric',
                 hour: '2-digit',
                 minute: '2-digit',
               })}
-            </p>
-          </div>
+            </time>
+          </CardDescription>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {canDownload && (
-            <Button variant="outline" size="sm" asChild>
-              <a href={visualizarUrl} target="_blank" rel="noopener noreferrer">
-                <Eye className="size-4" />
-                Visualizar
-              </a>
-            </Button>
-          )}
-
-          {canDownload && (
-            <Button variant="outline" size="sm" asChild>
-              <a href={downloadUrl} target="_blank" rel="noopener noreferrer">
-                <Download className="size-4" />
-                Download
-              </a>
-            </Button>
-          )}
-
-          {versao.feedbacks?.length > 0 && (
+        {canDownload && (
+          <CardAction className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
             <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setExpandido(!expandido)}
+              variant="outline"
+              size="xs"
+              className="w-full sm:w-auto"
+              asChild
             >
-              {expandido ? (
-                <ChevronUp className="size-4" />
-              ) : (
-                <ChevronDown className="size-4" />
-              )}
-              {versao.feedbacks.length} {feedbackCountLabel}
+              <Link
+                href={visualizarUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Abir PDF
+              </Link>
             </Button>
-          )}
-        </div>
-      </div>
 
-      {expandido && versao.feedbacks?.length > 0 && (
-        <div className="space-y-2 border-t pt-2">
-          {versao.feedbacks.map((feedback) => {
-            const config = FEEDBACK_CONFIG[feedback.tipo] ?? {};
-            const Icon = config.icon ?? AlertCircle;
+            <Button
+              variant="outline"
+              size="xs"
+              className="w-full sm:w-auto"
+              asChild
+            >
+              <Link
+                href={downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Baixar
+              </Link>
+            </Button>
+          </CardAction>
+        )}
+      </CardHeader>
 
-            return (
-              <div key={feedback.id} className={`border p-3 ${config.bg}`}>
-                <div className="mb-1 flex flex-wrap items-center gap-2">
-                  <Icon className={`size-4 ${config.color} shrink-0`} />
-                  <span className={`text-xs font-medium ${config.color}`}>
-                    {config.label}
+      {versao.feedbacks?.length > 0 && (
+        <>
+          <Separator />
+
+          <CardContent className="bg-muted/50 px-3 py-3">
+            <Accordion
+              type="multiple"
+              defaultValue={
+                isActual
+                  ? versao.feedbacks
+                      .filter(
+                        (feedback) =>
+                          Boolean(feedback.comentario?.trim()) ||
+                          feedback.tem_ficheiro_correcao,
+                      )
+                      .map((feedback) => String(feedback.id))
+                  : []
+              }
+            >
+              {versao.feedbacks.map((feedback) => {
+                const config = FEEDBACK_CONFIG[feedback.tipo] ?? {};
+
+                const dataFeedback = new Date(feedback.created_at);
+
+                const temConteudo =
+                  Boolean(feedback.comentario?.trim()) ||
+                  feedback.tem_ficheiro_correcao;
+
+                const cabecalho = (
+                  <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-xs font-semibold">
+                      {config.label ?? 'Comentário'}
+                    </span>
+
+                    <span className="text-xs text-muted-foreground">
+                      <time dateTime={feedback.created_at}>
+                        {dataFeedback.toLocaleString('pt-PT', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </time>
+                    </span>
                   </span>
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {feedback.utilizador} ·{' '}
-                    {new Date(feedback.created_at).toLocaleString('pt-PT', {
-                      day: '2-digit',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                </div>
-                {feedback.comentario && (
-                  <p className="mt-1 text-sm text-foreground/80">
-                    {feedback.comentario}
-                  </p>
-                )}
-                {feedback.tem_ficheiro_correcao && (
-                  <a
-                    href={getDownloadCorrecaoUrl(feedback.id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+                );
+
+                if (!temConteudo) {
+                  return (
+                    <div
+                      key={feedback.id}
+                      className="-mx-3 px-3 not-last:border-b"
+                    >
+                      <div className="flex items-start justify-between gap-3 py-2">
+                        {cabecalho}
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <AccordionItem
+                    key={feedback.id}
+                    value={String(feedback.id)}
+                    className="-mx-3 px-3"
                   >
-                    <Download className="size-3" />
-                    {feedback.nome_original_correcao ??
-                      'Descarregar PDF com correções'}
-                  </a>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                    <AccordionTrigger className="gap-3 py-2 hover:no-underline">
+                      {cabecalho}
+                    </AccordionTrigger>
+
+                    <AccordionContent className="pb-3 pl-0 [&_p:not(:last-child)]:mb-1">
+                      <blockquote className="relative pl-4">
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-1 left-2 w-0.5 bg-muted-foreground/50"
+                        />
+
+                        {feedback.comentario && (
+                          <p className="text-xs leading-6 whitespace-pre-line text-muted-foreground">
+                            {feedback.comentario}
+                          </p>
+                        )}
+
+                        {feedback.tem_ficheiro_correcao && (
+                          <a
+                            href={getDownloadCorrecaoUrl(feedback.id)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+                          >
+                            <Download className="size-3" />
+
+                            {feedback.nome_original_correcao ??
+                              'Descarregar PDF com correcções'}
+                          </a>
+                        )}
+                      </blockquote>
+                    </AccordionContent>
+                  </AccordionItem>
+                );
+              })}
+            </Accordion>
+          </CardContent>
+        </>
       )}
-    </div>
+    </Card>
   );
 }

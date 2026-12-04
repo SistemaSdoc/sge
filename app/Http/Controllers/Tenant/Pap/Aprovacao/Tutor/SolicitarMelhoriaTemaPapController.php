@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Tenant\Pap\Aprovacao\Tutor;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Tenant\Pap\Aprovacao\SolicitarMelhoriaTemaPapRequest;
+use App\Http\Requests\Tenant\Pap\Aprovacao\SolicitarCorrecoesTemaPapRequest;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -64,7 +64,7 @@ class SolicitarMelhoriaTemaPapController extends Controller
      * Regista um pedido de melhoria do tema feito pelo tutor.
      */
     public function store(
-        SolicitarMelhoriaTemaPapRequest $request,
+        SolicitarCorrecoesTemaPapRequest $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
@@ -77,30 +77,21 @@ class SolicitarMelhoriaTemaPapController extends Controller
 
         Gate::forUser($user)->authorize('solicitarMelhoriaComoTutor', $grupoPap);
 
-        $params = compact(
-            'instituicao',
-            'cursoTutelado',
-            'cursoClasse',
-            'cursoClasseTurno',
-            'turma',
-            'grupoPap',
-        );
-
-        $resultado = $this->decisaoTemaTutorService->solicitarMelhoria(
+        $resultado = $this->decisaoTemaTutorService->solicitarCorrecoes(
             $grupoPap,
             $user,
-            $request->validated()['recomendacao'],
+            $request->validated()['correcoes'],
         );
 
         if (! $resultado) {
-            return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
                 ->withErrors(['grupo' => 'Este tema não pode receber melhorias neste momento.']);
         }
 
-        return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
             ->with('toast', [
                 'type' => 'warning',
-                'message' => 'Melhoria solicitada aos alunos.',
+                'message' => 'Correções solicitadas aos alunos.',
             ]);
     }
 }

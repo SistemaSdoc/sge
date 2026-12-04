@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Tenant\Colegios\Pap\Aprovacao\Tutor;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Tenant\Pap\Aprovacao\SolicitarMelhoriaTemaPapRequest;
+use App\Http\Requests\Tenant\Pap\Aprovacao\SolicitarCorrecoesTemaPapRequest;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -12,8 +12,10 @@ use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\User;
 use App\Services\Tenant\Pap\Aprovacao\DecisaoTemaTutorService;
+use App\Services\Tenant\Pap\Contexto\ExecutarAcaoNoGrupoPapTutelado;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,6 +23,7 @@ class SolicitarMelhoriaTemaPapController extends Controller
 {
     public function __construct(
         private readonly DecisaoTemaTutorService $decisaoTemaTutorService,
+        private readonly ExecutarAcaoNoGrupoPapTutelado $executarAcaoNoGrupoPapTutelado,
     ) {}
 
     /**
@@ -35,19 +38,38 @@ class SolicitarMelhoriaTemaPapController extends Controller
         Turma $turma,
         GrupoPap $grupoPap,
     ): Response {
-        $this->authorize('solicitarMelhoriaComoTutor', $grupoPap);
+        /** @var User $user */
+        $user = Auth::guard('tenant')->user();
+        $tenantTutoraId = (string) tenancy()->tenant->getTenantKey();
+        $proposta = $this->executarAcaoNoGrupoPapTutelado->executar(
+            $colegio,
+            (string) $cursoTutelado->getKey(),
+            (string) $cursoClasse->getKey(),
+            (string) $cursoClasseTurno->getKey(),
+            (string) $turma->getKey(),
+            (string) $grupoPap->getKey(),
+            $user,
+            function (GrupoPap $grupoPap) use ($user): array {
+                Gate::forUser($user)->authorize('solicitarMelhoriaComoTutor', $grupoPap);
+
+                return [
+                    'grupoPap' => $grupoPap->only(
+                        'id',
+                        'nome_grupo',
+                        'tema_grupo',
+                        'estudo_caso',
+                        'problema',
+                        'objectivo_geral',
+                        'objectivos_especificos',
+                    ),
+                    'turma' => $grupoPap->turma?->only('nome'),
+                ];
+            },
+            $tenantTutoraId,
+        );
 
         return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/tutor/solicitar-melhoria', [
-            'grupoPap' => $grupoPap->only(
-                'id',
-                'nome_grupo',
-                'tema_grupo',
-                'estudo_caso',
-                'problema',
-                'objectivo_geral',
-                'objectivos_especificos',
-            ),
-            'turma' => $turma->only('nome'),
+            ...$proposta,
             'routeContext' => 'colegio',
             'routeParams' => [
                 'colegio' => $colegio,
@@ -64,7 +86,7 @@ class SolicitarMelhoriaTemaPapController extends Controller
      * Regista um pedido de melhoria do tema feito pelo tutor.
      */
     public function store(
-        SolicitarMelhoriaTemaPapRequest $request,
+        SolicitarCorrecoesTemaPapRequest $request,
         Instituicao $instituicao,
         string $colegio,
         CursoTutelado $cursoTutelado,
@@ -76,32 +98,38 @@ class SolicitarMelhoriaTemaPapController extends Controller
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
 
-        $this->authorize('solicitarMelhoriaComoTutor', $grupoPap);
-
-        $params = compact(
-            'colegio',
-            'cursoTutelado',
-            'cursoClasse',
-            'cursoClasseTurno',
-            'turma',
-            'grupoPap',
-        );
-
-        $resultado = $this->decisaoTemaTutorService->solicitarMelhoria(
-            $grupoPap,
+        $dados = $request->validated();
+        $tenantTutoraId = (string) tenancy()->tenant->getTenantKey();
+        $resultado = $this->executarAcaoNoGrupoPapTutelado->executar(
+            $colegio,
+            (string) $cursoTutelado->getKey(),
+            (string) $cursoClasse->getKey(),
+            (string) $cursoClasseTurno->getKey(),
+            (string) $turma->getKey(),
+            (string) $grupoPap->getKey(),
             $user,
-            $request->validated()['recomendacao'],
+            function (GrupoPap $grupoPap, string $actorTenantId) use ($user, $dados): bool {
+                Gate::forUser($user)->authorize('solicitarMelhoriaComoTutor', $grupoPap);
+
+                return $this->decisaoTemaTutorService->solicitarCorrecoes(
+                    $grupoPap,
+                    $user,
+                    $dados['correcoes'],
+                    $actorTenantId,
+                );
+            },
+            $tenantTutoraId,
         );
 
         if (! $resultado) {
-            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
                 ->withErrors(['grupo' => 'Este tema não pode receber melhorias neste momento.']);
         }
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
             ->with('toast', [
                 'type' => 'warning',
-                'message' => 'Melhoria solicitada aos alunos.',
+                'message' => 'Correções solicitadas aos alunos.',
             ]);
     }
 }

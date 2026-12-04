@@ -144,6 +144,7 @@ class PrepararDetalheGrupoPapService
                 'estado_novo' => $item->estado_novo?->value,
                 'comentario' => $item->comentario,
                 'tema' => $item->tema,
+                'estudo_caso' => $item->estudo_caso,
                 'problema' => $item->problema,
                 'objectivo_geral' => $item->objectivo_geral,
                 'objectivos_especificos' => $item->objectivos_especificos,

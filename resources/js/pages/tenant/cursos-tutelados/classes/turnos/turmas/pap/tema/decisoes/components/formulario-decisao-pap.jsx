@@ -33,6 +33,7 @@ import { store as solicitarMelhoriaCoordenacaoColegio } from '@/actions/App/Http
 import { store as aprovarTemaTutorColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Tutor/AprovarTemaPapController';
 import { store as solicitarMelhoriaTutorColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Tutor/SolicitarMelhoriaTemaPapController';
 import { show as showGrupoPapColegio } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/GrupoPapController';
+import { CAMPOS_CORRECAO } from '../../components/tema-correcoes';
 
 const CONFIG = {
   coordenacao: {
@@ -47,23 +48,23 @@ const CONFIG = {
     icon: CheckCircle,
   },
   melhoria: {
-    campo: 'recomendacao',
-    campoLabel: 'Recomendações de melhoria',
-    placeholder: 'Descreva as recomendações de melhoria...',
+    campos: CAMPOS_CORRECAO,
+    campoLabel: 'Correções por secção',
     campoDescricao:
-      'A recomendação será partilhada com o grupo e ficará registada no histórico.',
-    confirmacao: 'Solicitar melhoria',
+      'Indique, em cada secção aplicável, o que os alunos devem corrigir. Pelo menos uma observação é obrigatória.',
+    confirmacao: 'Solicitar correções',
     minimumLength: 10,
     required: true,
     icon: MessageSquareText,
   },
   melhoriaCoordenacao: {
+    campos: CAMPOS_CORRECAO,
     campo: 'recomendacao',
-    campoLabel: 'Recomendações de melhoria',
+    campoLabel: 'Recomendação geral',
     placeholder: 'Descreva as recomendações de melhoria...',
     campoDescricao:
-      'A recomendação será partilhada com o grupo e ficará registada no histórico.',
-    confirmacao: 'Solicitar melhoria',
+      'Indique as correções por secção e acrescente uma recomendação geral para o grupo.',
+    confirmacao: 'Solicitar correções',
     minimumLength: 10,
     required: true,
     icon: MessageSquareText,
@@ -137,11 +138,30 @@ export default function FormularioDecisaoPap({
     routeContext === 'instituicao' ? grupoPap.id : routeParams,
   );
 
-  const { data, setData, post, processing, errors } = useForm({
-    [config.campo]: '',
-  });
+  const dadosIniciais = {
+    ...(config.campos
+      ? {
+          correcoes: Object.fromEntries(
+            config.campos.map(({ campo }) => [campo, '']),
+          ),
+        }
+      : {}),
+    ...(config.campo ? { [config.campo]: '' } : {}),
+  };
 
-  const comentario = data[config.campo];
+  const { data, setData, post, processing, errors } = useForm(dadosIniciais);
+
+  const comentario = config.campo ? data[config.campo] : '';
+  const temCorrecoesValidas = config.campos
+    ? Object.values(data.correcoes).some(
+        (valor) => valor.trim().length >= config.minimumLength,
+      )
+    : true;
+  const temComentarioValido =
+    !config.required ||
+    !config.campo ||
+    comentario.trim().length >= config.minimumLength;
+  const temConteudoValido = temCorrecoesValidas && temComentarioValido;
 
   const objectivosEspecificos = String(grupoPap.objectivos_especificos ?? '')
     .split(/\r?\n/)
@@ -240,41 +260,81 @@ export default function FormularioDecisaoPap({
             <form onSubmit={submeter} className="space-y-5">
               <FieldGroup>
                 <FieldSet>
-                  <Field>
-                    <FieldLabel htmlFor={config.campo}>
-                      {config.campoLabel}
-                      {config.required ? ' *' : ' (opcional)'}
-                    </FieldLabel>
+                  {config.campos && (
+                    <>
+                      {config.campos.map(({ campo, label }) => (
+                        <Field key={campo}>
+                          <FieldLabel htmlFor={`correcoes.${campo}`}>
+                            {label}
+                          </FieldLabel>
 
-                    <Textarea
-                      id={config.campo}
-                      rows={10}
-                      maxLength={2000}
-                      className="min-h-56 resize-y text-base leading-7 sm:min-h-72"
-                      value={comentario}
-                      onChange={(event) =>
-                        setData(config.campo, event.target.value)
-                      }
-                      placeholder={config.placeholder}
-                      disabled={processing}
-                      required={config.required}
-                      aria-invalid={Boolean(errors[config.campo])}
-                    />
+                          <Textarea
+                            id={`correcoes.${campo}`}
+                            rows={4}
+                            maxLength={2000}
+                            value={data.correcoes[campo]}
+                            onChange={(event) =>
+                              setData('correcoes', {
+                                ...data.correcoes,
+                                [campo]: event.target.value,
+                              })
+                            }
+                            placeholder={`Indique as correções necessárias em ${label.toLowerCase()}...`}
+                            disabled={processing}
+                            aria-invalid={Boolean(errors[`correcoes.${campo}`])}
+                          />
 
-                    {errors[config.campo] && (
-                      <FieldError>{errors[config.campo]}</FieldError>
-                    )}
-                  </Field>
+                          {errors[`correcoes.${campo}`] && (
+                            <FieldError>
+                              {errors[`correcoes.${campo}`]}
+                            </FieldError>
+                          )}
+                        </Field>
+                      ))}
+
+                      {errors.correcoes && (
+                        <FieldError>{errors.correcoes}</FieldError>
+                      )}
+                    </>
+                  )}
+
+                  {config.campo && (
+                    <Field>
+                      <FieldLabel htmlFor={config.campo}>
+                        {config.campoLabel}
+                        {config.required ? ' *' : ' (opcional)'}
+                      </FieldLabel>
+
+                      <Textarea
+                        id={config.campo}
+                        rows={config.campos ? 4 : 10}
+                        maxLength={2000}
+                        className={
+                          config.campos
+                            ? undefined
+                            : 'min-h-56 resize-y text-base leading-7 sm:min-h-72'
+                        }
+                        value={comentario}
+                        onChange={(event) =>
+                          setData(config.campo, event.target.value)
+                        }
+                        placeholder={config.placeholder}
+                        disabled={processing}
+                        required={config.required}
+                        aria-invalid={Boolean(errors[config.campo])}
+                      />
+
+                      {errors[config.campo] && (
+                        <FieldError>{errors[config.campo]}</FieldError>
+                      )}
+                    </Field>
+                  )}
 
                   <Field>
                     <Button
                       type="submit"
                       className="w-full hover:cursor-pointer"
-                      disabled={
-                        processing ||
-                        (config.required &&
-                          comentario.trim().length < config.minimumLength)
-                      }
+                      disabled={processing || !temConteudoValido}
                     >
                       {processing ? 'A processar...' : config.confirmacao}
                     </Button>

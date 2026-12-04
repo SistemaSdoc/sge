@@ -9,34 +9,32 @@ import {
 } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 
-function obterUltimoFeedback(trabalho) {
-  return (trabalho?.versoes ?? [])
-    .flatMap((versao) => versao.feedbacks ?? [])
-    .at(-1);
-}
-
-export function AlertaTrabalhoPap({ trabalho, params }) {
+export function AlertaTrabalhoPap({ grupoPap, trabalho, params, can = {} }) {
   const { trabalho: estadosTrabalho } = usePage().props.papStatuses;
+
   const versoes = trabalho?.versoes ?? [];
+
   const naoSubmetido =
     !trabalho ||
     (trabalho.status === estadosTrabalho.pendente_entrega.value &&
       versoes.length === 0);
 
-  if (naoSubmetido) {
+  if (naoSubmetido && can?.submeter) {
     return (
       <Alert variant="warning">
         <AlertCircle className="size-4" />
         <AlertTitle>
           {trabalho
-            ? 'Trabalho escrito não submetido'
-            : 'Trabalho escrito ainda não disponível'}
+            ? 'Trabalho teórico não submetido'
+            : 'Trabalho teórico ainda não disponível'}
         </AlertTitle>
+
         <AlertDescription>
           {trabalho
             ? 'Nenhum ficheiro foi entregue ainda para esta fase.'
             : 'O trabalho ainda não está disponível para este grupo.'}
         </AlertDescription>
+
         <AlertAction>
           <Button
             variant="link"
@@ -45,7 +43,48 @@ export function AlertaTrabalhoPap({ trabalho, params }) {
             asChild
           >
             <Link href={trabalhoUrl.url(params)}>
-              Ver trabalho
+              Submeter trabalho
+              <ArrowRight
+                aria-hidden="true"
+                strokeWidth={1.75}
+                className="size-3.5 shrink-0 transform-gpu text-foreground underline-offset-4 transition-transform duration-200 ease-in-out group-hover:-rotate-45"
+              />
+            </Link>
+          </Button>
+        </AlertAction>
+      </Alert>
+    );
+  }
+
+  const aguardandoAnalisePeloTutor =
+    trabalho.status === estadosTrabalho.em_analise_tutor.value &&
+    Boolean(can?.aprovarTrabalhoComoTutor);
+
+  const aguardandoAnalisePelaCoordenacao =
+    trabalho.status === estadosTrabalho.em_analise_coordenacao.value &&
+    Boolean(can?.aprovarComoCoordenacao);
+
+  if (aguardandoAnalisePeloTutor || aguardandoAnalisePelaCoordenacao) {
+    return (
+      <Alert variant="warning">
+        <AlertCircle className="size-4" />
+        <AlertTitle>Nova versão submetida</AlertTitle>
+
+        <AlertDescription>
+          {aguardandoAnalisePeloTutor
+            ? 'O grupo submeteu uma nova versão do trabalho para análise do tutor.'
+            : 'O grupo submeteu uma nova versão do trabalho para análise da coordenação.'}
+        </AlertDescription>
+
+        <AlertAction>
+          <Button
+            variant="link"
+            size="xs"
+            className="group justify-center gap-1.5 underline underline-offset-4"
+            asChild
+          >
+            <Link href={trabalhoUrl.url(params)}>
+              Ver versão submetida
               <ArrowRight
                 aria-hidden="true"
                 strokeWidth={1.75}
@@ -69,35 +108,45 @@ export function AlertaTrabalhoPap({ trabalho, params }) {
   }
 
   const reprovado = trabalho.status === estadosTrabalho.reprovado.value;
-  const feedback = obterUltimoFeedback(trabalho);
+
+  const correcaoPeloTutor =
+    trabalho.status === estadosTrabalho.correcao_tutor.value;
+
+  const utilizadorEhTutor = Boolean(grupoPap?.professor?.is_current_user);
+
+  if (correcaoPeloTutor && utilizadorEhTutor && !can?.coordenacaoTutora) {
+    return null;
+  }
 
   return (
     <Alert variant={reprovado ? 'destructive' : 'warning'}>
       <AlertCircle className="size-4" />
+
       <AlertTitle>
-        {reprovado
-          ? 'Trabalho reprovado'
-          : trabalho.status === estadosTrabalho.correcao_tutor.value
-            ? 'Correção solicitada pelo tutor'
-            : 'Correção solicitada pela coordenação'}
+        {reprovado ? 'Trabalho reprovado' : 'Correções solicitadas'}
       </AlertTitle>
+
       <AlertDescription>
-        {feedback?.comentario ??
-          'Consulte a secção do trabalho para mais detalhes.'}
+        {reprovado
+          ? 'O trabalho foi reprovado. Consulte a página do trabalho para mais detalhes.'
+          : correcaoPeloTutor
+            ? 'O tutor solicitou correções ao trabalho.'
+            : 'A coordenação solicitou correções ao trabalho.'}
       </AlertDescription>
+
       <AlertAction>
         <Button
-          variant="outline"
+          variant="link"
           size="xs"
           className="group justify-center gap-1.5 underline underline-offset-4"
           asChild
         >
           <Link href={trabalhoUrl.url(params)}>
-            Ver trabalho
+            {reprovado ? 'Ver trabalho' : 'Ver correções'}
             <ArrowRight
               aria-hidden="true"
               strokeWidth={1.75}
-              className="size-3.5 shrink-0 transform-gpu text-foreground transition-transform duration-200 ease-in-out group-hover:-rotate-45 group-hover:text-secondary"
+              className="size-3.5 shrink-0 transform-gpu text-foreground underline-offset-4 transition-transform duration-200 ease-in-out group-hover:-rotate-45"
             />
           </Link>
         </Button>

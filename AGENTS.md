@@ -201,4 +201,8 @@ Use Wayfinder to generate TypeScript functions for Laravel routes. Import from `
 - For large datasets, prefer `FromQuery` with queued exports or `WithChunkReading` and `WithBatchInserts` for imports.
 - Test spreadsheet behavior with `Excel::fake()` when asserting dispatch/download/store/import intent, and inspect generated files only when cell contents, formatting, sheets, or writer behavior must be proven.
 
+## Project context memory
+
+For PAP theme review and correction work, read [docs/pap-theme-review-context.md](docs/pap-theme-review-context.md) first. It records the current tutor correction flow, coordinator gap, next objective, and the user's preference not to run a frontend build without explicit approval.
+
 </laravel-boost-guidelines>

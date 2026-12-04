@@ -4,7 +4,7 @@ import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituic
 import { usePage } from '@inertiajs/react';
 import { setMobileHeader } from '@/utils/mobile-header';
 
-function Historico({ historico }) {
+function Historico({ historico, correcoesTemaHistorico = [] }) {
   const mobileHeaderPage = usePage().props;
   setMobileHeader({
     title: 'Histórico',
@@ -17,7 +17,10 @@ function Historico({ historico }) {
   });
   return (
     <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
-      <HistoricoCard historico={historico} />
+      <HistoricoCard
+        historico={historico}
+        correcoesTemaHistorico={correcoesTemaHistorico}
+      />
     </div>
   );
 }

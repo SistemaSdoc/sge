@@ -12,6 +12,7 @@ use App\Http\Resources\Tenant\GrupoPap\IndexResource;
 use App\Http\Resources\Tenant\Pap\Grupo\BancaJuriPapResource;
 use App\Http\Resources\Tenant\Pap\Grupo\ElementoGrupoPapResource;
 use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapDetalheResource;
+use App\Http\Resources\Tenant\Pap\Tema\TemaPapRevisaoResource;
 use App\Models\Central\AnoLectivo;
 use App\Models\Central\CursoTuteladoShared;
 use App\Models\Central\Tenant;
@@ -21,6 +22,7 @@ use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
+use App\Models\Tenant\TemaPapRevisao;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\User;
 use App\Services\Tenant\Pap\Consultas\PrepararDetalheGrupoPapService;
@@ -324,6 +326,13 @@ class GrupoPapController extends Controller
         $trabalho = $grupoPap->trabalhoPap;
 
         $canManageTheme = $canApprovePapTheme && $grupoPap->podeSerAprovado();
+        $revisaoActual = $canManageTheme
+            ? $grupoPap->revisoesTema()
+                ->where('estado', TemaPapRevisao::ESTADO_AGUARDA_VALIDACAO)
+                ->with('correcoes')
+                ->orderByDesc('numero')
+                ->first()
+            : null;
 
         $canDefineDefenseDate = $canDefineDefenseDate
             && $grupoPap->status_aprovacao === GrupoPap::APROVACAO_APROVADO
@@ -358,6 +367,9 @@ class GrupoPapController extends Controller
             'anoLectivoId' => $anoLectivoId,
             'anosLectivos' => AnoLectivo::all(),
             'grupoPap' => new GrupoPapDetalheResource($grupoPap),
+            'correcoesTema' => $revisaoActual
+                ? (new TemaPapRevisaoResource($revisaoActual))->resolve(request())
+                : [],
             'currentUserId' => (string) $user->getKey(),
             'trabalho' => $this->prepararDetalheGrupoPapService->detalhesTrabalho(
                 $grupoPap,

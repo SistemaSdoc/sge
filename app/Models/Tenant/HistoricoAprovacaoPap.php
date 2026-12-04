@@ -22,6 +22,7 @@ class HistoricoAprovacaoPap extends Model
         'utilizador_externo_tenant_id',
         'utilizador_nome',
         'tema',
+        'estudo_caso',
         'problema',
         'objectivo_geral',
         'objectivos_especificos',

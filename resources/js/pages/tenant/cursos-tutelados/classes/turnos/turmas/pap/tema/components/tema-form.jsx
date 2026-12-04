@@ -246,8 +246,8 @@ export function TemaForm({
                   </Field>
                 )}
 
-                <Field>
-                  {actions ?? (
+                {actions ?? (
+                  <Field>
                     <Button type="submit" disabled={processing}>
                       {processing ? (
                         <>
@@ -257,8 +257,8 @@ export function TemaForm({
                         <>Guardar</>
                       )}
                     </Button>
-                  )}
-                </Field>
+                  </Field>
+                )}
               </FieldSet>
             </FieldGroup>
           </CardContent>

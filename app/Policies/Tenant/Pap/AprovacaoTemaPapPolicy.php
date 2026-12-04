@@ -65,7 +65,7 @@ class AprovacaoTemaPapPolicy
     {
         return ! $user->hasRole('Secretario do Curso')
             && $grupoPap->podeSerAprovadoPeloTutor()
-            && $grupoPap->professor_tutor_id === $user->professor?->id;
+            && $this->isAssignedTutor($user, $grupoPap);
     }
 
     /**
@@ -75,6 +75,24 @@ class AprovacaoTemaPapPolicy
     {
         return ! $user->hasRole('Secretario do Curso')
             && $grupoPap->podeSerAprovadoPeloTutor()
-            && $grupoPap->professor_tutor_id === $user->professor?->id;
+            && $this->isAssignedTutor($user, $grupoPap);
+    }
+
+    /**
+     * Determina se o professor tutor pode consultar as correções que solicitou.
+     */
+    public function verCorrecoesComoTutor(User $user, GrupoPap $grupoPap): bool
+    {
+        return ! $user->hasRole('Secretario do Curso')
+            && $this->isAssignedTutor($user, $grupoPap);
+    }
+
+    private function isAssignedTutor(User $user, GrupoPap $grupoPap): bool
+    {
+        $professorId = $user->professor?->id;
+
+        return $professorId !== null
+            && $grupoPap->professor_tutor_id !== null
+            && $grupoPap->professor_tutor_id === $professorId;
     }
 }

@@ -1,34 +1,40 @@
-import { AlertCircle, CheckCircle, Clock, XCircle } from 'lucide-react';
 import { getStatusOption } from './get-status-option';
 
 const STATUS_TRABALHO = {
   pendente_entrega: {
-    icon: Clock,
-    badge: 'bg-muted text-muted-foreground border-transparent',
+    dot: 'bg-muted-foreground/50',
+    text: 'text-muted-foreground',
+    pulse: false,
   },
   em_analise_tutor: {
-    icon: Clock,
-    badge: 'bg-blue-50 text-blue-700 border-blue-200',
+    dot: 'bg-sky-500',
+    text: 'text-sky-700 dark:text-sky-400',
+    pulse: true,
   },
   correcao_tutor: {
-    icon: AlertCircle,
-    badge: 'bg-amber-50 text-amber-700 border-amber-200',
+    dot: 'bg-amber-500',
+    text: 'text-amber-700 dark:text-amber-400',
+    pulse: true,
   },
   em_analise_coordenacao: {
-    icon: Clock,
-    badge: 'bg-purple-50 text-purple-700 border-purple-200',
+    dot: 'bg-violet-500',
+    text: 'text-violet-700 dark:text-violet-400',
+    pulse: true,
   },
   correcao_coordenacao: {
-    icon: AlertCircle,
-    badge: 'bg-orange-50 text-orange-700 border-orange-200',
+    dot: 'bg-orange-500',
+    text: 'text-orange-700 dark:text-orange-400',
+    pulse: true,
   },
   aprovado: {
-    icon: CheckCircle,
-    badge: 'bg-green-50 text-green-700 border-green-200',
+    dot: 'bg-emerald-500',
+    text: 'text-emerald-700 dark:text-emerald-400',
+    pulse: false,
   },
   reprovado: {
-    icon: XCircle,
-    badge: 'bg-red-50 text-red-700 border-red-200',
+    dot: 'bg-red-500',
+    text: 'text-red-700 dark:text-red-400',
+    pulse: false,
   },
 };
 

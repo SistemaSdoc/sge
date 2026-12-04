@@ -52,13 +52,14 @@ export function ModalDecisao({
       {config.pedirFicheiro && (
         <div className="space-y-1.5">
           <Label htmlFor="ficheiro-correcao">
-            PDF com correções{' '}
+            PDF com correcções{' '}
             <span className="text-muted-foreground">(opcional)</span>
           </Label>
+
           <Input
             id="ficheiro-correcao"
             type="file"
-            accept=".pdf"
+            accept="application/pdf,.pdf"
             onChange={(event) => {
               setFicheiro(event.target.files?.[0] ?? null);
             }}
@@ -67,11 +68,17 @@ export function ModalDecisao({
               errors.ficheiro ? 'ficheiro-correcao-error' : undefined
             }
           />
+
           {ficheiro && (
             <p className="text-xs text-muted-foreground">
               {ficheiro.name} ({(ficheiro.size / 1024 / 1024).toFixed(2)} MB)
             </p>
           )}
+
+          <p className="text-xs text-muted-foreground">
+            Apenas ficheiros PDF, até 20 MB.
+          </p>
+
           {errors.ficheiro && (
             <p
               id="ficheiro-correcao-error"
@@ -87,9 +94,11 @@ export function ModalDecisao({
         <Label htmlFor="comentario-trabalho">
           Comentário{config.comentarioObrigatorio ? ' *' : ' (opcional)'}
         </Label>
+
         <Textarea
           id="comentario-trabalho"
           rows={4}
+          maxLength={2000}
           value={comentario}
           onChange={(event) => setComentario(event.target.value)}
           aria-invalid={Boolean(comentarioError || errors.comentario)}
@@ -100,10 +109,11 @@ export function ModalDecisao({
           }
           placeholder={
             config.comentarioObrigatorio
-              ? 'Descreve as correções necessárias...'
+              ? 'Descreva as correcções necessárias...'
               : 'Adiciona um comentário opcional...'
           }
         />
+
         {(comentarioError || errors.comentario) && (
           <p
             id="comentario-trabalho-error"
@@ -123,6 +133,7 @@ export function ModalDecisao({
         >
           Cancelar
         </Button>
+
         <Button
           type="button"
           variant={config.confirmVariant}

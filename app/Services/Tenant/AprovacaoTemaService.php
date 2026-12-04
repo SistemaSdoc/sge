@@ -193,6 +193,7 @@ class AprovacaoTemaService
                 'utilizador_nome' => $isExternalActor ? $user->nome : null,
                 'estado_anterior' => $estadoAnterior,
                 'tema' => $grupoPap->tema_grupo,
+                'estudo_caso' => $grupoPap->estudo_caso,
                 'problema' => $grupoPap->problema,
                 'objectivo_geral' => $grupoPap->objectivo_geral,
                 'objectivos_especificos' => $grupoPap->objectivos_especificos,
@@ -236,6 +237,9 @@ class AprovacaoTemaService
 
             $grupoPap->update([
                 'tema_grupo' => $dados['tema_grupo'],
+                'estudo_caso' => array_key_exists('estudo_caso', $dados)
+                    ? $dados['estudo_caso']
+                    : $grupoPap->estudo_caso,
                 'problema' => $dados['problema'] ?? null,
                 'objectivo_geral' => $dados['objectivo_geral'] ?? null,
                 'objectivos_especificos' => $dados['objectivos_especificos'] ?? null,
@@ -249,6 +253,7 @@ class AprovacaoTemaService
                 'utilizador_id' => $user->id,
                 'estado_anterior' => $estadoAnterior,
                 'tema' => $grupoPap->tema_grupo,
+                'estudo_caso' => $grupoPap->estudo_caso,
                 'problema' => $grupoPap->problema,
                 'objectivo_geral' => $grupoPap->objectivo_geral,
                 'objectivos_especificos' => $grupoPap->objectivos_especificos,

@@ -35,7 +35,6 @@ export function GrupoPapVisaoGeral({
       <AlertasGrupoPap
         grupoPap={grupoPap}
         banca={banca}
-        historico={historico}
         trabalho={trabalho}
         can={can}
         params={params}

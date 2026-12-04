@@ -4,6 +4,7 @@ namespace App\Services\Tenant\Pap\Aprovacao;
 
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\HistoricoAprovacaoPap;
+use App\Models\Tenant\TemaPapRevisao;
 use App\Models\Tenant\User;
 use App\Services\Tenant\Pap\Trabalho\SubmissaoTrabalhoPapService;
 use App\Traits\NotificaGrupoPap;
@@ -62,15 +63,33 @@ class DecisaoTemaCoordenacaoService
     public function solicitarMelhoria(
         GrupoPap $grupoPap,
         User $coordenador,
-        string $recomendacao,
+        ?string $recomendacao = null,
         ?string $actorTenantId = null,
+        array $correcoes = [],
     ): bool {
+        $correcoes = collect($correcoes)
+            ->only(array_keys(TemaPapRevisao::CAMPOS_CORRECAO))
+            ->filter(fn ($comentario): bool => is_string($comentario) && trim($comentario) !== '')
+            ->map(fn (string $comentario): string => trim($comentario))
+            ->all();
+
+        if ($correcoes === []) {
+            return false;
+        }
+
+        $recomendacao = filled($recomendacao)
+            ? trim($recomendacao)
+            : collect($correcoes)
+                ->map(fn (string $comentario, string $campo): string => TemaPapRevisao::CAMPOS_CORRECAO[$campo].":\n".$comentario)
+                ->implode("\n\n");
+
         return $this->alterarEstado(
             $grupoPap,
             $coordenador,
             GrupoPap::APROVACAO_MELHORIA_COORDENACAO,
             $recomendacao,
             $actorTenantId,
+            $correcoes,
         );
     }
 
@@ -83,11 +102,8 @@ class DecisaoTemaCoordenacaoService
         string $novoEstado,
         ?string $comentario = null,
         ?string $actorTenantId = null,
+        array $correcoes = [],
     ): bool {
-        if (! $grupoPap->podeSerAprovado()) {
-            return false;
-        }
-
         $currentTenantId = tenancy()->tenant?->getTenantKey();
 
         if ($currentTenantId === null) {
@@ -103,7 +119,17 @@ class DecisaoTemaCoordenacaoService
             $comentario,
             $actorTenantId,
             $currentTenantId,
+            $correcoes,
         ): bool {
+            $grupoPap = GrupoPap::query()
+                ->whereKey($grupoPap->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $grupoPap->podeSerAprovado()) {
+                return false;
+            }
+
             $estadoAnterior = $grupoPap->status_aprovacao;
             $isExternalActor = $actorTenantId !== (string) $currentTenantId;
 
@@ -118,6 +144,45 @@ class DecisaoTemaCoordenacaoService
                 ...($novoEstado === GrupoPap::APROVACAO_APROVADO ? ['status' => 'em-andamento'] : []),
             ]);
 
+            if ($novoEstado === GrupoPap::APROVACAO_MELHORIA_COORDENACAO && $correcoes !== []) {
+                $agora = now();
+
+                $grupoPap->revisoesTema()
+                    ->where('estado', TemaPapRevisao::ESTADO_AGUARDA_VALIDACAO)
+                    ->update([
+                        'estado' => TemaPapRevisao::ESTADO_CONCLUIDA,
+                        'concluido_em' => $agora,
+                    ]);
+
+                $grupoPap->revisoesTema()
+                    ->where('estado', TemaPapRevisao::ESTADO_AGUARDA_CORRECAO)
+                    ->update([
+                        'estado' => TemaPapRevisao::ESTADO_SUBSTITUIDA,
+                        'concluido_em' => $agora,
+                    ]);
+
+                $revisao = $grupoPap->revisoesTema()->create([
+                    'numero' => (int) $grupoPap->revisoesTema()->max('numero') + 1,
+                    'origem' => TemaPapRevisao::ORIGEM_COORDENACAO,
+                    'utilizador_id' => $isExternalActor ? null : $coordenador->id,
+                    'utilizador_externo_id' => $isExternalActor ? $coordenador->id : null,
+                    'utilizador_externo_tenant_id' => $isExternalActor ? $actorTenantId : null,
+                    'utilizador_nome' => $isExternalActor ? $coordenador->nome : null,
+                    'estado' => TemaPapRevisao::ESTADO_AGUARDA_CORRECAO,
+                    'solicitado_em' => $agora,
+                ]);
+
+                $revisao->correcoes()->createMany(
+                    collect($correcoes)
+                        ->map(fn (string $correcao, string $campo): array => [
+                            'campo' => $campo,
+                            'comentario' => $correcao,
+                        ])
+                        ->values()
+                        ->all(),
+                );
+            }
+
             if ($novoEstado === GrupoPap::APROVACAO_APROVADO) {
                 $this->submissaoTrabalhoPapService->inicializar($grupoPap);
             }
@@ -130,6 +195,7 @@ class DecisaoTemaCoordenacaoService
                 'utilizador_nome' => $isExternalActor ? $coordenador->nome : null,
                 'estado_anterior' => $estadoAnterior,
                 'tema' => $grupoPap->tema_grupo,
+                'estudo_caso' => $grupoPap->estudo_caso,
                 'problema' => $grupoPap->problema,
                 'objectivo_geral' => $grupoPap->objectivo_geral,
                 'objectivos_especificos' => $grupoPap->objectivos_especificos,

@@ -12,8 +12,10 @@ use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\User;
 use App\Services\Tenant\Pap\Aprovacao\DecisaoTemaTutorService;
+use App\Services\Tenant\Pap\Contexto\ExecutarAcaoNoGrupoPapTutelado;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,6 +23,7 @@ class AprovarTemaPapController extends Controller
 {
     public function __construct(
         private readonly DecisaoTemaTutorService $decisaoTemaTutorService,
+        private readonly ExecutarAcaoNoGrupoPapTutelado $executarAcaoNoGrupoPapTutelado,
     ) {}
 
     /**
@@ -40,19 +43,36 @@ class AprovarTemaPapController extends Controller
 
         abort_unless(! $user->hasAnyRole(['Director', 'Subdirector']), 403);
 
-        $this->authorize('aprovarComoTutor', $grupoPap);
+        $tenantTutoraId = (string) tenancy()->tenant->getTenantKey();
+        $proposta = $this->executarAcaoNoGrupoPapTutelado->executar(
+            $colegio,
+            (string) $cursoTutelado->getKey(),
+            (string) $cursoClasse->getKey(),
+            (string) $cursoClasseTurno->getKey(),
+            (string) $turma->getKey(),
+            (string) $grupoPap->getKey(),
+            $user,
+            function (GrupoPap $grupoPap) use ($user): array {
+                Gate::forUser($user)->authorize('aprovarComoTutor', $grupoPap);
+
+                return [
+                    'grupoPap' => $grupoPap->only(
+                        'id',
+                        'nome_grupo',
+                        'tema_grupo',
+                        'estudo_caso',
+                        'problema',
+                        'objectivo_geral',
+                        'objectivos_especificos',
+                    ),
+                    'turma' => $grupoPap->turma?->only('nome'),
+                ];
+            },
+            $tenantTutoraId,
+        );
 
         return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/tutor/enviar-para-coordenacao', [
-            'grupoPap' => $grupoPap->only(
-                'id',
-                'nome_grupo',
-                'tema_grupo',
-                'estudo_caso',
-                'problema',
-                'objectivo_geral',
-                'objectivos_especificos',
-            ),
-            'turma' => $turma->only('nome'),
+            ...$proposta,
             'routeContext' => 'colegio',
             'routeParams' => [
                 'colegio' => $colegio,
@@ -83,29 +103,35 @@ class AprovarTemaPapController extends Controller
 
         abort_unless(! $user->hasAnyRole(['Director', 'Subdirector']), 403);
 
-        $this->authorize('aprovarComoTutor', $grupoPap);
-
-        $params = compact(
-            'colegio',
-            'cursoTutelado',
-            'cursoClasse',
-            'cursoClasseTurno',
-            'turma',
-            'grupoPap',
-        );
-
-        $resultado = $this->decisaoTemaTutorService->enviarParaCoordenacao(
-            $grupoPap,
+        $dados = $request->validated();
+        $tenantTutoraId = (string) tenancy()->tenant->getTenantKey();
+        $resultado = $this->executarAcaoNoGrupoPapTutelado->executar(
+            $colegio,
+            (string) $cursoTutelado->getKey(),
+            (string) $cursoClasse->getKey(),
+            (string) $cursoClasseTurno->getKey(),
+            (string) $turma->getKey(),
+            (string) $grupoPap->getKey(),
             $user,
-            $request->validated()['comentario'] ?? null,
+            function (GrupoPap $grupoPap, string $actorTenantId) use ($user, $dados): bool {
+                Gate::forUser($user)->authorize('aprovarComoTutor', $grupoPap);
+
+                return $this->decisaoTemaTutorService->enviarParaCoordenacao(
+                    $grupoPap,
+                    $user,
+                    $dados['comentario'] ?? null,
+                    $actorTenantId,
+                );
+            },
+            $tenantTutoraId,
         );
 
         if (! $resultado) {
-            return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+            return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
                 ->withErrors(['grupo' => 'Este tema não pode ser enviado à coordenação neste momento.']);
         }
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
+        return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
             ->with('toast', [
                 'type' => 'success',
                 'message' => 'Tema enviado para a coordenação.',

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Tenant\Pap;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Tenant\Pap\Tema\TemaPapRevisaoResource;
 use App\Models\Tenant\GrupoPap;
+use App\Models\Tenant\TemaPapRevisao;
 use App\Services\Tenant\Pap\Consultas\PrepararGrupoPapDetalhePageService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,9 +26,18 @@ class GrupoPapHistoricoController extends Controller
      */
     public function __invoke(Request $request, GrupoPap $grupoPap): Response
     {
+        $props = $this->prepararGrupoPapDetalhePageService->preparar($grupoPap, $request);
+        $props['correcoesTemaHistorico'] = $grupoPap->revisoesTema()
+            ->with('correcoes')
+            ->orderBy('numero')
+            ->get()
+            ->map(fn (TemaPapRevisao $revisao): array => (new TemaPapRevisaoResource($revisao))
+                ->resolve($request))
+            ->values();
+
         return Inertia::render(
             'tenant/cursos-tutelados/classes/turnos/turmas/pap/historico/index',
-            $this->prepararGrupoPapDetalhePageService->preparar($grupoPap, $request),
+            $props,
         );
     }
 }

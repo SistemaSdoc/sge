@@ -136,6 +136,14 @@ class GrupoPapPolicy
     }
 
     /**
+     * Determina se o professor tutor pode consultar as correções que solicitou.
+     */
+    public function verCorrecoesComoTutor(User $user, GrupoPap $grupoPap): bool
+    {
+        return (new AprovacaoTemaPapPolicy)->verCorrecoesComoTutor($user, $grupoPap);
+    }
+
+    /**
      * Determina se um elemento pode submeter uma versão do trabalho.
      */
     public function submeterTrabalho(User $user, GrupoPap $grupoPap): bool

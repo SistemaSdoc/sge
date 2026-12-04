@@ -4,8 +4,9 @@ import { show as mobileHeaderPapShow } from '@/routes/tenant/dashboard/instituic
 import { usePage } from '@inertiajs/react';
 import { setMobileHeader } from '@/utils/mobile-header';
 
-function Tema({ grupoPap, params, can, historico }) {
+function Tema({ grupoPap, params, can, correcoesTema = [] }) {
   const mobileHeaderPage = usePage().props;
+
   setMobileHeader({
     title: 'Tema',
     backUrl: mobileHeaderPapShow.url(
@@ -15,13 +16,14 @@ function Tema({ grupoPap, params, can, historico }) {
         mobileHeaderPage.grupo?.id,
     ),
   });
+
   return (
-    <div className="w-full max-w-none pr-0 pl-4 sm:pl-6">
+    <div className="w-full max-w-none">
       <TemaAprovacao
         grupoPap={grupoPap}
         params={params}
         can={can}
-        historico={historico}
+        correcoesTema={correcoesTema}
         variant="editorial"
       />
     </div>

@@ -50,6 +50,7 @@ export default function Show({
   currentUserId,
   trabalho,
   historico,
+  correcoesTema = [],
   banca,
   elementos,
   can,
@@ -477,13 +478,19 @@ export default function Show({
           </TabsContent>
         )}
         <TabsContent value="aprovacao">
-          <TabAprovacao params={params} grupoPap={grupoPap} can={can} />
+          <TabAprovacao
+            params={params}
+            grupoPap={grupoPap}
+            can={can}
+            correcoesTema={correcoesTema}
+          />
         </TabsContent>
 
         {/* ← NOVO */}
         {grupoPap.status_aprovacao === estadosTema.aprovado.value && (
           <TabsContent value="trabalho">
             <TabTrabalho
+              grupoPap={grupoPap}
               params={params}
               trabalho={trabalho}
               can={can}

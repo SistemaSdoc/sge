@@ -67,6 +67,7 @@ class GrupoPapDetalhePageResource extends JsonResource
                 'aprovar' => $can('aprovar'),
                 'reprovar' => $can('reprovar'),
                 'solicitarMelhoria' => $can('solicitarMelhoria'),
+                'solicitarMelhoriaComoTutor' => $can('solicitarMelhoriaComoTutor'),
                 'definirTema' => $can('definirTema'),
                 'aprovarComoTutor' => $can('aprovarComoTutor'),
                 'submeter' => $can('submeterTrabalho'),
@@ -74,6 +75,9 @@ class GrupoPapDetalhePageResource extends JsonResource
                 'solicitarCorrecaoComoTutor' => $can('solicitarCorrecaoTrabalhoComoTutor'),
                 'aprovarComoCoordenacao' => $can('aprovarTrabalhoComoCoordenacao'),
                 'solicitarCorrecaoComoCoordenacao' => $can('solicitarCorrecaoTrabalhoComoCoordenacao'),
+                'coordenacaoTutora' => ! $isReadOnlyCourseSecretary
+                    && $user->can('grupopap.aprovar')
+                    && $instituicaoTutora?->id === $user->instituicao_id,
                 'downloadVersao' => $can('downloadVersaoTrabalho'),
                 'elementos' => [
                     'create' => ! $isReadOnlyCourseSecretary && $user->can('elementogrupopap.create'),

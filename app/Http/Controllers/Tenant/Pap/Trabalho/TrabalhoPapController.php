@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant\Pap\Trabalho;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\BancaJuriPap;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -72,6 +73,10 @@ class TrabalhoPapController extends Controller
                     'sigla' => $instituicaoCurso->curso?->sigla ?? '',
                 ],
                 'turma' => ['nome' => $turma->nome],
+                'can' => [
+                    'verBanca' => $user->can('viewInGroup', [BancaJuriPap::class, $grupoPap]),
+                    'verListaGrupos' => $user->can('viewAny', GrupoPap::class),
+                ],
             ],
             'params' => [
                 'instituicao' => $instituicao->id,

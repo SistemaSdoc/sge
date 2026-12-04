@@ -278,7 +278,7 @@ class GrupoPapPolicy
     {
         return ! $user->hasRole('Secretario do Curso')
             && $grupoPap->podeSerAprovadoPeloTutor()
-            && $grupoPap->professor_tutor_id === $user->professor?->id;
+            && $this->isAssignedTutor($user, $grupoPap);
     }
 
     /**
@@ -288,7 +288,7 @@ class GrupoPapPolicy
     {
         return ! $user->hasRole('Secretario do Curso')
             && $grupoPap->podeSerAprovadoPeloTutor() // status === 'submetido'
-            && $grupoPap->professor_tutor_id === $user->professor?->id;
+            && $this->isAssignedTutor($user, $grupoPap);
     }
 
     // ── Trabalho PAP ─────────────────────────────────────────────────────────────
@@ -326,7 +326,7 @@ class GrupoPapPolicy
         $trabalho = $grupoPap->trabalhoPap;
 
         return $trabalho?->podeSerAnalisadoPeloTutor()
-            && $grupoPap->professor_tutor_id === $user->professor?->id;
+            && $this->isAssignedTutor($user, $grupoPap);
     }
 
     /**
@@ -351,7 +351,7 @@ class GrupoPapPolicy
         $trabalho = $grupoPap->trabalhoPap;
 
         return $trabalho?->podeSerAnalisadoPeloTutor()
-            && $grupoPap->professor_tutor_id === $user->professor?->id;
+            && $this->isAssignedTutor($user, $grupoPap);
     }
 
     /**
@@ -405,7 +405,7 @@ class GrupoPapPolicy
         }
 
         // Tutor do grupo
-        if ($grupoPap->professor_tutor_id === $user->professor?->id) {
+        if ($this->isAssignedTutor($user, $grupoPap)) {
             return true;
         }
 
@@ -455,6 +455,15 @@ class GrupoPapPolicy
     {
         return $user->can('grupopap.selecionarAnoLectivo')
             && $user->instituicao_id !== null;
+    }
+
+    private function isAssignedTutor(User $user, GrupoPap $grupoPap): bool
+    {
+        $professorId = $user->professor?->id;
+
+        return $professorId !== null
+            && $grupoPap->professor_tutor_id !== null
+            && $grupoPap->professor_tutor_id === $professorId;
     }
 
     private function isPapDirector(User $user): bool

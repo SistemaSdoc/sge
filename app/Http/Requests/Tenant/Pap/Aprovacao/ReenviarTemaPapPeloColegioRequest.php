@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Tenant\Pap\Aprovacao;
 
 use App\Models\Tenant\GrupoPap;
+use App\Rules\EstudoCasoPapUnico;
 use App\Rules\TemaPapUnico;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -45,6 +46,18 @@ class ReenviarTemaPapPeloColegioRequest extends FormRequest
                     $this->input('estudo_caso', $grupoPap->estudo_caso),
                 ),
             ],
+            'estudo_caso' => [
+                'nullable',
+                'string',
+                'max:2000',
+                new EstudoCasoPapUnico(
+                    (string) $cursoTutelado?->getKey(),
+                    (string) $turma?->ano_lectivo_id,
+                    (string) $turma?->curso_classe_turno_id,
+                    $this->input('tema_grupo', $grupoPap->tema_grupo),
+                    (string) $grupoPap->getKey(),
+                ),
+            ],
             'problema' => ['nullable', 'string', 'max:2000'],
             'objectivo_geral' => ['nullable', 'string', 'max:2000'],
             'objectivos_especificos' => ['nullable', 'string', 'max:2000'],
@@ -62,6 +75,8 @@ class ReenviarTemaPapPeloColegioRequest extends FormRequest
             'tema_grupo.required' => 'O tema do grupo é obrigatório.',
             'tema_grupo.string' => 'O tema do grupo deve ser um texto.',
             'tema_grupo.max' => 'O tema do grupo não pode exceder 255 caracteres.',
+            'estudo_caso.string' => 'O estudo de caso deve ser um texto.',
+            'estudo_caso.max' => 'O estudo de caso não pode exceder 2000 caracteres.',
         ];
     }
 }

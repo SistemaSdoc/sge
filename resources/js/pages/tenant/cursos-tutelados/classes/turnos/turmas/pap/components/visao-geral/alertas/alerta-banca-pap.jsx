@@ -16,8 +16,10 @@ const obterTotal = (paginacao) =>
 
 export function AlertaBancaPap({ banca, can, params }) {
   const { alert } = useDialog();
+  /** A política `viewInGroup` impede alunos de consultar a banca. */
+  const podeVerBanca = Boolean(can?.verBanca);
 
-  if (!can?.verBanca || obterTotal(banca) !== 0) {
+  if (!podeVerBanca || obterTotal(banca) !== 0) {
     return null;
   }
 

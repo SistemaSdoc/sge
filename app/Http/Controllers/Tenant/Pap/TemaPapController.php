@@ -7,12 +7,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Pap\Aprovacao\ActualizarTemaPapPelaCoordenacaoRequest;
 use App\Http\Requests\Tenant\Pap\Tema\DefinirTemaPapRequest;
 use App\Http\Resources\Tenant\Pap\Tema\TemaPapCriacaoResource;
+use App\Http\Resources\Tenant\Pap\Tema\TemaPapRevisaoResource;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
+use App\Models\Tenant\TemaPapRevisao;
 use App\Models\Tenant\Turma;
+use App\Models\Tenant\User;
 use App\Services\Tenant\Pap\Consultas\PrepararFormularioTemaPapService;
 use App\Services\Tenant\Pap\Consultas\PrepararGrupoPapDetalhePageService;
 use App\Services\Tenant\Pap\Tema\TemaPapUnicidadeService;
@@ -40,9 +43,39 @@ class TemaPapController extends Controller
      */
     public function index(Request $request, GrupoPap $grupoPap): Response
     {
+        $props = $this->prepararGrupoPapDetalhePageService->preparar($grupoPap, $request);
+        /** @var User|null $utilizador */
+        $utilizador = Auth::guard('tenant')->user();
+        $estadosVisiveis = match (true) {
+            $utilizador !== null
+                && $utilizador->can('solicitarMelhoria', $grupoPap) => [
+                    TemaPapRevisao::ESTADO_AGUARDA_VALIDACAO,
+                ],
+            $utilizador !== null
+                && $utilizador->can('verCorrecoesComoTutor', $grupoPap) => [
+                    TemaPapRevisao::ESTADO_AGUARDA_CORRECAO,
+                ],
+            $utilizador !== null
+                && $utilizador->hasRole('Aluno')
+                && $utilizador->can('corrigirTema', $grupoPap) => [
+                    TemaPapRevisao::ESTADO_AGUARDA_CORRECAO,
+                ],
+            default => [],
+        };
+        $revisaoActual = $estadosVisiveis === []
+            ? null
+            : $grupoPap->revisoesTema()
+                ->whereIn('estado', $estadosVisiveis)
+                ->with('correcoes')
+                ->orderByDesc('numero')
+                ->first();
+        $props['correcoesTema'] = $revisaoActual
+            ? [(new TemaPapRevisaoResource($revisaoActual))->resolve($request)]
+            : [];
+
         return Inertia::render(
             'tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/index',
-            $this->prepararGrupoPapDetalhePageService->preparar($grupoPap, $request),
+            $props,
         );
     }
 
@@ -191,13 +224,24 @@ class TemaPapController extends Controller
 
         $validated = $request->validated();
 
-        $grupoPap->loadMissing('turma.cursoClasseTurno.cursoClasse');
+        $grupoPap->loadMissing(
+            'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso',
+        );
 
         $turma = $grupoPap->turma;
+        $cursoClasseTurno = $turma?->cursoClasseTurno;
+        $cursoClasse = $cursoClasseTurno?->cursoClasse;
+        $cursoTutelado = $cursoClasse?->cursoTutelado;
+        $instituicao = $cursoTutelado?->instituicaoCurso?->instituicao_id;
+
+        abort_unless(
+            $turma && $cursoClasseTurno && $cursoClasse && $cursoTutelado && $instituicao,
+            404,
+        );
 
         $this->temaPapUnicidadeService->validarUnicidade(
             $validated,
-            (string) $turma?->cursoClasseTurno?->cursoClasse?->curso_tutelado_id,
+            (string) $cursoTutelado->getKey(),
             (string) $turma?->ano_lectivo_id,
             (string) $turma?->curso_classe_turno_id,
             (string) $grupoPap->getKey(),
@@ -205,6 +249,13 @@ class TemaPapController extends Controller
 
         $grupoPap->update($validated);
 
-        return back()->with('success', 'Tema atualizado com sucesso.');
+        return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', [
+            'instituicao' => $instituicao,
+            'cursoTutelado' => $cursoTutelado->id,
+            'cursoClasse' => $cursoClasse->id,
+            'cursoClasseTurno' => $cursoClasseTurno->id,
+            'turma' => $turma->id,
+            'grupoPap' => $grupoPap->id,
+        ])->with('success', 'Tema atualizado com sucesso.');
     }
 }

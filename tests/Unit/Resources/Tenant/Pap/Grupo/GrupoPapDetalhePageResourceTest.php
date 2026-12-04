@@ -21,6 +21,7 @@ it('returns the complete group detail page props contract', function (): void {
 
         public array $permissions = [
             'grupopap.definirData',
+            'grupopap.aprovar',
             'bancajuripap.create',
         ];
 
@@ -130,6 +131,7 @@ it('returns the complete group detail page props contract', function (): void {
             'aprovar',
             'reprovar',
             'solicitarMelhoria',
+            'solicitarMelhoriaComoTutor',
             'definirTema',
             'aprovarComoTutor',
             'submeter',
@@ -137,6 +139,7 @@ it('returns the complete group detail page props contract', function (): void {
             'solicitarCorrecaoComoTutor',
             'aprovarComoCoordenacao',
             'solicitarCorrecaoComoCoordenacao',
+            'coordenacaoTutora',
             'downloadVersao',
             'elementos',
             'verBanca',
@@ -144,6 +147,7 @@ it('returns the complete group detail page props contract', function (): void {
         ]);
 
     expect($props['can']['definirData'])->toBeFalse()
+        ->and($props['can']['coordenacaoTutora'])->toBeTrue()
         ->and($props['can']['definirDataQuandoTemaAprovado'])->toBeTrue()
         ->and($props['can']['banca']['create'])->toBeFalse()
         ->and($props['can']['banca']['createQuandoDataDefinida'])->toBeTrue();

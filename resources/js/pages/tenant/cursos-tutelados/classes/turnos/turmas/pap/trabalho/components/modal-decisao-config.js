@@ -8,12 +8,12 @@ const MODAL_DECISAO_CONFIG = {
     confirmVariant: 'default',
   },
   correcaoTutor: {
-    titulo: 'Solicitar correção ao aluno',
+    titulo: 'Solicitar correcções ao aluno',
     descricao:
-      'Descreve as correções necessárias. O aluno receberá este feedback e deverá submeter uma nova versão.',
+      'Descreva as correcções necessárias. O aluno receberá este feedback e deverá submeter uma nova versão.',
     comentarioObrigatorio: true,
     pedirFicheiro: true,
-    confirmLabel: 'Solicitar correção',
+    confirmLabel: 'Solicitar correcções',
     confirmVariant: 'outline',
   },
   aprovarCoordenacao: {
@@ -25,22 +25,13 @@ const MODAL_DECISAO_CONFIG = {
     confirmVariant: 'default',
   },
   correcaoCoordenacao: {
-    titulo: 'Solicitar correção ao aluno',
+    titulo: 'Solicitar correcções ao aluno',
     descricao:
-      'O trabalho voltará ao aluno. Após correcção, passará novamente pelo tutor antes de chegar à coordenação.',
+      'O trabalho voltará ao aluno. Após a correcção, passará novamente pelo tutor antes de chegar à coordenação.',
     comentarioObrigatorio: true,
     pedirFicheiro: true,
-    confirmLabel: 'Solicitar correção',
+    confirmLabel: 'Solicitar correcções',
     confirmVariant: 'outline',
-  },
-  reprovarCoordenacao: {
-    titulo: 'Reprovar trabalho',
-    descricao:
-      'O trabalho será reprovado definitivamente. Esta acção não pode ser revertida.',
-    comentarioObrigatorio: true,
-    pedirFicheiro: false,
-    confirmLabel: 'Reprovar',
-    confirmVariant: 'destructive',
   },
 };
 

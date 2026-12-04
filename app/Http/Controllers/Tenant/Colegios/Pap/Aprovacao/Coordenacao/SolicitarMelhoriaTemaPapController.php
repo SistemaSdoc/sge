@@ -15,8 +15,6 @@ use App\Services\Tenant\Pap\Aprovacao\DecisaoTemaCoordenacaoService;
 use App\Services\Tenant\Pap\Contexto\ExecutarAcaoNoGrupoPapTutelado;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
-use Inertia\Inertia;
-use Inertia\Response;
 
 class SolicitarMelhoriaTemaPapController extends Controller
 {
@@ -26,7 +24,7 @@ class SolicitarMelhoriaTemaPapController extends Controller
     ) {}
 
     /**
-     * Apresenta o formulário para solicitar melhoria pela coordenação.
+     * Encaminha a coordenação para o grupo onde estão os acordeões do tema.
      */
     public function create(
         Instituicao $instituicao,
@@ -36,13 +34,13 @@ class SolicitarMelhoriaTemaPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
-    ): Response {
+    ): RedirectResponse {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
         abort_if($user->hasRole('Secretario do Curso'), 403);
         abort_unless($user->can('grupopap.solicitarMelhoria'), 403);
         $tenantTutoraId = (string) tenancy()->tenant->getTenantKey();
-        $proposta = $this->executarAcaoNoGrupoPapTutelado->executar(
+        $this->executarAcaoNoGrupoPapTutelado->executar(
             $colegio,
             (string) $cursoTutelado->getKey(),
             (string) $cursoClasse->getKey(),
@@ -53,33 +51,18 @@ class SolicitarMelhoriaTemaPapController extends Controller
             function (GrupoPap $grupoPap, string $actorTenantId): array {
                 abort_unless($grupoPap->podeSerAprovado(), 403);
 
-                return [
-                    'grupoPap' => $grupoPap->only(
-                        'id',
-                        'nome_grupo',
-                        'tema_grupo',
-                        'estudo_caso',
-                        'problema',
-                        'objectivo_geral',
-                        'objectivos_especificos',
-                    ),
-                    'turma' => $grupoPap->turma?->only('nome'),
-                ];
+                return [];
             },
             $tenantTutoraId,
         );
 
-        return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/decisoes/coordenacao/solicitar-melhoria', [
-            ...$proposta,
-            'routeContext' => 'colegio',
-            'routeParams' => [
-                'colegio' => $colegio,
-                'cursoTutelado' => $cursoTutelado->id,
-                'cursoClasse' => $cursoClasse->id,
-                'cursoClasseTurno' => $cursoClasseTurno->id,
-                'turma' => $turma->id,
-                'grupoPap' => $grupoPap->id,
-            ],
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', [
+            'colegio' => $colegio,
+            'cursoTutelado' => $cursoTutelado->id,
+            'cursoClasse' => $cursoClasse->id,
+            'cursoClasseTurno' => $cursoClasseTurno->id,
+            'turma' => $turma->id,
+            'grupoPap' => $grupoPap->id,
         ]);
     }
 
@@ -120,8 +103,9 @@ class SolicitarMelhoriaTemaPapController extends Controller
             fn (GrupoPap $grupoPap, string $actorTenantId) => $this->decisaoTemaCoordenacaoService->solicitarMelhoria(
                 $grupoPap,
                 $user,
-                $dados['recomendacao'],
+                $dados['recomendacao'] ?? null,
                 $actorTenantId,
+                $dados['correcoes'],
             ),
             $tenantTutoraId,
         );
@@ -132,6 +116,9 @@ class SolicitarMelhoriaTemaPapController extends Controller
         }
 
         return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $params)
-            ->with('success', 'Recomendação de melhoria enviada com sucesso.');
+            ->with('toast', [
+                'type' => 'warning',
+                'message' => 'Correções solicitadas aos alunos.',
+            ]);
     }
 }

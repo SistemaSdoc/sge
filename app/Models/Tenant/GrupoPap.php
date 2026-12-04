@@ -8,6 +8,7 @@ use App\Traits\HasUuid;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'professor_tutor_id',
@@ -145,6 +146,11 @@ class GrupoPap extends Model
             HistoricoAprovacaoPap::class,
             'grupo_pap_id'
         )->latest();
+    }
+
+    public function revisoesTema(): HasMany
+    {
+        return $this->hasMany(TemaPapRevisao::class, 'grupo_pap_id');
     }
 
     public function aprovadoPor()

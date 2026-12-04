@@ -6,8 +6,9 @@ import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function SolicitarMelhoria(props) {
   const mobileHeaderPage = usePage().props;
+
   setMobileHeader({
-    title: 'Solicitar melhoria do tema',
+    title: 'Solicitar correções do tema',
     backUrl: mobileHeaderPapShow.url(
       mobileHeaderPage.grupoPap?.id ??
         mobileHeaderPage.form?.grupoPap?.id ??
@@ -15,6 +16,7 @@ export default function SolicitarMelhoria(props) {
         mobileHeaderPage.grupo?.id,
     ),
   });
+
   return <FormularioDecisaoPap {...props} tipo="melhoria" />;
 }
 

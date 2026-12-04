@@ -34,7 +34,12 @@ export default function AlunoDashboard({ proximasAulas = [], avisos = [] }) {
           description="Aulas programadas para os próximos dias"
           colSpan="lg:col-span-3"
           headerAction={
-            <Button asChild variant="outline" size="sm" className="shrink-0">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="w-full shrink-0 sm:w-auto"
+            >
               <Link href={horariosIndex().url}>
                 Ver horário <ArrowUpRight />
               </Link>

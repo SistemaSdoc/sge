@@ -39,7 +39,7 @@ class TrabalhoPapPolicy
         $trabalho = $grupoPap->trabalhoPap;
 
         return $trabalho?->podeSerAnalisadoPeloTutor()
-            && $grupoPap->professor_tutor_id === $user->professor?->id;
+            && $this->isAssignedTutor($user, $grupoPap);
     }
 
     /**
@@ -54,7 +54,7 @@ class TrabalhoPapPolicy
         $trabalho = $grupoPap->trabalhoPap;
 
         return $trabalho?->podeSerAnalisadoPeloTutor()
-            && $grupoPap->professor_tutor_id === $user->professor?->id;
+            && $this->isAssignedTutor($user, $grupoPap);
     }
 
     /**
@@ -106,7 +106,7 @@ class TrabalhoPapPolicy
             return true;
         }
 
-        if ($grupoPap->professor_tutor_id === $user->professor?->id) {
+        if ($this->isAssignedTutor($user, $grupoPap)) {
             return true;
         }
 
@@ -115,5 +115,14 @@ class TrabalhoPapPolicy
                 $grupoPap->instituicao()?->id === $user->instituicao_id
                 || $grupoPap->instituicaoTutora()?->id === $user->instituicao_id
             );
+    }
+
+    private function isAssignedTutor(User $user, GrupoPap $grupoPap): bool
+    {
+        $professorId = $user->professor?->id;
+
+        return $professorId !== null
+            && $grupoPap->professor_tutor_id !== null
+            && $grupoPap->professor_tutor_id === $professorId;
     }
 }
