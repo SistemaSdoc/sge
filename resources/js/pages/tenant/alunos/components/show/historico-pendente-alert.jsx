@@ -1,6 +1,5 @@
 import { CircleAlert } from 'lucide-react';
 import { router } from '@inertiajs/react';
-import { challenge } from '@/routes/tenant/dashboard/notes/two-factor';
 import { Button } from '@/components/ui/button';
 import {
   Item,
@@ -59,14 +58,7 @@ export function HistoricoPendenteAlert({
               const returnTo = new URL(window.location.href);
               returnTo.searchParams.set('iniciar_historico', '1');
 
-              iniciarHistoricoFn(
-                challenge.url({
-                  query: {
-                    scope: 'history',
-                    return_to: `${returnTo.pathname}${returnTo.search}`,
-                  },
-                }),
-              );
+              iniciarHistoricoFn(`${returnTo.pathname}${returnTo.search}`);
             }}
           >
             Iniciar lançamento

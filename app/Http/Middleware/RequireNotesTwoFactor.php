@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Exige confirmação por código antes de liberar rotas protegidas de notas.
+ * A autorização de sessão é separada por escopo e vinculada ao usuário e ao tenant.
+ */
 class RequireNotesTwoFactor
 {
     private const AUTHORIZATION_LIFETIME_MINUTES = 10;
@@ -27,6 +31,8 @@ class RequireNotesTwoFactor
         $authorizationKey = 'notes_access.authorizations.'.$scope;
         $authorization = $request->session()->get($authorizationKey);
         $tenantId = tenancy()->tenant?->getTenantKey();
+
+        // A autorização não pode ser reaproveitada por outro usuário, tenant ou escopo.
         $isAuthorized = $user !== null
             && is_array($authorization)
             && ($authorization['expires_at'] ?? 0) > now()->timestamp
@@ -43,6 +49,7 @@ class RequireNotesTwoFactor
             return $next($request);
         }
 
+        // Se o prazo expirou durante a permanência na mesma página, a atividade renova a autorização.
         $canContinueOnActivePage = $user !== null
             && is_array($authorization)
             && (string) ($authorization['user_id'] ?? '') === (string) $user->getAuthIdentifier()
@@ -56,6 +63,7 @@ class RequireNotesTwoFactor
             return $next($request);
         }
 
+        // Sem autorização válida, preserva o destino e encaminha ao desafio do escopo solicitado.
         if (! $isAuthorized) {
             $request->session()->forget($authorizationKey);
             $this->rememberDestination($request);
@@ -79,6 +87,7 @@ class RequireNotesTwoFactor
 
     private function rememberDestination(Request $request): void
     {
+        // GET preserva a URL completa; nos demais métodos só é considerado o referer do próprio host.
         if ($request->isMethod('GET')) {
             $request->session()->put('notes_access.return_to', $request->getRequestUri());
 

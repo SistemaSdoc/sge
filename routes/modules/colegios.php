@@ -119,8 +119,9 @@ Route::prefix('colegios')->group(function () {
         Route::get('cursos/{cursoTutelado}/classes/{cursoClasse}/turnos/{cursoClasseTurno}/turmas/{turma}/alunos/exportar', [ExportarListaAlunosTurmaController::class, 'exportar'])
             ->name('colegios.cursos.classes.turnos.turmas.alunos.exportar');
 
+        // 2FA de notas desativado temporariamente; middleware preservado para reativação.
         Route::get('cursos/{cursoTutelado}/classes/{cursoClasse}/turnos/{cursoClasseTurno}/turmas/{turma}/disciplinas/{classeTurnoDisciplina}/notas', [NotaDisciplinaController::class, 'index'])
-            ->middleware('notes.two-factor:discipline')
+            // ->middleware('notes.two-factor:discipline')
             ->name('colegios.cursos.classes.turnos.turmas.disciplinas.notas.index');
 
         // Melhorias e edição — sem grupoPap no prefixo
