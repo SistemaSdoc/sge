@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenant\Menu\Grupos;
 
+use App\Http\Controllers\Tenant\CalendarioProvaController;
 use App\Http\Controllers\Tenant\PlanificacaoController;
 use App\Http\Controllers\Tenant\PrazoProvaController;
 use App\Http\Controllers\Tenant\SubmissaoProvaController;
@@ -50,6 +51,14 @@ final class GrupoMenuAvaliacao
                 href: action([PlanificacaoController::class, 'index']),
                 icon: 'NotebookPen',
                 can: fn () => $gate->allows('viewAny', Planificacao::class),
+            ),
+
+            new ItemMenu(
+                key: 'Calendário de Provas',
+                title: 'Calendário de Provas',
+                href: action([CalendarioProvaController::class, 'index']),
+                icon: 'Calendar1',
+                can: fn () => $gate->allows('calendario-prova.viewAny')
             ),
         ]);
     }
