@@ -23,7 +23,10 @@ export default function Edit() {
 
   setMobileHeader({
     title: 'Editar professor',
-    backUrl: mobileHeaderParent.url(usePage().props.params ?? usePage().props),
+    backUrl: mobileHeaderParent.url({
+      instituicao: instituicaoId,
+      cursoTutelado: cursoTuteladoId,
+    }),
   });
   return (
     <Form

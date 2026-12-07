@@ -19,7 +19,10 @@ export default function Create() {
 
   setMobileHeader({
     title: 'Adicionar professor',
-    backUrl: mobileHeaderParent.url(usePage().props.params ?? usePage().props),
+    backUrl: mobileHeaderParent.url({
+      instituicao: instituicaoId,
+      cursoTutelado: cursoTuteladoId,
+    }),
   });
   return (
     <Form
