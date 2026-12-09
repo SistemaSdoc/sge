@@ -120,6 +120,11 @@ class CursoTutelado extends Model
         });
     }
 
+    public function resolverNomeInstituicaoTutora(): ?string
+    {
+        return $this->resolverDadosInstituicaoTutora()['nome'];
+    }
+
     /**
      * Resolve os paths dos documentos PAP.
      * Se tipo_tutela = externa, atravessa para o tenant tutor via shared.
@@ -174,6 +179,83 @@ class CursoTutelado extends Model
                 'criterios_pap_path' => $tutor?->criterios_pap_path,
                 'manual_pt_path' => $tutor?->manual_pt_path,
                 'estrutura_trabalho_pap_path' => $tutor?->estrutura_trabalho_pap_path,
+            ];
+        });
+    }
+
+    public function resolverDadosInstituicaoTutora(): array
+    {
+        $vazio = [
+            'nome' => null,
+            'director' => null,
+            'subdirector' => null,
+        ];
+
+        if ($this->instituicao_tutora_id) {
+            $this->loadMissing('instituicaoTutora');
+            $instituicao = $this->instituicaoTutora;
+
+            if (! $instituicao) {
+                return $vazio;
+            }
+
+            return [
+                'nome' => $instituicao->nome,
+                'director' => $instituicao->users()
+                    ->whereHas('roles', fn ($query) => $query->where('name', 'Director'))
+                    ->value('nome'),
+                'subdirector' => $instituicao->users()
+                    ->whereHas('roles', fn ($query) => $query->where('name', 'Subdirector'))
+                    ->value('nome'),
+            ];
+        }
+
+        if ($this->tipo_tutela !== 'externa' || ! $this->curso_tutelado_shared_id) {
+            return $vazio;
+        }
+
+        $shared = $this->relationLoaded('cursoTuteladoShared')
+            ? $this->cursoTuteladoShared
+            : $this->cursoTuteladoShared()->first();
+
+        if (! $shared?->tenant_tutor_id || ! $shared?->curso_id) {
+            return $vazio;
+        }
+
+        $tenantTutor = Tenant::find($shared->tenant_tutor_id);
+
+        if (! $tenantTutor) {
+            return $vazio;
+        }
+
+        return $tenantTutor->run(function () use ($shared): array {
+            $cursoTuteladoTutor = CursoTutelado::query()
+                ->where('tipo_tutela', 'propria')
+                ->whereHas(
+                    'instituicaoCurso',
+                    fn ($query) => $query->where('curso_id', $shared->curso_id),
+                )
+                ->with('instituicaoTutora')
+                ->first();
+
+            $instituicao = $cursoTuteladoTutor?->instituicaoTutora;
+
+            if (! $instituicao) {
+                return [
+                    'nome' => null,
+                    'director' => null,
+                    'subdirector' => null,
+                ];
+            }
+
+            return [
+                'nome' => $instituicao->nome,
+                'director' => $instituicao->users()
+                    ->whereHas('roles', fn ($query) => $query->where('name', 'Director'))
+                    ->value('nome'),
+                'subdirector' => $instituicao->users()
+                    ->whereHas('roles', fn ($query) => $query->where('name', 'Subdirector'))
+                    ->value('nome'),
             ];
         });
     }

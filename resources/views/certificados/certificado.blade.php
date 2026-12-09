@@ -404,8 +404,9 @@
 
                 {{-- Corpo --}}
                 <div class="corpo">
-                    &nbsp;&nbsp;&nbsp;&nbsp;<strong>Novais José</strong>, Director do Instituto Médio Comercial
-                    de Luanda nº1141, criado sob o Decreto Executivo nº45/01, de 10 de Agosto, certifica que
+                    &nbsp;&nbsp;&nbsp;&nbsp;<strong>{{ $director_instituicao_tutora ?? '________________' }}</strong>, Director do
+                    <strong>{{ $instituicao_tutora_nome ?? $instituicao->nome ?? '________________' }}</strong>,
+                    criado sob o Decreto Executivo nº45/01, de 10 de Agosto, certifica que
                     <span class="nome-aluno">{{ $candidato->nome }}</span>
 
                     @if($candidato->data_nascimento)
@@ -425,7 +426,7 @@
                     aos {{ \Carbon\Carbon::parse($candidato->bi_data)->translatedFormat('d \d\e F \d\e Y') }},
                     @endif
 
-                    concluiu no ano lectivo de <strong>2025/2026</strong>
+                    concluiu no ano lectivo de <strong>{{ $ano_letivo }}</strong>
                     o curso de <strong>{{ $curso->nome }}</strong>,
                     conforme o disposto na alínea f) do artigo 109º da LBSEE 17/16, de 7 de Outubro,
                     com a Média Final de <strong>
@@ -541,6 +542,9 @@
                             <div class="assinatura">
                                 <strong>O Sub-Director Pedagógico</strong>
                                 <div class="linha"></div>
+                               {{-- @if($subdirector_instituicao_tutora)
+                                    <strong>{{ $subdirector_instituicao_tutora }}</strong>
+                                @endif --}}
                             </div>
 
                             <div class="assinatura-center">
@@ -548,6 +552,9 @@
                                 <div class="linha linha-com-phd">
                                     <span class="phd">Ph.D</span>
                                 </div>
+                                {{-- @if($director_instituicao_tutora)
+                                    <strong>{{ $director_instituicao_tutora }}</strong>
+                                @endif --}}
                             </div>
                         </div>
                     </div>

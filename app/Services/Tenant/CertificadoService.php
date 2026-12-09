@@ -14,16 +14,39 @@ use Spatie\Browsershot\Browsershot;
 
 class CertificadoService
 {
+    public function __construct(private readonly CertificadoVerificacaoUrlService $certificadoUrlService) {}
+
     // ─── Cálculo central ──────────────────────────────────────────────────────
     public function calcular(Aluno $aluno, Turma $turma): array
     {
         $nomesPapEcs = ['prova de aptidão profissional', 'estágio curricular supervisionado'];
 
-        $turmasDoAluno = TurmaAluno::where('aluno_id', $aluno->id)->pluck('turma_id');
+        $turma->loadMissing('cursoClasseTurno.cursoClasse');
+        $cursoTuteladoId = $turma->cursoClasseTurno?->cursoClasse?->curso_tutelado_id;
+
+        $turmasDoAlunoQuery = TurmaAluno::query()
+            ->where('aluno_id', $aluno->id);
+
+        if ($cursoTuteladoId !== null) {
+            $turmasDoAlunoQuery->whereHas(
+                'turma.cursoClasseTurno.cursoClasse',
+                fn ($query) => $query->where('curso_tutelado_id', $cursoTuteladoId),
+            );
+        } else {
+            $turmasDoAlunoQuery->where('turma_id', $turma->id);
+        }
+
+        $turmasAlunos = $turmasDoAlunoQuery
+            ->with('notas')
+            ->get();
+
+        $turmasDoAluno = $turmasAlunos->pluck('turma_id')->unique()->values();
 
         $tdps = TurmaDisciplinaProfessor::with('classeTurnoDisciplina.disciplina')
             ->whereIn('turma_id', $turmasDoAluno)
             ->get();
+
+        $turmasAlunosPorTurma = $turmasAlunos->keyBy('turma_id');
 
         $porDisciplina = [];
 
@@ -33,17 +56,14 @@ class CertificadoService
                 continue;
             }
 
-            $turmaAluno = TurmaAluno::where('turma_id', $tdp->turma_id)
-                ->where('aluno_id', $aluno->id)
-                ->first();
+            $turmaAluno = $turmasAlunosPorTurma->get($tdp->turma_id);
             if (! $turmaAluno) {
                 continue;
             }
 
-            $nota = $turmaAluno->notas()
-                ->where('turma_disciplina_professor_id', $tdp->id)
-                ->whereNotNull('media_final')
-                ->first();
+            $nota = $turmaAluno->notas
+                ->first(fn ($nota) => $nota->turma_disciplina_professor_id === $tdp->id
+                    && $nota->media_final !== null);
 
             if (! $nota) {
                 continue;
@@ -52,11 +72,10 @@ class CertificadoService
             $mediaFinal = (float) $nota->media_final;
 
             // Verificar se existe nota de recurso (período 4)
-            $notaRecurso = $turmaAluno->notas()
-                ->where('turma_disciplina_professor_id', $tdp->id)
-                ->where('periodo', 4)
-                ->whereNotNull('media_trimestral')
-                ->first();
+            $notaRecurso = $turmaAluno->notas
+                ->first(fn ($nota) => $nota->turma_disciplina_professor_id === $tdp->id
+                    && (int) $nota->periodo === 4
+                    && $nota->media_trimestral !== null);
 
             // Usar a maior entre média final e nota do recurso
             if ($notaRecurso && (float) $notaRecurso->media_trimestral > $mediaFinal) {
@@ -109,10 +128,14 @@ class CertificadoService
             ? round(($somaMedias / $totalDisciplinas) * 2) / 2
             : null;
 
-        $elementoPap = ElementoGrupoPap::whereHas(
-            'grupoPap',
-            fn ($q) => $q->whereIn('turma_id', $turmasDoAluno)
-        )->where('aluno_id', $aluno->id)->first();
+        $elementoPap = ElementoGrupoPap::with('grupoPap')
+            ->whereHas(
+                'grupoPap',
+                fn ($query) => $query->whereIn('turma_id', $turmasDoAluno),
+            )
+            ->where('aluno_id', $aluno->id)
+            ->latest('created_at')
+            ->first();
 
         $notaPap = $elementoPap?->nota_individual
             ?? $elementoPap?->grupoPap?->nota_final
@@ -147,23 +170,35 @@ class CertificadoService
             'inscricao.candidato',
             'inscricao.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.curso',
             'inscricao.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao',
+            'inscricao.cursoClasseTurno.cursoClasse.cursoTutelado.cursoTuteladoShared',
         ]);
 
-        $instituicaoCurso = $aluno->inscricao->cursoClasseTurno->cursoClasse->cursoTutelado->instituicaoCurso;
+        $turma->loadMissing('anoLectivo');
+
+        $cursoTutelado = $aluno->inscricao->cursoClasseTurno->cursoClasse->cursoTutelado;
+        $instituicaoCurso = $cursoTutelado->instituicaoCurso;
         $candidato = $aluno->inscricao->candidato;
         $calc = $this->calcular($aluno, $turma);
 
-        $url = url('/certificados/'.$aluno->id.'/verificar');
+        $url = $this->certificadoUrlService->gerar((string) $aluno->getKey(), $cursoTutelado);
         $result = (new Builder(writer: new PngWriter, data: $url, size: 120, margin: 10))->build();
         $qrcode = base64_encode($result->getString());
 
+        $dadosInstituicaoTutora = $cursoTutelado->resolverDadosInstituicaoTutora();
+
         $dados = array_merge($calc, [
-            'instituicao' => $instituicaoCurso->instituicao,
+            'instituicao' => $dadosInstituicaoTutora['nome']
+                ? (object) ['nome' => $dadosInstituicaoTutora['nome']]
+                : $instituicaoCurso->instituicao,
+            'instituicao_tutora_nome' => $dadosInstituicaoTutora['nome'],
+            'director_instituicao_tutora' => $dadosInstituicaoTutora['director'],
+            'subdirector_instituicao_tutora' => $dadosInstituicaoTutora['subdirector'],
             'curso' => $instituicaoCurso->curso,
             'turma' => $turma,
             'candidato' => $candidato,
             'aluno' => $aluno,
-            'ano_letivo' => date('Y').'/'.(date('Y') + 1),
+            'ano_letivo' => $turma->anoLectivo?->nome
+                ?? date('Y').'/'.(date('Y') + 1),
             'qrcode' => $qrcode,
         ]);
 

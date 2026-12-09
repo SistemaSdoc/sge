@@ -33,10 +33,14 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     server: {
-      host: 'sge.localhost',
+      host: '0.0.0.0',
       port: 5173,
+      allowedHosts: ['.lamba.lan', '192.168.1.175'],
+      cors: {
+        origin: /^https?:\/\/(localhost|192\.168\.1\.175|([a-z0-9-]+\.)*lamba\.lan)(:\d+)?$/,
+      },
       hmr: {
-        host: 'sge.localhost',
+        host: 'lamba.lan',
         port: 5173,
       },
     },

@@ -30,6 +30,7 @@ use App\Models\Tenant\User;
 use App\Notifications\Pap\TemaSubmetidoCoordenacaoNotification;
 use App\Services\Central\TenantService;
 use App\Services\Tenant\AprovacaoTemaService;
+use App\Services\Tenant\CertificadoVerificacaoUrlService;
 use App\Services\Tenant\CrossTenantAccessService;
 use App\Services\Tenant\CursoTuteladoViewService;
 use App\Services\Tenant\GrupoPapViewService;
@@ -155,6 +156,83 @@ afterEach(function (): void {
     foreach ([$this->tenantTutor, $this->tenantColegio] as $tenant) {
         File::delete(database_path($tenant->database()->getName()));
     }
+});
+
+test('resolve a instituicao tutora de um curso com tutela externa', function (): void {
+    $curso = $this->tenantTutor->run(function (): Curso {
+        $instituicaoTutora = Instituicao::create([
+            'nome' => 'Instituto Tutor do Certificado',
+            'tipo' => 'instituto',
+        ]);
+        $curso = Curso::create(['nome' => 'Curso Tutelado', 'duracao_anos' => 3]);
+        $instituicaoCurso = InstituicaoCurso::create([
+            'curso_id' => $curso->id,
+            'instituicao_id' => $instituicaoTutora->id,
+            'duracao_anos' => 3,
+        ]);
+
+        CursoTutelado::create([
+            'instituicao_curso_id' => $instituicaoCurso->id,
+            'instituicao_tutora_id' => $instituicaoTutora->id,
+            'tipo_tutela' => 'propria',
+        ]);
+
+        return $curso;
+    });
+    $this->vinculo->update(['curso_id' => $curso->getKey()]);
+    $sharedId = (string) $this->vinculo->getKey();
+
+    $nomeInstituicaoTutora = $this->tenantColegio->run(function () use ($curso, $sharedId): ?string {
+        $instituicaoTutelada = Instituicao::create([
+            'nome' => 'Colégio Tutelado do Certificado',
+            'tipo' => 'colegio',
+        ]);
+        $instituicaoCurso = InstituicaoCurso::create([
+            'curso_id' => $curso->getKey(),
+            'instituicao_id' => $instituicaoTutelada->id,
+            'duracao_anos' => 3,
+        ]);
+        $cursoTutelado = CursoTutelado::create([
+            'instituicao_curso_id' => $instituicaoCurso->id,
+            'instituicao_tutora_id' => null,
+            'tipo_tutela' => 'externa',
+            'curso_tutelado_shared_id' => $sharedId,
+        ]);
+
+        return $cursoTutelado->resolverNomeInstituicaoTutora();
+    });
+
+    expect($nomeInstituicaoTutora)->toBe('Instituto Tutor do Certificado');
+});
+
+test('gera o URL de verificacao no dominio do tenant tutor para tutela externa', function (): void {
+    $this->tenantTutor->domains()->create(['domain' => 'tutor-certificado.example.test']);
+    $vinculoId = (string) $this->vinculo->getKey();
+
+    $url = $this->tenantColegio->run(function () use ($vinculoId): string {
+        $instituicao = Instituicao::create(['nome' => 'Colégio QR', 'tipo' => 'colegio']);
+        $curso = Curso::create(['nome' => 'Curso QR', 'duracao_anos' => 3]);
+        $instituicaoCurso = InstituicaoCurso::create([
+            'curso_id' => $curso->id,
+            'instituicao_id' => $instituicao->id,
+            'duracao_anos' => 3,
+        ]);
+        $cursoTutelado = CursoTutelado::create([
+            'instituicao_curso_id' => $instituicaoCurso->id,
+            'instituicao_tutora_id' => null,
+            'tipo_tutela' => 'externa',
+            'curso_tutelado_shared_id' => $vinculoId,
+        ]);
+
+        return app(CertificadoVerificacaoUrlService::class)->gerar('aluno-qr', $cursoTutelado);
+    });
+
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+    expect(parse_url($url, PHP_URL_SCHEME))->toBe(parse_url((string) config('app.url'), PHP_URL_SCHEME))
+        ->and(parse_url($url, PHP_URL_HOST))->toBe('tutor-certificado.example.test')
+        ->and(parse_url($url, PHP_URL_PATH))->toBe('/certificados/aluno-qr/verificar')
+        ->and($query['origem'] ?? null)->toBe((string) $this->tenantColegio->getTenantKey());
 });
 
 test('tutor de outro tenant nao consegue validar um vinculo que nao lhe pertence', function (): void {
