@@ -1,10 +1,11 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { FileText, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { destroy } from '@/actions/App/Http/Controllers/Tenant/SolicitacaoDocumentoController';
 import AlertError from '@/components/alert-error';
+import { EmptyState } from '@/components/empty-state';
 import RequestHistoryDrawer from '@/components/RequestHistoryDrawer';
 import TablePagination from '@/components/table-pagination';
 import SolicitacaoStatusSteps from '@/components/solicitacoes-documentos/status-steps';
@@ -46,6 +47,7 @@ import {
 } from '@/utils/solicitacao-documento-status';
 
 import SolicitacaoForm from './components/solicitacao-form';
+import PedidoDialog from '@/components/solicitacoes-documentos/pedido-dialog';
 
 const POR_PAGINA = 10;
 
@@ -85,6 +87,7 @@ export default function SolicitacoesDocumentosPage() {
     ano_lectivo_atual: anoLectivoAtual = null,
     bloqueios_tipo: bloqueiosTipo = {},
   } = usePage().props;
+  const modoHistorico = ver === 'historico';
 
   const [errors, setErrors] = useState([]);
   const [novoAberto, setNovoAberto] = useState(false);
@@ -180,9 +183,14 @@ export default function SolicitacoesDocumentosPage() {
       <Card className="gap-0">
         <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <CardTitle>Pedidos de documentos ({pedidos.length})</CardTitle>
+            <CardTitle>
+              {modoHistorico ? 'Histórico de pedidos' : 'Pedidos em curso'} (
+              {pedidos.length})
+            </CardTitle>
             <CardDescription>
-              Acompanhe o estado dos documentos que solicitou.
+              {modoHistorico
+                ? 'Consulte os pedidos concluídos ou rejeitados.'
+                : 'Acompanhe os pedidos em tratamento. Os concluídos ficam no histórico.'}
             </CardDescription>
           </div>
           <Button className="gap-1" onClick={abrirNovoPedido}>
@@ -230,23 +238,33 @@ export default function SolicitacoesDocumentosPage() {
         </div>
 
         {visiveis.length === 0 ? (
-          <div className="p-8 text-center">
-            <p className="text-sm font-medium">
-              {pedidos.length === 0
-                ? 'Ainda não fez nenhum pedido'
-                : 'Nenhum pedido corresponde aos filtros'}
-            </p>
-            {pedidos.length === 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-3"
-                onClick={abrirNovoPedido}
-              >
-                Fazer o primeiro pedido
-              </Button>
-            )}
-          </div>
+          <EmptyState
+            variant="table"
+            icon={FileText}
+            title={
+              pedidos.length === 0
+                ? modoHistorico
+                  ? 'Ainda não tem pedidos no histórico'
+                  : 'Ainda não fez nenhum pedido'
+                : 'Nenhum pedido corresponde aos filtros'
+            }
+            description={
+              pedidos.length === 0
+                ? modoHistorico
+                  ? 'Os pedidos concluídos ou rejeitados aparecerão aqui.'
+                  : 'Quando solicitar um documento, poderá acompanhar aqui o estado do pedido.'
+                : 'Tente ajustar a pesquisa ou o estado seleccionado.'
+            }
+            action={
+              pedidos.length === 0 && !modoHistorico
+                ? {
+                    label: 'Fazer o primeiro pedido',
+                    onClick: abrirNovoPedido,
+                    variant: 'outline',
+                  }
+                : undefined
+            }
+          />
         ) : (
           <Table>
             <TableHeader>
@@ -332,70 +350,47 @@ export default function SolicitacoesDocumentosPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(detalhe)} onOpenChange={() => setDetalhe(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          {detalhe && (
-            <>
-              <DialogHeader>
-                <DialogTitle>
-                  {getTipoLabel(detalhe.tipo_documento)}
-                </DialogTitle>
-                <DialogDescription>
-                  Processo {detalhe.numero_processo ?? 'a gerar'} · pedido em{' '}
-                  {detalhe.created_at ?? '—'}
-                </DialogDescription>
-              </DialogHeader>
-
-              <div className="space-y-4 text-sm [&_p]:[overflow-wrap:anywhere]">
-                <EstadoBadge status={detalhe._status} />
-
-                {detalhe._status === 'rejeitado' ? (
-                  <p className="text-muted-foreground">Pedido rejeitado.</p>
-                ) : (
-                  <>
-                    <SolicitacaoStatusSteps
-                      status={detalhe._status}
-                      solicitacao={detalhe}
-                      isStudent
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Pagamento:{' '}
-                      {detalhe.estado_pagamento === 'pago'
-                        ? 'Confirmado'
-                        : 'Pendente'}
-                    </p>
-                  </>
-                )}
-
-                <div className="space-y-1">
-                  <p>
-                    <span className="font-medium">Motivo:</span>{' '}
-                    {detalhe.motivo ?? '—'}
-                  </p>
-                  {detalhe.observacoes && (
-                    <p>
-                      <span className="font-medium">Observações:</span>{' '}
-                      {detalhe.observacoes}
-                    </p>
-                  )}
-                </div>
-
-                {detalhe.can_delete && detalhe._status === 'entregue' && (
-                  <div className="flex justify-end">
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => handleDelete(detalhe)}
-                    >
-                      Apagar pedido
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </>
+      {detalhe && (
+        <PedidoDialog
+          pedido={detalhe}
+          onClose={() => setDetalhe(null)}
+          titulo={getTipoLabel(detalhe.tipo_documento)}
+          descricao={`Processo ${detalhe.numero_processo ?? 'a gerar'}`}
+          curso={detalhe.curso_nome ?? '—'}
+          semAluno
+          className="sm:max-w-lg"
+          estado={<EstadoBadge status={detalhe._status} />}
+          nota={detalhe._status === 'rejeitado' ? 'Pedido rejeitado.' : null}
+          passos={
+            detalhe._status !== 'rejeitado' ? (
+              <SolicitacaoStatusSteps
+                status={detalhe._status}
+                solicitacao={detalhe}
+                isStudent
+              />
+            ) : null
+          }
+          extras={[
+            {
+              rotulo: 'Pagamento',
+              valor:
+                detalhe.estado_pagamento === 'pago' ? 'Confirmado' : 'Pendente',
+            },
+          ]}
+        >
+          {detalhe.can_delete && detalhe._status === 'entregue' && (
+            <div className="flex justify-end">
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => handleDelete(detalhe)}
+              >
+                Apagar pedido
+              </Button>
+            </div>
           )}
-        </DialogContent>
-      </Dialog>
+        </PedidoDialog>
+      )}
     </div>
   );
 }

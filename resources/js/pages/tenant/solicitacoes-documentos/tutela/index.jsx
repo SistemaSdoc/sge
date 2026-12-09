@@ -183,8 +183,8 @@ export default function TutelaSolicitacoesDocumentosPage() {
   );
 
   const nomeCurso = (solicitacao) =>
-    solicitacao.curso_nome ??
-    nomesCursos.get(String(solicitacao.curso_tutelado_shared_id)) ??
+    solicitacao.curso_nome ||
+    nomesCursos.get(String(solicitacao.curso_tutelado_shared_id)) ||
     '—';
 
   const pedidos = useMemo(

@@ -16,6 +16,7 @@ use App\Services\Tenant\DocumentosNavigationService;
 use App\Services\Tenant\ElegibilidadeDocumentoService;
 use App\Services\Tenant\SolicitacaoDocumento\EnviarCertificadoParaTutela;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,6 +74,7 @@ class SolicitacaoDocumentoController extends Controller
             : null;
 
         if ($solicitacoesQuery) {
+            $solicitacoesQuery->with($this->relacoesCursoSolicitacao());
             $this->filtrarPorModo($solicitacoesQuery, $modoHistorico);
         }
 
@@ -173,6 +175,7 @@ class SolicitacaoDocumentoController extends Controller
             'aluno_id' => $aluno->id,
             'curso_id' => $validated['curso_id'] ?? null,
             'turma_id' => $validated['turma_id'] ?? null,
+            'curso_tutelado_id' => $cursoTutelado?->id,
             'classe_id' => $validated['classe_id'] ?? null,
             'ano_lectivo_id' => $validated['ano_lectivo_id'] ?? null,
             'instituicao_origem_id' => $instituicaoOrigem,
@@ -202,9 +205,9 @@ class SolicitacaoDocumentoController extends Controller
      * - Predefinido: Estado dos pedidos (em curso)
      * - ?ver=historico: Histórico (rejeitado + entregue)
      *
-     * Se a instituição do utilizador for um instituto, mostra a página da tutela.
+     * Institutos acompanham os pedidos na página de emissão.
      */
-    public function colegioIndex(Request $request): Response
+    public function colegioIndex(): Response
     {
         $user = $this->tenantUser();
 
@@ -213,7 +216,7 @@ class SolicitacaoDocumentoController extends Controller
         $instituicao = $user?->instituicao;
 
         if ($instituicao?->tipo === 'instituto') {
-            return $this->tutelaIndex($request);
+            return redirect()->route('tenant.dashboard.solicitacoes-documentos.emissao.index');
         }
 
         if (! $instituicao || $instituicao->tipo !== 'colegio') {
@@ -224,6 +227,7 @@ class SolicitacaoDocumentoController extends Controller
 
         $solicitacoes = SolicitacaoDocumento::query()
             ->where('instituicao_origem_id', $instituicaoId)
+            ->with($this->relacoesCursoSolicitacao())
             ->orderByDesc('created_at')
             ->get()
             ->map(fn (SolicitacaoDocumento $solicitacao) => $this->mapearParaColegio($solicitacao));
@@ -355,7 +359,10 @@ class SolicitacaoDocumentoController extends Controller
         $modoHistorico = $request->query('ver') === 'historico';
 
         $queryTuteladas = SolicitacaoDocumento::query()
-            ->with(['curso:id,nome', 'cursoTuteladoShared:id,curso_nome', 'aluno.user'])
+            ->with([
+                ...$this->relacoesCursoSolicitacao(),
+                'aluno.user',
+            ])
             ->where('instituicao_tutora_id', $instituicaoId)
             ->where(function (Builder $query) use ($instituicaoId): void {
                 $query->whereNotNull('tenant_origem_id')
@@ -413,11 +420,15 @@ class SolicitacaoDocumentoController extends Controller
                     $query->orWhere(function (Builder $query) use ($instituicaoId): void {
                         $query->whereNull('tenant_origem_id')
                             ->where('instituicao_origem_id', $instituicaoId)
-                            ->whereNotIn('status', [
-                                SolicitacaoDocumento::STATUS_REJEITADO,
-                                SolicitacaoDocumento::STATUS_ENTREGUE,
-                            ])
-                            ->whereNull('data_levantamento');
+                            ->where(function (Builder $query): void {
+                                $query->whereIn('status', [
+                                    SolicitacaoDocumento::STATUS_PENDENTE,
+                                    SolicitacaoDocumento::STATUS_APROVADO,
+                                    SolicitacaoDocumento::STATUS_PAGO,
+                                ])
+                                    ->orWhere('status', SolicitacaoDocumento::STATUS_ENTREGUE)
+                                    ->orWhereNotNull('data_levantamento');
+                            });
                     });
                 }
 
@@ -446,7 +457,11 @@ class SolicitacaoDocumentoController extends Controller
                 });
             })
             ->orderByDesc('created_at')
-            ->get()
+            ->get();
+
+        $this->resolverCursoTuteladoLegado($solicitacoes);
+
+        $solicitacoes = $solicitacoes
             ->map(fn (SolicitacaoDocumento $solicitacao) => $this->mapearParaEmissao($solicitacao));
 
         $opcoesTutela = $this->opcoesTutelaParaFiltro();
@@ -457,6 +472,9 @@ class SolicitacaoDocumentoController extends Controller
             'instituicao_tipo' => $user?->instituicao?->tipo,
             'instituicoes_tuteladas_filtro' => $opcoesTutela['instituicoes'],
             'cursos_tutelados_filtro' => $opcoesTutela['cursos'],
+            'cursos_instituicao_filtro' => $this->cursosInstituicaoParaFiltro(
+                $user?->instituicao?->tipo === 'instituto' ? $instituicaoId : null
+            ),
             'navegacao_documentos' => $this->documentosNavigation->links($user, 'emissao'),
         ]);
     }
@@ -485,6 +503,7 @@ class SolicitacaoDocumentoController extends Controller
             }
 
             $solicitacoes = $aluno->solicitacoesDocumentos()
+                ->with($this->relacoesCursoSolicitacao())
                 ->where(function (Builder $query) use ($estadosFinais): void {
                     $query->whereIn('status', $estadosFinais)
                         ->orWhere(function (Builder $query): void {
@@ -518,24 +537,24 @@ class SolicitacaoDocumentoController extends Controller
         }
 
         if ($instituicao->tipo === 'instituto') {
-            $solicitacoes = SolicitacaoDocumento::query()
-                ->where('instituicao_tutora_id', $instituicaoId)
-                ->where(function (Builder $query) use ($instituicaoId): void {
-                    $query->where(function (Builder $query) use ($instituicaoId): void {
-                        $query->where('instituicao_origem_id', $instituicaoId)
-                            ->whereIn('status', ['rejeitado', 'entregue']);
-                    })->orWhere(function (Builder $query) use ($instituicaoId): void {
-                        $query->whereNotNull('data_encaminhamento')
-                            ->where(function (Builder $query) use ($instituicaoId): void {
-                                $query->whereNotNull('tenant_origem_id')
-                                    ->orWhere('instituicao_origem_id', '!=', $instituicaoId);
-                            })
-                            ->where(function (Builder $query): void {
-                                $query->whereIn('status', ['rejeitado', 'entregue'])
-                                    ->orWhereIn('estado_tutela', ['emitido', 'devolvido']);
-                            });
-                    });
-                })
+            $origemSelecionada = (string) $request->query('origem', 'proprio');
+            $query = SolicitacaoDocumento::query()
+                ->with([
+                    ...$this->relacoesCursoSolicitacao(),
+                    'aluno.user',
+                    'instituicaoOrigem:id,nome',
+                ]);
+
+            if ($origemSelecionada === 'proprio') {
+                $query->where('instituicao_origem_id', $instituicaoId)
+                    ->whereNull('tenant_origem_id');
+            } else {
+                $query->where('instituicao_tutora_id', $instituicaoId)
+                    ->where('tenant_origem_id', $origemSelecionada)
+                    ->whereNotNull('data_encaminhamento');
+            }
+
+            $solicitacoes = $query
                 ->orderByDesc('created_at')
                 ->get()
                 ->map(fn (SolicitacaoDocumento $solicitacao) => $this->mapearParaTutela($solicitacao, 'Instituição'));
@@ -612,7 +631,9 @@ class SolicitacaoDocumentoController extends Controller
             abort(403, 'Sem permissão para marcar como pronto.');
         }
 
-        $this->garantirAcessoEmissao($this->tenantUser());
+        if ($solicitacao->emitidoPelaTutela()) {
+            $this->garantirAcessoEmissao($this->tenantUser());
+        }
 
         if (! $solicitacao->data_aprovacao) {
             abort(422, 'O pedido ainda não foi aprovado.');
@@ -677,20 +698,15 @@ class SolicitacaoDocumentoController extends Controller
 
         $podeVisualizar = $isStaff && match (true) {
             $solicitacao->eEspelhoNaTutela() => $user?->instituicao?->tipo === 'instituto'
-                && $instituicaoId === $solicitacao->instituicao_tutora_id
-                && $solicitacao->estado_tutela === 'emitido',
+                && $instituicaoId === $solicitacao->instituicao_tutora_id,
             $solicitacao->temTutelaExterna() => $user?->instituicao?->tipo === 'colegio'
                 && $instituicaoId === $solicitacao->instituicao_origem_id
-                && in_array($solicitacao->estado_tutela, ['emitido', 'recebido_colegio', 'disponivel', 'entregue'], true),
+                && $solicitacao->emitidoPelaTutela(),
             default => $instituicaoId !== null
                 && $instituicaoId === $solicitacao->instituicao_emissora_id,
         };
 
-        $foiEmitido = $solicitacao->eEspelhoNaTutela()
-            ? $solicitacao->estado_tutela === 'emitido'
-            : (bool) $solicitacao->data_emissao;
-
-        abort_unless($podeVisualizar && $foiEmitido, 404);
+        abort_unless($podeVisualizar && $this->documentoFoiEmitido($solicitacao), 404);
 
         $filename = Str::slug($solicitacao->tipoLabel.'-'.$solicitacao->numero_processo).'.pdf';
         $pdf = $emitirSolicitacao->gerarPdf($solicitacao);
@@ -1060,6 +1076,64 @@ class SolicitacaoDocumentoController extends Controller
     /**
      * Campos comuns a todas as listagens.
      */
+    private function relacoesCursoSolicitacao(): array
+    {
+        return [
+            'cursoTutelado.instituicaoCurso.curso',
+            'cursoTuteladoShared:id,curso_nome',
+        ];
+    }
+
+    private function resolverCursoTuteladoLegado(EloquentCollection $solicitacoes): void
+    {
+        $pedidosLegados = $solicitacoes->filter(
+            fn (SolicitacaoDocumento $solicitacao): bool => blank($solicitacao->curso_tutelado_id)
+                && blank($solicitacao->tenant_origem_id)
+                && filled($solicitacao->curso_id)
+                && filled($solicitacao->instituicao_origem_id)
+        );
+
+        if ($pedidosLegados->isEmpty()) {
+            return;
+        }
+
+        $cursosTutelados = CursoTutelado::query()
+            ->with([
+                'instituicaoCurso.curso',
+                'cursoTuteladoShared:id,curso_nome',
+            ])
+            ->whereHas('instituicaoCurso', fn (Builder $query) => $query
+                ->whereIn('instituicao_id', $pedidosLegados->pluck('instituicao_origem_id')->unique())
+                ->whereIn('curso_id', $pedidosLegados->pluck('curso_id')->unique()))
+            ->get()
+            ->groupBy(fn (CursoTutelado $cursoTutelado): string => implode(':', [
+                $cursoTutelado->instituicaoCurso?->instituicao_id,
+                $cursoTutelado->instituicaoCurso?->curso_id,
+            ]));
+
+        foreach ($pedidosLegados as $solicitacao) {
+            $chave = implode(':', [
+                $solicitacao->instituicao_origem_id,
+                $solicitacao->curso_id,
+            ]);
+            $correspondencias = $cursosTutelados->get($chave, collect());
+
+            if ($correspondencias->count() !== 1) {
+                continue;
+            }
+
+            $cursoTutelado = $correspondencias->first();
+            $solicitacao->setAttribute('curso_tutelado_id', $cursoTutelado->id);
+            $solicitacao->setRelation('cursoTutelado', $cursoTutelado);
+        }
+    }
+
+    private function nomeCursoSolicitacao(SolicitacaoDocumento $solicitacao): ?string
+    {
+        return $solicitacao->cursoTuteladoShared?->curso_nome
+            ?? $solicitacao->cursoTutelado?->instituicaoCurso?->curso?->nome;
+    }
+
     private function camposBase(SolicitacaoDocumento $solicitacao): array
     {
         return [
@@ -1076,10 +1150,10 @@ class SolicitacaoDocumentoController extends Controller
                 && $solicitacao->status === SolicitacaoDocumento::STATUS_APROVADO
                 && ! $solicitacao->pagamentoConfirmado(),
             'tenant_origem_id' => $solicitacao->tenant_origem_id,
+            'curso_tutelado_id' => $solicitacao->curso_tutelado_id,
             'curso_tutelado_shared_id' => $solicitacao->curso_tutelado_shared_id,
             'curso_id' => $solicitacao->curso_id,
-            'curso_nome' => $solicitacao->cursoTuteladoShared?->curso_nome
-                ?? $solicitacao->curso?->nome,
+            'curso_nome' => $this->nomeCursoSolicitacao($solicitacao),
             'tutela_externa' => $solicitacao->emitidoPelaTutela() && $solicitacao->temTutelaExterna(),
             'e_espelho_tutela' => $solicitacao->eEspelhoNaTutela(),
             'pedido_tutelado' => $solicitacao->eEspelhoNaTutela()
@@ -1112,8 +1186,7 @@ class SolicitacaoDocumentoController extends Controller
 
         return $query
             ->with([
-                'curso:id,nome',
-                'cursoTuteladoShared:id,curso_nome',
+                ...$this->relacoesCursoSolicitacao(),
                 'aluno.user',
                 'instituicaoOrigem:id,nome',
             ])
@@ -1185,6 +1258,7 @@ class SolicitacaoDocumentoController extends Controller
             'status' => $statusAluno,
             'fluxo_status' => $statusAluno,
             'estado_pagamento' => $solicitacao->estado_pagamento ?? 'pendente',
+            'curso_nome' => $this->nomeCursoSolicitacao($solicitacao),
             'data_aprovacao' => $solicitacao->data_aprovacao?->format('d/m/Y H:i'),
             'data_pagamento_confirmado' => $solicitacao->data_pagamento_confirmado?->format('d/m/Y H:i'),
             'numero_processo' => $solicitacao->numero_processo,
@@ -1314,15 +1388,63 @@ class SolicitacaoDocumentoController extends Controller
         ];
     }
 
+    /**
+     * @return list<array{id: string, nome: string}>
+     */
+    private function cursosInstituicaoParaFiltro(?string $instituicaoId): array
+    {
+        if (blank($instituicaoId)) {
+            return [];
+        }
+
+        return CursoTutelado::query()
+            ->with([
+                'instituicaoCurso.curso:id,nome',
+                'cursoTuteladoShared:id,curso_nome',
+            ])
+            ->whereHas(
+                'instituicaoCurso',
+                fn (Builder $query) => $query->where('instituicao_id', $instituicaoId)
+            )
+            ->get()
+            ->map(function (CursoTutelado $cursoTutelado): ?array {
+                $nome = $cursoTutelado->cursoTuteladoShared?->curso_nome
+                    ?? $cursoTutelado->instituicaoCurso?->curso?->nome;
+
+                if (blank($nome)) {
+                    return null;
+                }
+
+                return [
+                    'id' => (string) $cursoTutelado->id,
+                    'nome' => $nome,
+                ];
+            })
+            ->filter()
+            ->unique('nome')
+            ->values()
+            ->all();
+    }
+
     private function pdfUrl(SolicitacaoDocumento $solicitacao): ?string
     {
-        $foiEmitido = $solicitacao->eEspelhoNaTutela()
-            ? $solicitacao->estado_tutela === 'emitido'
-            : (bool) $solicitacao->data_emissao;
-
-        return $foiEmitido
+        return $this->documentoFoiEmitido($solicitacao)
             ? route('tenant.dashboard.solicitacoes-documentos.pdf', $solicitacao)
             : null;
+    }
+
+    private function documentoFoiEmitido(SolicitacaoDocumento $solicitacao): bool
+    {
+        if ($solicitacao->emitidoPelaTutela() && $solicitacao->temTutelaExterna()) {
+            return in_array($solicitacao->estado_tutela, [
+                'emitido',
+                'recebido_colegio',
+                'disponivel',
+                'entregue',
+            ], true);
+        }
+
+        return (bool) $solicitacao->data_emissao;
     }
 
     // =======================================================================

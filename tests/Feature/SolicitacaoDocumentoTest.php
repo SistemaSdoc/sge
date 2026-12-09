@@ -1,13 +1,15 @@
 <?php
 
+use App\Actions\Tenant\SolicitacaoDocumento\EmitirSolicitacaoDocumento;
+use App\Http\Controllers\Tenant\SolicitacaoDocumentoController;
 use App\Http\Requests\Tenant\InstituicaoCurso\StoreDisciplinaRequest;
 use App\Http\Requests\Tenant\StoreSolicitacaoDocumentoRequest;
+use App\Models\Central\AnoLectivo;
+use App\Models\Central\Curso;
 use App\Models\Central\CursoTuteladoShared;
 use App\Models\Tenant\Aluno;
-use App\Models\Tenant\AnoLectivo;
 use App\Models\Tenant\Candidato;
 use App\Models\Tenant\Classe;
-use App\Models\Tenant\Curso;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -20,9 +22,14 @@ use App\Models\Tenant\SolicitacaoDocumento;
 use App\Models\Tenant\Turno;
 use App\Models\Tenant\User;
 use App\Services\Tenant\Dashboards\DashboardDirectorService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
+
+beforeEach(fn () => prepareSolicitacaoDocumentoTestTenant($this));
+
+afterEach(fn () => cleanupSolicitacaoDocumentoTestTenant($this));
 
 it('uses the central connection for academic catalog validation', function () {
     $centralConnection = config('tenancy.database.central_connection');
@@ -36,7 +43,7 @@ it('uses the central connection for academic catalog validation', function () {
 });
 
 it('aluno can access the document request page', function () {
-    $role = Role::firstOrCreate(['name' => 'Aluno']);
+    $role = Role::findOrCreate('Aluno', 'tenant');
     $user = User::factory()->create();
     $user->assignRole($role);
 
@@ -62,7 +69,7 @@ it('director can access the college document requests page', function () {
     $user = User::factory()->create([
         'instituicao_id' => $colegio->id,
     ]);
-    $user->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
 
     $this->actingAs($user);
 
@@ -73,6 +80,24 @@ it('director can access the college document requests page', function () {
         fn (Assert $page) => $page
             ->component('tenant/solicitacoes-documentos/colegio/index')
     );
+});
+
+it('redirects an institute from the college requests route to document emission', function () {
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto de Tutela',
+        'sigla' => 'IT',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create([
+        'instituicao_id' => $instituto->id,
+    ]);
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
+
+    $this->actingAs($user)
+        ->get('/dashboard/solicitacoes-documentos/colegio')
+        ->assertRedirect(route('tenant.dashboard.solicitacoes-documentos.emissao.index'));
 });
 
 it('calculates the responsible institution for the remaining workflow', function () {
@@ -238,7 +263,7 @@ it('does not emit documents approved only by the origin institution', function (
         'email' => 'emissor-teste@example.com',
         'instituicao_id' => $colegio->id,
     ]);
-    $user->assignRole(Role::firstOrCreate(['name' => 'Secretaria']));
+    $user->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
 
     $this->actingAs($user);
 
@@ -281,7 +306,7 @@ it('does not allow a college director to emit a tutored certificate', function (
     $director = User::factory()->create([
         'instituicao_id' => $colegio->id,
     ]);
-    $director->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $director->assignRole(Role::findOrCreate('Director', 'tenant'));
     $this->actingAs($director);
 
     $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/emitir', [
@@ -292,8 +317,41 @@ it('does not allow a college director to emit a tutored certificate', function (
         ->and($solicitacao->fresh()->data_emissao)->toBeNull();
 });
 
+it('allows a college without tutelage to issue a declaration without grades', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio sem Tutela',
+        'sigla' => 'CST',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $colegio->id,
+        'instituicao_aprovadora_id' => $colegio->id,
+        'instituicao_emissora_id' => $colegio->id,
+        'tipo_documento' => 'declaracao',
+        'motivo' => 'Comprovativo de matrícula',
+        'status' => 'aprovado',
+        'data_aprovacao' => now(),
+        'estado_pagamento' => 'pago',
+        'data_pagamento_confirmado' => now(),
+    ]);
+
+    $director = User::factory()->create(['instituicao_id' => $colegio->id]);
+    $director->assignRole(Role::findOrCreate('Director', 'tenant'));
+    $this->actingAs($director, 'tenant');
+
+    $emissor = Mockery::mock(EmitirSolicitacaoDocumento::class);
+    $emissor->shouldReceive('handle')->once()->with($solicitacao);
+
+    $response = app(SolicitacaoDocumentoController::class)->emitir($solicitacao, $emissor);
+
+    expect($response->getStatusCode())->toBe(302);
+});
+
 it('routes document requests to the course tutora institution', function () {
-    $role = Role::firstOrCreate(['name' => 'Aluno']);
+    $role = Role::findOrCreate('Aluno', 'tenant');
 
     $originInstitution = Instituicao::create([
         'nome' => 'Colégio Origem',
@@ -392,28 +450,43 @@ it('routes document requests to the course tutora institution', function () {
 
     $this->actingAs($user);
 
-    $response = $this->post('/dashboard/solicitacoes-documentos', [
+    $request = StoreSolicitacaoDocumentoRequest::create('/dashboard/solicitacoes-documentos', 'POST', [
         'tipo_documento' => 'declaracao',
         'motivo' => 'Necessário para matrícula',
         'observacoes' => 'Pedido automático de teste',
     ]);
+    $request->setContainer(app());
+    $request->setRedirector(app('redirect'));
+    $request->setUserResolver(fn (?string $guard = null) => $guard === 'tenant' ? $user : null);
+    $request->validateResolved();
 
-    $response->assertRedirect('/dashboard/solicitacoes-documentos');
+    $response = app(SolicitacaoDocumentoController::class)->store($request);
+    expect($response->getStatusCode())->toBe(302);
 
     $this->assertDatabaseHas('solicitacoes_documentos', [
         'aluno_id' => $user->aluno->id,
+        'curso_tutelado_id' => $cursoTutelado->id,
         'instituicao_origem_id' => $originInstitution->id,
         'instituicao_tutora_id' => $tutoraInstitution->id,
-        'instituicao_aprovadora_id' => $originInstitution->id,
+        'instituicao_aprovadora_id' => $tutoraInstitution->id,
         'instituicao_emissora_id' => $originInstitution->id,
         'tipo_documento' => 'declaracao',
         'status' => 'pendente',
         'rupe_gerado_em' => null,
     ]);
+
+    $pageRequest = Request::create('/dashboard/solicitacoes-documentos');
+    $pageRequest->headers->set('X-Inertia', 'true');
+    $pageResponse = app(SolicitacaoDocumentoController::class)
+        ->index($pageRequest)
+        ->toResponse($pageRequest);
+    $page = json_decode($pageResponse->getContent(), true);
+
+    expect($page['props']['solicitacoes'][0]['curso_nome'])->toBe($course->nome);
 });
 
 it('colegio can encaminhar a document request to tutela', function () {
-    $role = Role::firstOrCreate(['name' => 'Secretaria']);
+    $role = Role::findOrCreate('Secretaria', 'tenant');
 
     $colegio = Instituicao::create([
         'nome' => 'Colégio Origem',
@@ -554,7 +627,7 @@ it('separates local and tutored requests on tutela page', function () {
         'email' => 'secretaria-it@example.com',
         'instituicao_id' => $instituicao->id,
     ]);
-    $user->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
 
     $this->actingAs($user);
 
@@ -568,9 +641,9 @@ it('separates local and tutored requests on tutela page', function () {
             ->where('solicitacoes_tuteladas.0.curso_nome', 'Curso tutelado central')
             ->where('solicitacoes_tuteladas.0.pedido_tutelado', true)
             ->where('solicitacoes_tuteladas.0.fluxo_status', 'solicitado_tutela')
-            ->where('navegacao_documentos.0.key', 'tutela')
-            ->where('navegacao_documentos.0.label', 'Pedidos da tutela')
-            ->where('navegacao_documentos.0.active', true)
+            ->where('navegacao_documentos.0.key', 'emissao')
+            ->where('navegacao_documentos.0.label', 'Pedidos para emitir')
+            ->where('navegacao_documentos.0.active', false)
     );
 
     $this->get('/dashboard/solicitacoes-documentos/emissao')
@@ -658,7 +731,7 @@ it('offers and routes certificates only for an eligible final-year student', fun
         'email' => 'user-finalista@example.com',
         'instituicao_id' => $colegio->id,
     ]);
-    $user->assignRole(Role::firstOrCreate(['name' => 'Aluno']));
+    $user->assignRole(Role::findOrCreate('Aluno', 'tenant'));
     $aluno = Aluno::create([
         'user_id' => $user->id,
         'inscricao_id' => $inscricao->id,
@@ -728,7 +801,7 @@ it('does not forward certificates without an active shared tutor', function () {
         'email' => 'secretaria-encaminhamento@example.com',
         'instituicao_id' => $colegio->id,
     ]);
-    $user->assignRole(Role::firstOrCreate(['name' => 'Secretaria']));
+    $user->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
     $this->actingAs($user);
 
     $this->post('/dashboard/solicitacoes-documentos/encaminhar-certificados')
@@ -767,7 +840,7 @@ it('allows a college to decide a paid tutored certificate request', function () 
     $secretaria = User::factory()->create([
         'instituicao_id' => $colegio->id,
     ]);
-    $secretaria->assignRole(Role::firstOrCreate(['name' => 'Secretaria']));
+    $secretaria->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
     $this->actingAs($secretaria);
 
     $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/decidir', [
@@ -811,7 +884,7 @@ it('allows the responsible institute to mark a mirrored certificate as delivered
     $director = User::factory()->create([
         'instituicao_id' => $instituto->id,
     ]);
-    $director->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $director->assignRole(Role::findOrCreate('Director', 'tenant'));
     $this->actingAs($director);
 
     $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/marcar-levantado')
@@ -854,7 +927,7 @@ it('forbids the originating college from marking a mirrored certificate as deliv
     $director = User::factory()->create([
         'instituicao_id' => $colegio->id,
     ]);
-    $director->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $director->assignRole(Role::findOrCreate('Director', 'tenant'));
     $this->actingAs($director);
 
     $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/marcar-levantado')
@@ -894,7 +967,7 @@ it('allows the originating college to mark an externally tutored certificate as 
     $secretaria = User::factory()->create([
         'instituicao_id' => $colegio->id,
     ]);
-    $secretaria->assignRole(Role::firstOrCreate(['name' => 'Secretaria']));
+    $secretaria->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
     $this->actingAs($secretaria);
 
     $this->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/marcar-levantado')

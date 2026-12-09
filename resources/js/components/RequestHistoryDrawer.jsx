@@ -26,6 +26,7 @@ export default function RequestHistoryDrawer({
   viewType = 'sent',
   items = null,
   topAction = false,
+  historyQuery = null,
 }) {
   const page = usePage();
   const props = page.props || {};
@@ -91,7 +92,8 @@ export default function RequestHistoryDrawer({
       setError(null);
 
       try {
-        const res = await fetch(historyRoute().url, {
+        const options = historyQuery ? { query: { origem: historyQuery } } : {};
+        const res = await fetch(historyRoute(options).url, {
           headers: { Accept: 'application/json' },
           credentials: 'same-origin',
         });
@@ -121,7 +123,7 @@ export default function RequestHistoryDrawer({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, historyQuery]);
 
   // O contador de pendentes foi removido por decisão: o botão não mostra mais badge.
 

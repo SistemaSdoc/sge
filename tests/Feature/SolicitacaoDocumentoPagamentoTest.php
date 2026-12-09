@@ -27,6 +27,10 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 
+beforeEach(fn () => prepareSolicitacaoDocumentoTestTenant($this));
+
+afterEach(fn () => cleanupSolicitacaoDocumentoTestTenant($this));
+
 it('secretaria can mark a solicitacao as paid and student receives notification', function () {
     $colegio = Instituicao::create([
         'nome' => 'Colégio Pagamento',
@@ -74,7 +78,7 @@ it('secretaria can mark a solicitacao as paid and student receives notification'
         'estado_pagamento' => 'pendente',
     ]);
 
-    $role = Role::firstOrCreate(['name' => 'Secretaria']);
+    $role = Role::findOrCreate('Secretaria', 'tenant');
 
     $user = User::factory()->create([
         'nome' => 'Secretaria CO',
@@ -129,7 +133,7 @@ it('institute can manually confirm payment for its own certificate request', fun
         'email' => 'director-instituto-pagamento@example.com',
         'instituicao_id' => $instituto->id,
     ]);
-    $user->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
 
     $this->actingAs($user)
         ->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/marcar-pago')
@@ -171,7 +175,7 @@ it('institute cannot manually confirm payment for a college request', function (
         'email' => 'director-instituto-tutor@example.com',
         'instituicao_id' => $instituto->id,
     ]);
-    $user->assignRole(Role::firstOrCreate(['name' => 'Director']));
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
 
     $this->actingAs($user)
         ->post('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/marcar-pago')
@@ -275,7 +279,7 @@ it('allows a previously paid document fee to be used for a new request', functio
     $secretaria = User::factory()->create([
         'instituicao_id' => $colegio->id,
     ]);
-    $secretaria->assignRole(Role::firstOrCreate(['name' => 'Secretaria']));
+    $secretaria->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
     Notification::fake();
     $recibo = Mockery::mock(GerarRecibo::class);
     $recibo->shouldReceive('handle')->twice()->andReturn('recibos/teste.pdf');
@@ -374,7 +378,7 @@ it('blocks creating a second active request for the same document type', functio
         'email' => 'aluno-duplicado@example.com',
         'instituicao_id' => $colegio->id,
     ]);
-    $alunoUser->assignRole('Aluno');
+    $alunoUser->assignRole(Role::findOrCreate('Aluno', 'tenant'));
 
     $curso = Curso::create(['nome' => 'Curso Duplicado', 'duracao_anos' => 3, 'descricao' => 'dup', 'status' => 1]);
     $instituicaoCurso = InstituicaoCurso::create(['curso_id' => $curso->id, 'instituicao_id' => $colegio->id, 'duracao_anos' => 3]);

@@ -31,9 +31,7 @@ class DocumentosNavigationService
             'colegio' => [
                 ['key' => 'colegio', 'label' => 'Pedidos de documentos', 'href' => route('tenant.dashboard.solicitacoes-documentos.colegio.index')],
             ],
-            'instituto' => [
-                ['key' => 'tutela', 'label' => 'Pedidos da tutela', 'href' => route('tenant.dashboard.solicitacoes-documentos.tutela.index')],
-            ],
+            'instituto' => [],
             default => [],
         };
 

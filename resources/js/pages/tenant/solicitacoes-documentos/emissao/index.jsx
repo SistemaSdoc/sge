@@ -17,6 +17,7 @@ import TablePagination from '@/components/table-pagination';
 import { TableSearch } from '@/components/table-search';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import PedidoDialog from '@/components/solicitacoes-documentos/pedido-dialog';
 import {
   Card,
   CardDescription,
@@ -51,6 +52,10 @@ import { useDialog } from '@/hooks/use-dialog';
 import { resolveSolicitacaoStatusTutela } from '@/utils/solicitacao-documento-status';
 
 const POR_PAGINA = 10;
+
+// A instituição tutora (o próprio instituto) é sempre a primeira do select
+// e a que vem seleccionada, como na emissão directa.
+const CHAVE_PROPRIA = 'proprio';
 
 // Os mesmos estados para pedidos de colégios e pedidos internos.
 const ESTADOS = {
@@ -166,6 +171,14 @@ const estadoDe = (pedido) => {
 
 const timestamp = (pedido) => Date.parse(pedido.created_at_iso ?? '') || 0;
 
+const nomeOrigem = (pedido) =>
+  pedido.origem ??
+  (eEspelho(pedido) ? 'Colégio tutelado' : 'Próprio instituto');
+
+// A que instituição pertence o pedido: ao próprio instituto ou a um colégio tutelado.
+const chaveOrigem = (pedido) =>
+  eEspelho(pedido) ? `colegio:${pedido.tenant_origem_id}` : CHAVE_PROPRIA;
+
 const mensagemErro = (err) =>
   Object.values(err || {})
     .flat()
@@ -224,8 +237,9 @@ export default function EmissaoSolicitacoesDocumentosPage() {
   const {
     solicitacoes = [],
     instituicao_tipo: instituicaoTipo,
+    instituicoes_tuteladas_filtro: instituicoesTuteladasFiltro = [],
     cursos_tutelados_filtro = [],
-    ver = null,
+    cursos_instituicao_filtro: cursosInstituicaoFiltro = [],
     navegacao_documentos = [],
   } = usePage().props;
   const { confirm } = useDialog();
@@ -238,7 +252,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
     pesquisa: '',
     tipo: 'todos',
     estado: 'todos',
-    origem: 'todos',
+    origem: CHAVE_PROPRIA,
     curso: 'todos',
   });
 
@@ -247,9 +261,14 @@ export default function EmissaoSolicitacoesDocumentosPage() {
     setPagina(1);
   };
 
-  // Ao mudar de origem, o curso volta a "todos".
+  // Ao mudar de instituição, o curso e o tipo voltam a "todos".
   const escolherOrigem = (origem) =>
-    atualizarFiltros({ origem, curso: 'todos' });
+    atualizarFiltros({
+      origem,
+      curso: 'todos',
+      tipo: 'todos',
+      estado: 'todos',
+    });
 
   const nomesCursos = useMemo(
     () =>
@@ -260,54 +279,133 @@ export default function EmissaoSolicitacoesDocumentosPage() {
   );
 
   const nomeCurso = (pedido) =>
-    pedido.curso_nome ??
-    nomesCursos.get(String(pedido.curso_tutelado_shared_id)) ??
+    pedido.curso_nome ||
+    nomesCursos.get(String(pedido.curso_tutelado_shared_id)) ||
     '—';
 
-  const nomeOrigem = (pedido) =>
-    pedido.origem ?? (eEspelho(pedido) ? '—' : 'Própria instituição');
-
-  // O que precisa de emissão sobe para o topo; a ordem por data mantém-se.
+  // Ordem estável: mais recentes primeiro. O estado NÃO decide a posição, para uma
+  // linha não saltar de sítio quando se aprova, se confirma o pagamento ou se emite.
   const pedidos = useMemo(
-    () =>
-      [...solicitacoes].sort(
-        (a, b) =>
-          ORDEM.indexOf(estadoDe(a)) - ORDEM.indexOf(estadoDe(b)) ||
-          timestamp(b) - timestamp(a),
-      ),
+    () => [...solicitacoes].sort((a, b) => timestamp(b) - timestamp(a)),
     [solicitacoes],
   );
 
-  const contagem = pedidos.reduce((acc, pedido) => {
+  // O que este utilizador pode fazer em cada pedido.
+  const permissoes = (pedido) => ({
+    decisao: Boolean(pedido.can_decidir),
+    pagamento:
+      instituicaoTipo === 'instituto' &&
+      Boolean(pedido.can_marcar_pago) &&
+      pedido.status === 'aprovado' &&
+      pedido.estado_pagamento !== 'pago',
+    emitir: podeEmitir(pedido),
+    devolver: podeDevolver(pedido),
+    levantar: podeLevantar(pedido),
+  });
+
+  const temAccao = (pedido) => {
+    const p = permissoes(pedido);
+
+    return p.decisao || p.pagamento || p.emitir || p.devolver || p.levantar;
+  };
+
+  // ─── Instituições (a tutora primeiro) e cursos ─────────────────────────────
+  const nomeProprio =
+    pedidos.find((pedido) => !eEspelho(pedido))?.origem ?? 'Próprio instituto';
+
+  const colegios = new Map(
+    instituicoesTuteladasFiltro.map((instituicao) => [
+      `colegio:${instituicao.id}`,
+      { chave: `colegio:${instituicao.id}`, nome: instituicao.nome },
+    ]),
+  );
+  pedidos.filter(eEspelho).forEach((pedido) => {
+    const chave = chaveOrigem(pedido);
+    if (!colegios.has(chave)) {
+      colegios.set(chave, { chave, nome: nomeOrigem(pedido) });
+    }
+  });
+
+  const instituicoes = [
+    { chave: CHAVE_PROPRIA, nome: nomeProprio, tutora: true },
+    ...[...colegios.values()].sort((a, b) => a.nome.localeCompare(b.nome)),
+  ];
+
+  // Quantos pedidos precisam de acção em cada instituição (para não escondê-los).
+  const porTratar = pedidos.reduce((acc, pedido) => {
+    if (temAccao(pedido)) {
+      const chave = chaveOrigem(pedido);
+      acc[chave] = (acc[chave] ?? 0) + 1;
+    }
+
+    return acc;
+  }, {});
+
+  const origemActiva = instituicoes.some((i) => i.chave === filtros.origem)
+    ? filtros.origem
+    : CHAVE_PROPRIA;
+
+  const instituicaoActiva = instituicoes.find(
+    (instituicao) => instituicao.chave === origemActiva,
+  );
+  const origemHistorico =
+    origemActiva === CHAVE_PROPRIA
+      ? CHAVE_PROPRIA
+      : origemActiva.slice('colegio:'.length);
+
+  const daOrigem = pedidos.filter(
+    (pedido) => chaveOrigem(pedido) === origemActiva,
+  );
+
+  const cursosDoCatalogo =
+    origemActiva === CHAVE_PROPRIA
+      ? cursosInstituicaoFiltro.map((curso) => ({
+          value: `local:${curso.id}`,
+          nome: curso.nome,
+        }))
+      : cursos_tutelados_filtro
+          .filter((curso) => String(curso.tenant_id) === origemHistorico)
+          .map((curso) => ({
+            value: `shared:${curso.id}`,
+            nome: curso.nome,
+          }));
+  const cursosDosPedidos = daOrigem.map((pedido) => {
+    const nome = nomeCurso(pedido);
+    const value = pedido.curso_tutelado_id
+      ? `local:${pedido.curso_tutelado_id}`
+      : pedido.curso_tutelado_shared_id
+        ? `shared:${pedido.curso_tutelado_shared_id}`
+        : nome && nome !== '—'
+          ? `nome:${nome}`
+          : null;
+
+    return value ? { value, nome } : null;
+  });
+  const cursosUnicos = new Map(
+    [...cursosDoCatalogo, ...cursosDosPedidos]
+      .filter((curso) => curso?.nome && curso.nome !== '—')
+      .map((curso) => [curso.value, curso]),
+  );
+  const cursos = [...cursosUnicos.values()].sort((a, b) =>
+    a.nome.localeCompare(b.nome),
+  );
+  const cursoActivo = cursos.some((curso) => curso.value === filtros.curso)
+    ? filtros.curso
+    : 'todos';
+
+  const tipos = [
+    ...new Set(daOrigem.map((pedido) => pedido.tipo_label).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b));
+
+  const contagem = daOrigem.reduce((acc, pedido) => {
     const estado = estadoDe(pedido);
     acc[estado] = (acc[estado] ?? 0) + 1;
 
     return acc;
   }, {});
 
-  const origens = [
-    ...new Set(pedidos.map(nomeOrigem).filter((nome) => nome && nome !== '—')),
-  ].sort((a, b) => a.localeCompare(b));
-
-  const tipos = [
-    ...new Set(pedidos.map((pedido) => pedido.tipo_label).filter(Boolean)),
-  ].sort((a, b) => a.localeCompare(b));
-
-  // Os cursos oferecidos dependem da origem escolhida.
-  const cursos = [
-    ...new Set(
-      pedidos
-        .filter(
-          (pedido) =>
-            filtros.origem === 'todos' || nomeOrigem(pedido) === filtros.origem,
-        )
-        .map(nomeCurso)
-        .filter((nome) => nome !== '—'),
-    ),
-  ].sort((a, b) => a.localeCompare(b));
-
   const termo = filtros.pesquisa.trim().toLowerCase();
-  const filtrados = pedidos.filter((pedido) => {
+  const filtrados = daOrigem.filter((pedido) => {
     if (filtros.tipo !== 'todos' && pedido.tipo_label !== filtros.tipo) {
       return false;
     }
@@ -316,11 +414,13 @@ export default function EmissaoSolicitacoesDocumentosPage() {
       return false;
     }
 
-    if (filtros.origem !== 'todos' && nomeOrigem(pedido) !== filtros.origem) {
-      return false;
-    }
+    const cursoPedido = pedido.curso_tutelado_id
+      ? `local:${pedido.curso_tutelado_id}`
+      : pedido.curso_tutelado_shared_id
+        ? `shared:${pedido.curso_tutelado_shared_id}`
+        : `nome:${nomeCurso(pedido)}`;
 
-    if (filtros.curso !== 'todos' && nomeCurso(pedido) !== filtros.curso) {
+    if (cursoActivo !== 'todos' && cursoPedido !== cursoActivo) {
       return false;
     }
 
@@ -342,8 +442,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
   const filtrosAtivos =
     filtros.tipo !== 'todos' ||
     filtros.estado !== 'todos' ||
-    filtros.origem !== 'todos' ||
-    filtros.curso !== 'todos' ||
+    cursoActivo !== 'todos' ||
     Boolean(termo);
 
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
@@ -468,26 +567,13 @@ export default function EmissaoSolicitacoesDocumentosPage() {
 
   // Na tabela: só a acção do passo seguinte. No modal: todas.
   function renderAcoes(pedido, completo = false) {
-    const decisaoPermitida = Boolean(pedido.can_decidir);
-    const pagamentoPermitido =
-      instituicaoTipo === 'instituto' &&
-      pedido.can_marcar_pago &&
-      pedido.status === 'aprovado' &&
-      pedido.estado_pagamento !== 'pago';
-    const emitirPermitido = podeEmitir(pedido);
-    const devolverPermitido = podeDevolver(pedido);
-    const levantarPermitido = podeLevantar(pedido);
+    const permitido = permissoes(pedido);
     const pendencia = pendenciaDe(pedido);
 
-    if (
-      !emitirPermitido &&
-      !decisaoPermitida &&
-      !pagamentoPermitido &&
-      !devolverPermitido &&
-      !levantarPermitido &&
-      !(completo && pedido.pdf_url)
-    ) {
-      return <span className="text-xs text-muted-foreground">—</span>;
+    if (!temAccao(pedido) && !(completo && pedido.pdf_url)) {
+      return completo ? (
+        <p className="text-sm text-muted-foreground">Sem acções pendentes.</p>
+      ) : null;
     }
 
     const tamanho = completo ? 'sm' : 'xs';
@@ -498,7 +584,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
         className={`flex flex-wrap gap-1 ${completo ? '' : 'justify-end'}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {decisaoPermitida && (
+        {permitido.decisao && (
           <>
             <Button
               type="button"
@@ -520,7 +606,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           </>
         )}
 
-        {pagamentoPermitido && (
+        {permitido.pagamento && (
           <Button
             type="button"
             size={tamanho}
@@ -532,7 +618,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           </Button>
         )}
 
-        {emitirPermitido && (
+        {permitido.emitir && (
           <Button
             type="button"
             size={tamanho}
@@ -550,7 +636,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           </Button>
         )}
 
-        {devolverPermitido && completo && (
+        {permitido.devolver && completo && (
           <Button
             type="button"
             size={tamanho}
@@ -564,7 +650,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           </Button>
         )}
 
-        {levantarPermitido && (
+        {permitido.levantar && (
           <Button
             type="button"
             size={tamanho}
@@ -592,6 +678,13 @@ export default function EmissaoSolicitacoesDocumentosPage() {
   }
 
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+  const totalPorTratar = pedidos.filter(temAccao).length;
+  const descricaoPagina =
+    totalPorTratar === 0
+      ? 'Está tudo em dia.'
+      : `Tens ${plural(totalPorTratar, 'pedido', 'pedidos')} à espera de uma acção tua.`;
+
   const partesResumo = [
     contagem.aguarda_decisao > 0 &&
       `${contagem.aguarda_decisao} a aguardar decisão`,
@@ -606,27 +699,66 @@ export default function EmissaoSolicitacoesDocumentosPage() {
       ),
   ].filter(Boolean);
   const resumo = partesResumo.length
-    ? `Pedidos de colégios e do próprio instituto: ${partesResumo.join(' · ')}.`
-    : 'Pedidos de colégios e do próprio instituto. Não há nada por tratar.';
+    ? `${partesResumo.join(' · ')}.`
+    : 'Não há nada por tratar nesta instituição.';
 
   const estadoDetalhe = pedidoDetalhe ? estadoDe(pedidoDetalhe) : null;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+    <div className="mx-auto w-full max-w-7xl space-y-4 p-4 md:p-6">
       <Head title="Pedidos para emitir" />
 
       <DocumentosHeader
         title="Pedidos para emitir"
-        description="Emita os documentos pedidos pelos colégios e pelo próprio instituto."
+        description={descricaoPagina}
         links={navegacao_documentos}
         action={
           <RequestHistoryDrawer
             viewType="received"
-            items={ver === 'historico' ? solicitacoes : undefined}
+            historyQuery={origemHistorico}
             topAction
           />
         }
       >
+        <Select
+          value={origemActiva}
+          onValueChange={escolherOrigem}
+          disabled={instituicoes.length <= 1}
+        >
+          <SelectTrigger className="w-full sm:w-56" aria-label="Instituição">
+            <SelectValue>{instituicaoActiva?.nome}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {instituicoes.map((instituicao) => (
+              <SelectItem key={instituicao.chave} value={instituicao.chave}>
+                {instituicao.nome}
+                {instituicao.tutora ? ' (tutora)' : ''}
+                {porTratar[instituicao.chave] > 0
+                  ? ` · ${porTratar[instituicao.chave]} a tratar`
+                  : ''}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={cursoActivo}
+          onValueChange={(curso) => atualizarFiltros({ curso })}
+          disabled={cursos.length === 0}
+        >
+          <SelectTrigger className="w-full sm:w-56" aria-label="Curso">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os cursos</SelectItem>
+            {cursos.map((curso) => (
+              <SelectItem key={curso.value} value={curso.value}>
+                {curso.nome}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
         <Select
           value={filtros.tipo}
           onValueChange={(tipo) => atualizarFiltros({ tipo })}
@@ -640,42 +772,6 @@ export default function EmissaoSolicitacoesDocumentosPage() {
             {tipos.map((tipo) => (
               <SelectItem key={tipo} value={tipo}>
                 {tipo}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={filtros.origem}
-          onValueChange={escolherOrigem}
-          disabled={origens.length <= 1}
-        >
-          <SelectTrigger className="w-full sm:w-56" aria-label="Instituição">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todas as instituições</SelectItem>
-            {origens.map((origem) => (
-              <SelectItem key={origem} value={origem}>
-                {origem}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={filtros.curso}
-          onValueChange={(curso) => atualizarFiltros({ curso })}
-          disabled={cursos.length === 0}
-        >
-          <SelectTrigger className="w-full sm:w-56" aria-label="Curso">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos os cursos</SelectItem>
-            {cursos.map((curso) => (
-              <SelectItem key={curso} value={curso}>
-                {curso}
               </SelectItem>
             ))}
           </SelectContent>
@@ -721,8 +817,8 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           <EmptyState
             variant="table"
             title={
-              pedidos.length === 0
-                ? 'Nenhum pedido para emitir'
+              daOrigem.length === 0
+                ? 'Nenhum pedido nesta instituição'
                 : 'Nenhum pedido encontrado'
             }
             description={
@@ -737,7 +833,6 @@ export default function EmissaoSolicitacoesDocumentosPage() {
               <TableRow className="bg-muted/72">
                 <TableHead className="px-4">Aluno</TableHead>
                 <TableHead>Documento</TableHead>
-                {origens.length > 1 && <TableHead>Instituição</TableHead>}
                 <TableHead>Estado</TableHead>
                 <TableHead>Pedido em</TableHead>
                 <TableHead className="px-4 text-right">Acções</TableHead>
@@ -745,55 +840,66 @@ export default function EmissaoSolicitacoesDocumentosPage() {
             </TableHeader>
 
             <TableBody>
-              {visiveis.map((pedido) => (
-                <TableRow
-                  key={pedido.id}
-                  className="hover:cursor-pointer"
-                  onClick={() => setPedidoDetalhe(pedido)}
-                >
-                  <TableCell className="max-w-60 px-4">
-                    <p className="truncate font-medium">
-                      {pedido.aluno ?? 'Aluno'}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {pedido.numero_estudante ?? 'Sem nº de estudante'}
-                    </p>
-                  </TableCell>
+              {visiveis.map((pedido) => {
+                const curso = nomeCurso(pedido);
 
-                  <TableCell>
-                    <p className="font-medium">{pedido.tipo_label}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {pedido.numero_processo ?? 'Processo a gerar'}
-                    </p>
-                  </TableCell>
+                return (
+                  <TableRow
+                    key={pedido.id}
+                    className="hover:cursor-pointer"
+                    onClick={() => setPedidoDetalhe(pedido)}
+                  >
+                    <TableCell className="max-w-60 px-4">
+                      <p className="truncate font-medium">
+                        {pedido.aluno ?? 'Aluno'}
+                      </p>
+                      {pedido.numero_estudante && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          {pedido.numero_estudante}
+                        </p>
+                      )}
+                    </TableCell>
 
-                  {origens.length > 1 && (
-                    <TableCell className="max-w-56">
-                      <p className="truncate">{nomeOrigem(pedido)}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {nomeCurso(pedido)}
+                    <TableCell>
+                      <p className="font-medium">{pedido.tipo_label}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {pedido.numero_processo ?? 'Processo a gerar'}
                       </p>
                     </TableCell>
-                  )}
 
-                  <TableCell>
-                    <Estado estado={estadoDe(pedido)} />
-                    {podeEmitir(pedido) && pendenciaDe(pedido) && (
-                      <p className="mt-1 text-xs text-red-600">
-                        {pendenciaDe(pedido)}
-                      </p>
-                    )}
-                  </TableCell>
+                    <TableCell>
+                      <Estado estado={estadoDe(pedido)} />
+                      {podeEmitir(pedido) && pendenciaDe(pedido) && (
+                        <p className="mt-1 text-xs text-red-600">
+                          {pendenciaDe(pedido)}
+                        </p>
+                      )}
+                    </TableCell>
 
-                  <TableCell className="text-muted-foreground">
-                    {pedido.created_at ?? '—'}
-                  </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {pedido.created_at ?? '—'}
+                    </TableCell>
 
-                  <TableCell className="px-4 text-right">
-                    {renderAcoes(pedido)}
-                  </TableCell>
-                </TableRow>
-              ))}
+                    <TableCell className="px-4 text-right">
+                      <div
+                        className="flex flex-wrap justify-end gap-1"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          className="text-[10px]"
+                          onClick={() => setPedidoDetalhe(pedido)}
+                        >
+                          Ver detalhes
+                        </Button>
+                        {renderAcoes(pedido)}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}
@@ -805,85 +911,37 @@ export default function EmissaoSolicitacoesDocumentosPage() {
       </Card>
 
       {/* ─── Detalhes do pedido ─────────────────────────────────────────── */}
-      <Dialog
-        open={Boolean(pedidoDetalhe)}
-        onOpenChange={(aberto) => {
-          if (!aberto) {
-            fecharDetalhe();
+      {pedidoDetalhe && (
+        <PedidoDialog
+          pedido={pedidoDetalhe}
+          onClose={fecharDetalhe}
+          estado={<Estado estado={estadoDetalhe} />}
+          nota={ESTADOS[estadoDetalhe].mensagem}
+          passos={
+            PASSOS_FEITOS[estadoDetalhe] ? (
+              <Passos estado={estadoDetalhe} />
+            ) : null
           }
-        }}
-      >
-        {pedidoDetalhe && (
-          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
-            <DialogHeader>
-              <DialogTitle>{pedidoDetalhe.tipo_label}</DialogTitle>
-              <DialogDescription>
-                Pedido de {pedidoDetalhe.aluno ?? 'aluno'} · processo{' '}
-                {pedidoDetalhe.numero_processo ?? 'a gerar'}
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3 border bg-muted/30 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Estado estado={estadoDetalhe} />
-                <span className="text-xs text-muted-foreground">
-                  {ESTADOS[estadoDetalhe].mensagem}
-                </span>
-              </div>
-              {PASSOS_FEITOS[estadoDetalhe] && (
-                <Passos estado={estadoDetalhe} />
-              )}
-              {podeEmitir(pedidoDetalhe) && pendenciaDe(pedidoDetalhe) && (
-                <p className="text-xs text-red-600">
-                  Não é possível emitir: {pendenciaDe(pedidoDetalhe)}
-                </p>
-              )}
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Campo rotulo="Aluno">
-                <span className="font-medium">
-                  {pedidoDetalhe.aluno ?? 'Aluno'}
-                </span>
-                {pedidoDetalhe.numero_estudante && (
-                  <span className="text-muted-foreground">
-                    {' '}
-                    · {pedidoDetalhe.numero_estudante}
-                  </span>
-                )}
-              </Campo>
-              <Campo rotulo="Instituição">{nomeOrigem(pedidoDetalhe)}</Campo>
-              <Campo rotulo="Curso">{nomeCurso(pedidoDetalhe)}</Campo>
-              <Campo rotulo="Pedido em">
-                {pedidoDetalhe.created_at ?? '—'}
-              </Campo>
-              {pedidoDetalhe.data_emissao && (
-                <Campo rotulo="Emitido em">{pedidoDetalhe.data_emissao}</Campo>
-              )}
-              {pedidoDetalhe.data_levantamento && (
-                <Campo rotulo="Levantado em">
-                  {pedidoDetalhe.data_levantamento}
-                </Campo>
-              )}
-              <Campo rotulo="Motivo" className="sm:col-span-2">
-                {pedidoDetalhe.motivo ?? '—'}
-              </Campo>
-              {pedidoDetalhe.observacoes && (
-                <Campo rotulo="Observações" className="sm:col-span-2">
-                  {pedidoDetalhe.observacoes}
-                </Campo>
-              )}
-              {pedidoDetalhe.motivo_devolucao_tutela && (
-                <Campo rotulo="Motivo da devolução" className="sm:col-span-2">
-                  {pedidoDetalhe.motivo_devolucao_tutela}
-                </Campo>
-              )}
-            </div>
-
-            {renderAcoes(pedidoDetalhe, true)}
-          </DialogContent>
-        )}
-      </Dialog>
+          aviso={
+            podeEmitir(pedidoDetalhe) && pendenciaDe(pedidoDetalhe)
+              ? `Não é possível emitir: ${pendenciaDe(pedidoDetalhe)}`
+              : null
+          }
+          instituicao={nomeOrigem(pedidoDetalhe)}
+          curso={nomeCurso(pedidoDetalhe)}
+          extras={[
+            { rotulo: 'Emitido em', valor: pedidoDetalhe.data_emissao },
+            { rotulo: 'Levantado em', valor: pedidoDetalhe.data_levantamento },
+            {
+              rotulo: 'Motivo da devolução',
+              valor: pedidoDetalhe.motivo_devolucao_tutela,
+              largo: true,
+            },
+          ]}
+        >
+          {renderAcoes(pedidoDetalhe, true)}
+        </PedidoDialog>
+      )}
 
       {/* ─── Devolver ao colégio ────────────────────────────────────────── */}
       <Dialog

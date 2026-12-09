@@ -234,8 +234,8 @@ export default function ColegioSolicitacoesDocumentosPage() {
     const pelaTutela = emitidoPelaTutela(solicitacao);
     const isResponsible = Boolean(
       solicitacao.can_marcar_pago ||
-        solicitacao.can_marcar_pronto ||
-        solicitacao.can_marcar_levantado,
+      solicitacao.can_marcar_pronto ||
+      solicitacao.can_marcar_levantado,
     );
     const accoes = [];
 
@@ -640,6 +640,26 @@ export default function ColegioSolicitacoesDocumentosPage() {
                         >
                           Ver detalhes
                         </Button>
+                        {pedido.pdf_url && (
+                          <Button
+                            asChild
+                            size="xs"
+                            variant="outline"
+                            className="gap-1 text-[10px]"
+                          >
+                            <a
+                              href={pedido.pdf_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              download
+                              aria-label="Descarregar certificado emitido"
+                              title="Descarregar documento emitido"
+                            >
+                              <Download className="size-3" />
+                              PDF
+                            </a>
+                          </Button>
+                        )}
                         {accoes.slice(0, 2).map((accao) => (
                           <BotaoAccao key={accao.chave} accao={accao} />
                         ))}

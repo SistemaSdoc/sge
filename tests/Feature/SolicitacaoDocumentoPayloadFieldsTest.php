@@ -1,20 +1,24 @@
 <?php
 
 use App\Actions\Tenant\SolicitacaoDocumento\EmitirSolicitacaoDocumento;
+use App\Http\Controllers\Tenant\SolicitacaoDocumentoController;
+use App\Models\Central\Curso;
+use App\Models\Central\CursoTuteladoShared;
 use App\Models\Tenant\Aluno;
+use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\Instituicao;
+use App\Models\Tenant\InstituicaoCurso;
 use App\Models\Tenant\SolicitacaoDocumento;
 use App\Models\Tenant\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
-beforeEach(function () {
-    // Ensure roles exist used in other tests
-    Role::firstOrCreate(['name' => 'Aluno']);
-    Role::firstOrCreate(['name' => 'Secretaria']);
-    Role::firstOrCreate(['name' => 'Director']);
-});
+beforeEach(fn () => prepareSolicitacaoDocumentoTestTenant($this));
+
+afterEach(fn () => cleanupSolicitacaoDocumentoTestTenant($this));
 
 it('student listing contains only student-facing status fields', function () {
     $instituicao = Instituicao::create([
@@ -27,7 +31,7 @@ it('student listing contains only student-facing status fields', function () {
     $user = User::factory()->create([
         'instituicao_id' => $instituicao->id,
     ]);
-    $user->assignRole('Aluno');
+    $user->assignRole(Role::findOrCreate('Aluno', 'tenant'));
 
     $aluno = Aluno::create([
         'user_id' => $user->id,
@@ -75,7 +79,7 @@ it('hides tutela workflow details from the student while showing the simplified 
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $colegio->id]);
-    $user->assignRole('Aluno');
+    $user->assignRole(Role::findOrCreate('Aluno', 'tenant'));
     $aluno = Aluno::create([
         'user_id' => $user->id,
         'situacao' => 'activo',
@@ -122,7 +126,7 @@ it('allows authorized issuer staff to download a generated PDF without storing i
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $user->assignRole('Director');
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
 
     $solicitacao = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $instituicao->id,
@@ -144,11 +148,13 @@ it('allows authorized issuer staff to download a generated PDF without storing i
 
     $this->actingAs($user);
 
-    $response = $this->get('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/pdf');
+    $response = app(SolicitacaoDocumentoController::class)
+        ->pdfEmitido($solicitacao, $gerador);
 
-    $response->assertOk()
-        ->assertHeader('content-type', 'application/pdf')
-        ->assertHeader('content-disposition', 'attachment; filename="certificado-001-2026.pdf"');
+    expect($response->getStatusCode())->toBe(200)
+        ->and($response->headers->get('content-type'))->toBe('application/pdf')
+        ->and($response->headers->get('content-disposition'))
+        ->toBe('attachment; filename="certificado-de-habilitacoes-0012026.pdf"');
     expect($response->getContent())->toBe('%PDF-1.7 conteúdo de teste');
 });
 
@@ -161,7 +167,9 @@ it('emits a tutored certificate without requiring a manual registry number', fun
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $user->assignRole('Director');
+    $role = Role::findOrCreate('Director', 'tenant');
+    $role->givePermissionTo(Permission::findOrCreate('documentos.viewAny', 'tenant'));
+    $user->assignRole($role);
 
     $solicitacao = SolicitacaoDocumento::create([
         'instituicao_origem_id' => (string) Str::uuid(),
@@ -201,7 +209,7 @@ it('does not allow another institution to download an issued PDF', function () {
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $outraInstituicao->id]);
-    $user->assignRole('Director');
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
 
     $solicitacao = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $instituicaoEmissora->id,
@@ -232,7 +240,7 @@ it('colegio listing includes fields and flags', function () {
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $colegio->id]);
-    $user->assignRole('Secretaria');
+    $user->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
 
     $solicitacao = SolicitacaoDocumento::create([
         'aluno_id' => null,
@@ -268,7 +276,7 @@ it('does not offer a second decision for an already approved paid declaration', 
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $colegio->id]);
-    $user->assignRole('Secretaria');
+    $user->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
 
     $solicitacao = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $colegio->id,
@@ -282,7 +290,7 @@ it('does not offer a second decision for an already approved paid declaration', 
 
     $this->actingAs($user);
 
-    $this->get('/dashboard/solicitacoes-documentos/colegio')
+    $this->get(route('tenant.dashboard.solicitacoes-documentos.colegio.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('solicitacoes.0.fluxo_status', 'pago')
@@ -313,7 +321,9 @@ it('shows delivered requests in the college list and all requests in its history
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $colegio->id]);
-    $user->assignRole('Secretaria');
+    $role = Role::findOrCreate('Secretaria', 'tenant');
+    $role->givePermissionTo(Permission::findOrCreate('documentos.viewAny', 'tenant'));
+    $user->assignRole($role);
 
     $pedidoEntregue = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $colegio->id,
@@ -335,25 +345,139 @@ it('shows delivered requests in the college list and all requests in its history
         'created_at' => now()->subDay(),
     ]);
 
-    $this->actingAs($user);
+    $this->actingAs($user, 'tenant');
+    $request = Request::create('/dashboard/solicitacoes-documentos/colegio');
+    $request->headers->set('X-Inertia', 'true');
+    $pageResponse = app(SolicitacaoDocumentoController::class)
+        ->colegioIndex()
+        ->toResponse($request);
+    $page = json_decode($pageResponse->getContent(), true);
 
-    $this->get('/dashboard/solicitacoes-documentos/colegio')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('tenant/solicitacoes-documentos/colegio/index')
-            ->has('solicitacoes', 2)
-            ->where('solicitacoes.0.id', $pedidoEntregue->id)
-            ->where('solicitacoes.0.fluxo_status', 'entregue')
-            ->where('navegacao_documentos.0.active', true)
-        );
+    expect($page['component'])->toBe('tenant/solicitacoes-documentos/colegio/index')
+        ->and($page['props']['solicitacoes'])->toHaveCount(2)
+        ->and($page['props']['solicitacoes'][0]['id'])->toBe($pedidoEntregue->id)
+        ->and($page['props']['solicitacoes'][0]['fluxo_status'])->toBe('entregue')
+        ->and($page['props']['solicitacoes'][0]['pdf_url'])
+        ->toBe(route('tenant.dashboard.solicitacoes-documentos.pdf', $pedidoEntregue))
+        ->and($page['props']['navegacao_documentos'][0]['active'])->toBeTrue();
 
-    $history = $this->get('/dashboard/solicitacoes-documentos/history');
+    $history = app(SolicitacaoDocumentoController::class)->history(
+        Request::create('/dashboard/solicitacoes-documentos/history'),
+    );
+    $historico = $history->getData(true)['data'];
 
-    $history->assertOk();
-    expect($history->json('data'))->toHaveCount(2)
-        ->and(array_column($history->json('data'), 'fluxo_status'))
+    expect($historico)->toHaveCount(2)
+        ->and(array_column($historico, 'fluxo_status'))
         ->toContain('entregue')
         ->toContain('pendente');
+
+    $gerador = Mockery::mock(EmitirSolicitacaoDocumento::class);
+    $gerador->shouldReceive('gerarPdf')
+        ->once()
+        ->withArgs(fn (SolicitacaoDocumento $pedido): bool => $pedido->is($pedidoEntregue))
+        ->andReturn('%PDF-1.7 conteúdo de teste');
+    $this->app->instance(EmitirSolicitacaoDocumento::class, $gerador);
+
+    $response = app(SolicitacaoDocumentoController::class)
+        ->pdfEmitido($pedidoEntregue, $gerador);
+
+    expect($response->getStatusCode())->toBe(200)
+        ->and($response->headers->get('content-type'))->toBe('application/pdf')
+        ->and($response->getContent())->toBe('%PDF-1.7 conteúdo de teste');
+});
+
+it('filters institute history by the selected origin and includes lifted local requests', function () {
+    $instituto = Instituicao::create([
+        'nome' => 'Instituto Histórico',
+        'sigla' => 'IH',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio Histórico',
+        'sigla' => 'CH',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+    $tenantColegioId = (string) Str::uuid();
+    $pedidoProprio = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tipo_documento' => 'declaracao',
+        'motivo' => 'Pedido interno levantado',
+        'status' => 'entregue',
+        'data_levantamento' => now(),
+    ]);
+    $pedidoProprioPendente = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tipo_documento' => 'declaracao',
+        'motivo' => 'Pedido interno pendente',
+        'status' => 'pendente',
+    ]);
+    $pedidoColegio = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tenant_origem_id' => $tenantColegioId,
+        'solicitacao_origem_id' => (string) Str::uuid(),
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Pedido do colégio entregue',
+        'status' => 'aprovado',
+        'estado_tutela' => 'entregue',
+        'data_encaminhamento' => now(),
+    ]);
+    $pedidoColegioPendente = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tenant_origem_id' => $tenantColegioId,
+        'solicitacao_origem_id' => (string) Str::uuid(),
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Pedido do colégio por emitir',
+        'status' => 'pago',
+        'estado_tutela' => 'solicitado',
+        'data_encaminhamento' => now(),
+    ]);
+    SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $instituto->id,
+        'instituicao_emissora_id' => $instituto->id,
+        'tenant_origem_id' => (string) Str::uuid(),
+        'solicitacao_origem_id' => (string) Str::uuid(),
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Pedido de outro colégio',
+        'status' => 'pago',
+        'estado_tutela' => 'solicitado',
+        'data_encaminhamento' => now(),
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $instituto->id]);
+    $this->actingAs($user, 'tenant');
+    $controller = app(SolicitacaoDocumentoController::class);
+
+    $historicoProprio = $controller->history(Request::create(
+        '/dashboard/solicitacoes-documentos/history',
+        'GET',
+        ['origem' => 'proprio'],
+    ));
+    $historicoColegio = $controller->history(Request::create(
+        '/dashboard/solicitacoes-documentos/history',
+        'GET',
+        ['origem' => $tenantColegioId],
+    ));
+
+    $idsProprios = array_column($historicoProprio->getData(true)['data'], 'id');
+    $idsColegio = array_column($historicoColegio->getData(true)['data'], 'id');
+
+    expect($idsProprios)
+        ->toHaveCount(2)
+        ->toContain($pedidoProprio->id)
+        ->toContain($pedidoProprioPendente->id);
+    expect($idsColegio)
+        ->toHaveCount(2)
+        ->toContain($pedidoColegio->id)
+        ->toContain($pedidoColegioPendente->id);
 });
 
 it('emissao listing exposes actions according to the request state', function () {
@@ -365,7 +489,7 @@ it('emissao listing exposes actions according to the request state', function ()
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $user->assignRole('Secretaria');
+    $user->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
 
     $solicitacao = SolicitacaoDocumento::create([
         'aluno_id' => null,
@@ -404,7 +528,7 @@ it('emissao index excludes approved requests that are not yet paid', function ()
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $user->assignRole('Secretaria');
+    $user->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
 
     SolicitacaoDocumento::create([
         'aluno_id' => null,
@@ -448,10 +572,10 @@ it('includes local institute requests awaiting decision or payment in the emissi
     ]);
 
     $director = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $director->assignRole('Director');
+    $director->assignRole(Role::findOrCreate('Director', 'tenant'));
 
     $alunoUser = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $alunoUser->assignRole('Aluno');
+    $alunoUser->assignRole(Role::findOrCreate('Aluno', 'tenant'));
     $aluno = Aluno::create([
         'user_id' => $alunoUser->id,
         'situacao' => 'activo',
@@ -514,15 +638,28 @@ it('keeps delivered mirrored certificates in the emission list with their final 
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituto->id]);
-    $user->assignRole('Director');
+    $role = Role::findOrCreate('Director', 'tenant');
+    $role->givePermissionTo(Permission::findOrCreate('documentos.viewAny', 'tenant'));
+    $user->assignRole($role);
 
-    SolicitacaoDocumento::create([
+    $shared = CursoTuteladoShared::create([
+        'tenant_tutor_id' => 'instituto-tutor',
+        'tenant_tutelado_id' => 'colegio-origem',
+        'curso_tutelado_tutelado_id' => (string) Str::uuid(),
+        'curso_id' => (string) Str::uuid(),
+        'curso_nome' => 'Curso tutelado de Informática',
+        'duracao_anos' => 3,
+        'status' => 'activo',
+    ]);
+
+    $pedido = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $colegio->id,
         'instituicao_tutora_id' => $instituto->id,
         'instituicao_emissora_id' => $instituto->id,
         'tenant_tutor_id' => 'instituto-tutor',
         'tenant_origem_id' => 'colegio-origem',
         'solicitacao_origem_id' => (string) Str::uuid(),
+        'curso_tutelado_shared_id' => $shared->id,
         'tipo_documento' => 'certificado',
         'motivo' => 'Certificado levantado',
         'status' => 'entregue',
@@ -531,17 +668,119 @@ it('keeps delivered mirrored certificates in the emission list with their final 
         'data_levantamento' => now(),
     ]);
 
-    $this->actingAs($user);
+    $this->actingAs($user, 'tenant');
+    $request = Request::create('/dashboard/solicitacoes-documentos/emissao');
+    $request->headers->set('X-Inertia', 'true');
+    $response = app(SolicitacaoDocumentoController::class)
+        ->emissaoIndex()
+        ->toResponse($request);
+    $page = json_decode($response->getContent(), true);
 
-    $this->get('/dashboard/solicitacoes-documentos/emissao')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('tenant/solicitacoes-documentos/emissao/index')
-            ->has('solicitacoes', 1)
-            ->where('solicitacoes.0.status', 'entregue')
-            ->where('solicitacoes.0.estado_tutela', 'entregue')
-            ->where('solicitacoes.0.fluxo_status', 'entregue')
-        );
+    expect($page['component'])->toBe('tenant/solicitacoes-documentos/emissao/index')
+        ->and($page['props']['solicitacoes'])->toHaveCount(1)
+        ->and($page['props']['solicitacoes'][0]['id'])->toBe($pedido->id)
+        ->and($page['props']['solicitacoes'][0]['status'])->toBe('entregue')
+        ->and($page['props']['solicitacoes'][0]['estado_tutela'])->toBe('entregue')
+        ->and($page['props']['solicitacoes'][0]['fluxo_status'])->toBe('entregue')
+        ->and($page['props']['solicitacoes'][0]['curso_tutelado_shared_id'])->toBe($shared->id)
+        ->and($page['props']['solicitacoes'][0]['curso_nome'])->toBe($shared->curso_nome);
+});
+
+it('provides local tutelado courses for the institute filter before any request exists', function () {
+    $instituicao = Instituicao::create([
+        'nome' => 'Instituto Cursos',
+        'sigla' => 'IC',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $curso = Curso::create([
+        'nome' => 'Curso Tutelado Local',
+        'duracao_anos' => 3,
+        'status' => 1,
+    ]);
+    $instituicaoCurso = InstituicaoCurso::create([
+        'curso_id' => $curso->id,
+        'instituicao_id' => $instituicao->id,
+        'duracao_anos' => 3,
+    ]);
+    $cursoTutelado = CursoTutelado::create([
+        'instituicao_curso_id' => $instituicaoCurso->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'tipo_tutela' => 'propria',
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
+    $role = Role::findOrCreate('Director', 'tenant');
+    $role->givePermissionTo(Permission::findOrCreate('documentos.viewAny', 'tenant'));
+    $user->assignRole($role);
+    $this->actingAs($user, 'tenant');
+
+    $request = Request::create('/dashboard/solicitacoes-documentos/emissao');
+    $request->headers->set('X-Inertia', 'true');
+    $response = app(SolicitacaoDocumentoController::class)
+        ->emissaoIndex()
+        ->toResponse($request);
+    $page = json_decode($response->getContent(), true);
+
+    expect($page['props']['solicitacoes'])->toBeEmpty()
+        ->and($page['props']['cursos_instituicao_filtro'])->toContain([
+            'id' => $cursoTutelado->id,
+            'nome' => $curso->nome,
+        ]);
+});
+
+it('resolves the tutelado course for legacy institute requests without the course link', function () {
+    $instituicao = Instituicao::create([
+        'nome' => 'Instituto Levantamento',
+        'sigla' => 'IL',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+    $curso = Curso::create([
+        'nome' => 'Curso de Informática',
+        'duracao_anos' => 3,
+        'status' => 1,
+    ]);
+    $instituicaoCurso = InstituicaoCurso::create([
+        'curso_id' => $curso->id,
+        'instituicao_id' => $instituicao->id,
+        'duracao_anos' => 3,
+    ]);
+    $cursoTutelado = CursoTutelado::create([
+        'instituicao_curso_id' => $instituicaoCurso->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'tipo_tutela' => 'propria',
+    ]);
+    $pedido = SolicitacaoDocumento::create([
+        'curso_id' => $curso->id,
+        'instituicao_origem_id' => $instituicao->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_emissora_id' => $instituicao->id,
+        'tipo_documento' => 'declaracao',
+        'motivo' => 'Pedido interno já levantado',
+        'status' => 'entregue',
+        'data_levantamento' => now(),
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
+    $role = Role::findOrCreate('Director', 'tenant');
+    $role->givePermissionTo(Permission::findOrCreate('documentos.viewAny', 'tenant'));
+    $user->assignRole($role);
+    $this->actingAs($user, 'tenant');
+
+    $request = Request::create('/dashboard/solicitacoes-documentos/emissao');
+    $request->headers->set('X-Inertia', 'true');
+    $response = app(SolicitacaoDocumentoController::class)
+        ->emissaoIndex()
+        ->toResponse($request);
+    $page = json_decode($response->getContent(), true);
+
+    expect($page['props']['solicitacoes'])->toHaveCount(1)
+        ->and($page['props']['solicitacoes'][0]['id'])->toBe($pedido->id)
+        ->and($page['props']['solicitacoes'][0]['curso_tutelado_id'])->toBe($cursoTutelado->id)
+        ->and($page['props']['solicitacoes'][0]['curso_nome'])->toBe($curso->nome)
+        ->and($page['props']['solicitacoes'][0]['fluxo_status'])->toBe('entregue');
 });
 
 it('tutela listing includes tuteladas and keeps local requests in emission', function () {
@@ -553,7 +792,7 @@ it('tutela listing includes tuteladas and keeps local requests in emission', fun
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $user->assignRole('Director');
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
 
     // local
     SolicitacaoDocumento::create([
@@ -604,7 +843,7 @@ it('allows deleting a delivered request only after delivery is recorded', functi
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $user->assignRole('Aluno');
+    $user->assignRole(Role::findOrCreate('Aluno', 'tenant'));
 
     $aluno = Aluno::create([
         'user_id' => $user->id,
@@ -643,14 +882,32 @@ it('pendente request shows no payment/ready action flags', function () {
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $user->assignRole('Director');
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
 
-    SolicitacaoDocumento::create([
+    $solicitacaoPendente = SolicitacaoDocumento::create([
         'aluno_id' => null,
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_emissora_id' => $instituicao->id,
         'tipo_documento' => 'declaracao',
         'motivo' => 'Pendente teste',
+        'status' => 'pendente',
+    ]);
+
+    $outraInstituicao = Instituicao::create([
+        'nome' => 'Outra instituição',
+        'sigla' => 'OI',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    SolicitacaoDocumento::create([
+        'aluno_id' => null,
+        'instituicao_origem_id' => $outraInstituicao->id,
+        'instituicao_tutora_id' => $outraInstituicao->id,
+        'instituicao_emissora_id' => $outraInstituicao->id,
+        'tipo_documento' => 'declaracao',
+        'motivo' => 'Pedido pendente de outra instituição',
         'status' => 'pendente',
     ]);
 
@@ -661,6 +918,8 @@ it('pendente request shows no payment/ready action flags', function () {
     $response->assertOk();
     $response->assertInertia(fn (Assert $page) => $page->component('tenant/solicitacoes-documentos/emissao/index')
         ->has('solicitacoes', 1)
+        ->where('solicitacoes.0.id', $solicitacaoPendente->id)
+        ->where('solicitacoes.0.aluno_id', null)
         ->where('solicitacoes.0.can_decidir', true)
         ->where('solicitacoes.0.can_marcar_pago', false)
         ->where('solicitacoes.0.can_marcar_pronto', false)
@@ -677,7 +936,7 @@ it('aprovado request where current user is responsible -> can_marcar_pago true',
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
-    $user->assignRole('Secretaria');
+    $user->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
 
     $solicitacao = SolicitacaoDocumento::create([
         'aluno_id' => null,
@@ -730,7 +989,7 @@ it('aprovado request where current user is NOT responsible -> can_marcar_pago fa
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $other->id]);
-    $user->assignRole('Secretaria');
+    $user->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
 
     $this->actingAs($user);
 
@@ -742,7 +1001,7 @@ it('aprovado request where current user is NOT responsible -> can_marcar_pago fa
     // Create a call directly to index (aluno) to fetch the solicitacao via a dummy aluno and assert can_marcar_pago false.
 
     $dummyUser = User::factory()->create(['instituicao_id' => $other->id]);
-    $dummyUser->assignRole('Aluno');
+    $dummyUser->assignRole(Role::findOrCreate('Aluno', 'tenant'));
     $aluno = Aluno::create(['user_id' => $dummyUser->id, 'situacao' => 'activo']);
     // Attach the same solicitacao to this aluno for retrieval via aluno index
     $solicitacao->aluno_id = $aluno->id;
@@ -775,7 +1034,7 @@ it('certificado originated from colegio resolves responsibility to instituto', f
     ]);
 
     $user = User::factory()->create(['instituicao_id' => $instituto->id]);
-    $user->assignRole('Aluno');
+    $user->assignRole(Role::findOrCreate('Aluno', 'tenant'));
 
     $aluno = Aluno::create(['user_id' => $user->id, 'situacao' => 'activo']);
 

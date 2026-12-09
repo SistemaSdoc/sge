@@ -34,6 +34,7 @@ class SolicitacaoDocumento extends Model
     protected $fillable = [
         'aluno_id',
         'curso_id',
+        'curso_tutelado_id',
         'turma_id',
         'classe_id',
         'ano_lectivo_id',
@@ -544,6 +545,11 @@ class SolicitacaoDocumento extends Model
     public function curso(): BelongsTo
     {
         return $this->belongsTo(Curso::class)->withTrashed();
+    }
+
+    public function cursoTutelado(): BelongsTo
+    {
+        return $this->belongsTo(CursoTutelado::class, 'curso_tutelado_id');
     }
 
     public function cursoTuteladoShared(): BelongsTo
