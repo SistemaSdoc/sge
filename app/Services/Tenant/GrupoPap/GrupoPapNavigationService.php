@@ -15,7 +15,7 @@ class GrupoPapNavigationService
 
         if (! $user?->hasRole('Aluno')) {
             return [
-                'title' => 'Grupos PAP',
+                'title' => 'Grupos para a PAP',
                 'href' => $indexUrl,
                 'visible' => true,
             ];
