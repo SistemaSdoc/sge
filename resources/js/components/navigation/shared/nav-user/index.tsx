@@ -48,8 +48,9 @@ export function NavUser({
           <DropdownMenuTrigger asChild className="hover:cursor-pointer">
             <SidebarMenuButton
               size="lg"
+              variant="outline"
               className={cn(
-                'group text-sidebar-foreground hover:text-sidebar-foreground data-[state=open]:bg-sidebar-accent',
+                'group text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground hover:shadow-[0_0_0_1px_var(--sidebar-border)] data-[state=open]:bg-sidebar-accent data-[state=open]:font-semibold data-[state=open]:text-sidebar-foreground data-[state=open]:shadow-[0_0_0_1px_var(--sidebar-border)] data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:shadow-[0_0_0_1px_var(--sidebar-border)]',
                 triggerClassName,
               )}
               data-test="sidebar-menu-button"

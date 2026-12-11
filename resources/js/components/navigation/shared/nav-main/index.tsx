@@ -11,7 +11,7 @@ import { resolveIcon } from '@/lib/icon-registry';
 import { cn } from '@/lib/utils';
 import type { NavGroup } from '@/types';
 
-export function NavMain({ groups = [] }: { groups: NavGroup[] }) {
+export function LegacyNavMain({ groups }: { groups: NavGroup[] }) {
   const { isCurrentUrl } = useCurrentUrl();
 
   return (
