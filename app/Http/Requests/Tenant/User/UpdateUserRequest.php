@@ -35,7 +35,13 @@ class UpdateUserRequest extends FormRequest
 
         return [
             'nome' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user)],
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($user),
+                Rule::unique('candidatos', 'email')->ignore($user->id, 'user_id'),
+            ],
             'telefone' => ['nullable', 'string', 'max:15'],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
             'roles' => ['sometimes', 'nullable', 'array'],
@@ -50,26 +56,26 @@ class UpdateUserRequest extends FormRequest
             $actor = $this->user('tenant');
             $target = $this->route('user');
             $hasRoleErrors = collect($validator->errors()->keys())
-                ->contains(fn (string $key): bool => $key === 'roles' || str_starts_with($key, 'roles.'));
+                ->contains(fn(string $key): bool => $key === 'roles' || str_starts_with($key, 'roles.'));
 
             if (
-                ! $actor instanceof User
-                || ! $target instanceof User
-                || ! $actor->is($target)
-                || ! $target->isDirector()
-                || ! $this->exists('roles')
+                !$actor instanceof User
+                || !$target instanceof User
+                || !$actor->is($target)
+                || !$target->isDirector()
+                || !$this->exists('roles')
                 || $hasRoleErrors
             ) {
                 return;
             }
 
             $requestedRoles = collect($this->input('roles'))
-                ->filter(fn ($role): bool => is_string($role))
+                ->filter(fn($role): bool => is_string($role))
                 ->sort()
                 ->values()
                 ->all();
 
-            if (! in_array('Director', $requestedRoles, true)) {
+            if (!in_array('Director', $requestedRoles, true)) {
                 $validator->errors()->add(
                     'roles',
                     'Não pode remover o papel Director da própria conta.'
@@ -113,7 +119,7 @@ class UpdateUserRequest extends FormRequest
             'email.required' => 'Insira o e-mail do usuário.',
             'email.email' => 'Insira um e-mail válido.',
             'email.max' => 'O e-mail não pode ultrapassar 255 caracteres.',
-            'email.unique' => 'Este e-mail já está associado a outro usuário.',
+            'email.unique' => 'Este e-mail já está associado a outro usuário ou candidato.',
             'telefone.string' => 'O telefone deve ser um texto válido.',
             'telefone.max' => 'O telefone não pode ultrapassar 15 caracteres.',
             'password.string' => 'A palavra-passe deve ser um texto válido.',
