@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Controllers\Tenant\PrazoProvaController;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\User;
+use App\Services\Central\Menu\MenuGroup as CentralMenuGroup;
 use App\Services\Central\Menu\MenuItem as CentralMenuItem;
 use App\Services\Tenant\GrupoPap\GrupoPapNavigationService;
 use App\Services\Tenant\Menu\Filtros\FiltroSecretarioCurso;
+use App\Services\Tenant\Menu\GrupoMenu;
 use App\Services\Tenant\Menu\ItemMenu;
 use App\Services\Tenant\Menu\ServicoMenuLateral;
 use Illuminate\Contracts\Auth\Access\Gate as GateContract;
@@ -18,7 +21,7 @@ uses(TestCase::class);
  * Constrói o menu tenant usando a navegação PAP simulada pelo teste.
  *
  * @param  GrupoPapNavigationService  $navigation  Serviço de navegação PAP simulado.
- * @return list<array{label: string, items: list<array<string, mixed>>}>
+ * @return list<array{id: string, label: string, items: list<array<string, mixed>>}>
  */
 function buildTenantSidebarMenu(GrupoPapNavigationService $navigation): array
 {
@@ -36,13 +39,15 @@ it('limits the course secretary to allowed items and omits empty groups', functi
 
     $menuGroups = [
         [
-            'label' => 'Plataforma',
+            'id' => 'inicio',
+            'label' => 'Início',
             'items' => [
                 ['key' => 'dashboard'],
                 ['key' => 'roles'],
             ],
         ],
         [
+            'id' => 'comunicacao',
             'label' => 'Comunicação',
             'items' => [
                 ['key' => 'avisos'],
@@ -54,7 +59,8 @@ it('limits the course secretary to allowed items and omits empty groups', functi
 
     expect($filteredMenuGroups)->toBe([
         [
-            'label' => 'Plataforma',
+            'id' => 'inicio',
+            'label' => 'Início',
             'items' => [
                 ['key' => 'dashboard'],
             ],
@@ -121,6 +127,34 @@ it('serializes optional mobile metadata for tenant and central menu items', func
     expect(array_key_exists('short_title', $centralItemWithoutMobileMetadata->toArray()))->toBeFalse();
 });
 
+it('serializes stable ids for tenant and central menu groups', function (): void {
+    $tenantGroup = new GrupoMenu('Plataforma', [
+        new ItemMenu(
+            key: 'dashboard',
+            title: 'Dashboard',
+            href: '/dashboard',
+            icon: 'LayoutGrid',
+        ),
+    ], 'plataforma');
+    $centralGroup = new CentralMenuGroup('Gestão de Clientes', [
+        new CentralMenuItem(
+            key: 'dashboard',
+            title: 'Dashboard',
+            href: '/dashboard',
+            icon: 'LayoutGrid',
+        ),
+    ], 'gestao_clientes');
+
+    expect($tenantGroup->toArray())->toMatchArray([
+        'id' => 'plataforma',
+        'label' => 'Plataforma',
+    ]);
+    expect($centralGroup->toArray())->toMatchArray([
+        'id' => 'gestao_clientes',
+        'label' => 'Gestão de Clientes',
+    ]);
+});
+
 it('shows an aluno their assigned grupo pap without granting listing access', function (): void {
     $user = Mockery::mock(new User(['instituicao_id' => null]))->makePartial();
     $user->shouldReceive('hasRole')
@@ -142,17 +176,19 @@ it('shows an aluno their assigned grupo pap without granting listing access', fu
     $navigation = Mockery::mock(GrupoPapNavigationService::class);
     $navigation->shouldReceive('resolve')->once()->with($user)->andReturn([
         'title' => 'Meu Grupo PAP',
-        'href' => '/aluno/grupo-pap',
+        'href' => '/dashboard/pap/grupos/42',
         'visible' => true,
     ]);
 
     $menu = buildTenantSidebarMenu($navigation);
     $items = collect($menu)->flatMap(fn (array $group): array => $group['items']);
+    $papGroup = collect($menu)->firstWhere('id', 'pap');
 
     expect($items->firstWhere('key', 'grupos-pap'))->toMatchArray([
         'title' => 'Meu Grupo PAP',
-        'href' => '/aluno/grupo-pap',
+        'href' => '/dashboard/pap/grupos/42',
     ]);
+    expect(array_column($papGroup['items'], 'key'))->toContain('grupos-pap');
 });
 
 it('hides student-only menu items from a superadmin even when the account also has the aluno role', function (): void {
@@ -177,7 +213,7 @@ it('hides student-only menu items from a superadmin even when the account also h
     $navigation = Mockery::mock(GrupoPapNavigationService::class);
     $navigation->shouldReceive('resolve')->once()->with($user)->andReturn([
         'title' => 'Grupos PAP',
-        'href' => '/dashboard/grupos-pap',
+        'href' => '/dashboard/pap',
         'visible' => true,
     ]);
 
@@ -215,7 +251,7 @@ it('shows student-only menu items to an aluno when their gates allow access', fu
     $navigation = Mockery::mock(GrupoPapNavigationService::class);
     $navigation->shouldReceive('resolve')->once()->with($user)->andReturn([
         'title' => 'Meu Grupo PAP',
-        'href' => '/aluno/grupo-pap',
+        'href' => '/dashboard/pap/grupos/42',
         'visible' => true,
     ]);
 
@@ -223,11 +259,124 @@ it('shows student-only menu items to an aluno when their gates allow access', fu
     $items = collect($menu)->flatMap(fn (array $group): array => $group['items'])->keyBy('key');
     $keys = $items->keys();
 
+    expect(array_column($menu, 'id'))->toBe([
+        'inicio',
+        'academico',
+        'avaliacao',
+        'pap',
+        'pessoas',
+        'instituicao',
+        'documentos',
+        'comunicacao',
+    ]);
+    expect(array_column($menu, 'label'))->toBe([
+        'Início',
+        'Académico',
+        'Avaliação',
+        'PAP',
+        'Pessoas',
+        'Instituição',
+        'Documentos e Finanças',
+        'Comunicação',
+    ]);
     expect($keys)
         ->toContain('minhas-notas')
         ->toContain('grelha-curricular')
         ->toContain('horarios');
     expect($items->get('grupos-pap')['mobile_priority'])->toBe(4);
+});
+
+it('returns the visible tenant groups in the required item order', function (): void {
+    $user = Mockery::mock(new User(['instituicao_id' => null]))->makePartial();
+    $user->shouldReceive('hasRole')
+        ->withAnyArgs()
+        ->andReturnUsing(fn ($roles): bool => ! in_array('Secretario do Curso', (array) $roles, true));
+    $user->shouldReceive('hasAnyRole')->withAnyArgs()->andReturnTrue();
+    $user->shouldReceive('isSuperAdmin')->andReturnFalse();
+
+    $guard = Mockery::mock();
+    $guard->shouldReceive('user')->once()->andReturn($user);
+    Auth::shouldReceive('guard')->once()->with('tenant')->andReturn($guard);
+
+    $gate = Mockery::mock(GateContract::class);
+    $gate->shouldReceive('allows')->andReturnTrue();
+    Gate::shouldReceive('forUser')->once()->with($user)->andReturn($gate);
+
+    $navigation = Mockery::mock(GrupoPapNavigationService::class);
+    $navigation->shouldReceive('resolve')->once()->with($user)->andReturn([
+        'title' => 'Grupos PAP',
+        'href' => '/dashboard/pap',
+        'visible' => true,
+    ]);
+
+    $menu = buildTenantSidebarMenu($navigation);
+    $itemsByGroup = array_map(
+        static fn (array $group): array => array_column($group['items'], 'key'),
+        $menu,
+    );
+    $itemsByKey = collect($menu)
+        ->flatMap(fn (array $group): array => $group['items'])
+        ->keyBy('key');
+    $hrefCounts = collect($menu)
+        ->flatMap(fn (array $group): array => $group['items'])
+        ->countBy(fn (array $item) => parse_url($item['href'], PHP_URL_PATH));
+
+    expect(array_column($menu, 'id'))->toBe([
+        'inicio',
+        'academico',
+        'avaliacao',
+        'pap',
+        'pessoas',
+        'instituicao',
+        'documentos',
+        'comunicacao',
+    ]);
+    expect($itemsByGroup)->toBe([
+        ['dashboard'],
+        [
+            'turmas',
+            'inscricoes',
+            'horarios',
+            'grelha-curricular',
+            'planificacoes',
+            'minhas-aulas',
+            'sumarios-aluno',
+            'aulas-direcao',
+        ],
+        [
+            'pautas',
+            'solicitacao-lancamento-notas',
+            'submeter-provas',
+            'Calendário de Provas',
+            'regras-avaliacao',
+            'prazos-provas',
+            'minhas-notas',
+        ],
+        ['grupos-pap'],
+        ['alunos', 'professores', 'usuarios', 'roles'],
+        ['classes', 'turnos', 'calendario-anual', 'anos-lectivos'],
+        [
+            'documentos-escolares',
+            'itens-pagaveis',
+            'meu-desempenho',
+            'meu-desempenho-aluno',
+        ],
+        ['notificacoes', 'avisos'],
+    ]);
+    expect($itemsByKey->get('prazos-provas')['href'])
+        ->toBe(action([PrazoProvaController::class, 'index']));
+    expect($itemsByKey->get('dashboard'))->toMatchArray([
+        'title' => 'Dashboard',
+        'short_title' => 'Dashboard',
+    ]);
+    expect($itemsByKey->get('submeter-provas')['title'])->toBe('Propostas de Provas');
+    expect($itemsByKey->get('minhas-aulas')['title'])->toBe('Aulas e Sumários');
+    expect($itemsByKey->get('sumarios-aluno')['title'])->toBe('Aulas e Sumários');
+    expect($itemsByKey->get('aulas-direcao')['title'])->toBe('Aulas e Sumários');
+    expect($hrefCounts->get('/dashboard/aulas'))->toBe(2);
+    expect($hrefCounts->filter(
+        fn (int $count, string $path): bool => $path !== '/dashboard/aulas' && $count > 1,
+    ))->toBeEmpty();
 });
 
 it('shows the horarios menu item for a professor when access is allowed', function (): void {
@@ -251,7 +400,7 @@ it('shows the horarios menu item for a professor when access is allowed', functi
     $navigation = Mockery::mock(GrupoPapNavigationService::class);
     $navigation->shouldReceive('resolve')->once()->with($user)->andReturn([
         'title' => 'Meu Grupo PAP',
-        'href' => '/professor/grupo-pap',
+        'href' => '/dashboard/pap',
         'visible' => false,
     ]);
 
@@ -283,7 +432,7 @@ it('shows the horarios menu item for a director when access is allowed', functio
     $navigation = Mockery::mock(GrupoPapNavigationService::class);
     $navigation->shouldReceive('resolve')->once()->with($user)->andReturn([
         'title' => 'Grupos PAP',
-        'href' => '/dashboard/grupos-pap',
+        'href' => '/dashboard/pap',
         'visible' => false,
     ]);
 
@@ -313,8 +462,8 @@ it('uses the first matching role in the mobile priority precedence', function ()
     $navigation = Mockery::mock(GrupoPapNavigationService::class);
     $navigation->shouldReceive('resolve')->once()->with($user)->andReturn([
         'title' => 'Meu Grupo PAP',
-        'href' => '/dashboard/grupo-pap',
-        'visible' => false,
+        'href' => '/dashboard/pap',
+        'visible' => true,
     ]);
 
     $menu = buildTenantSidebarMenu($navigation);
@@ -323,8 +472,8 @@ it('uses the first matching role in the mobile priority precedence', function ()
     expect($items->get('dashboard')['mobile_priority'])->toBe(1);
     expect($items->get('turmas')['mobile_priority'])->toBe(2);
     expect($items->get('pautas')['mobile_priority'])->toBe(3);
-    expect($items->get('relatorios')['mobile_priority'])->toBe(4);
-    expect($items->get('dashboard')['short_title'])->toBe('Início');
+    expect($items->get('grupos-pap')['mobile_priority'])->toBe(4);
+    expect($items->get('dashboard')['short_title'])->toBe('Dashboard');
     expect($items->get('inscricoes')['short_title'])->toBe('Matrículas');
     expect($items->get('relatorios')['short_title'])->toBe('Relatórios');
     expect(array_key_exists('mobile_priority', $items->get('inscricoes')))->toBeFalse();
@@ -356,7 +505,7 @@ it('does not prioritize a tenant menu item denied by its gate', function (): voi
     $navigation = Mockery::mock(GrupoPapNavigationService::class);
     $navigation->shouldReceive('resolve')->once()->with($user)->andReturn([
         'title' => 'Meu Grupo PAP',
-        'href' => '/dashboard/grupo-pap',
+        'href' => '/dashboard/pap',
         'visible' => false,
     ]);
 
@@ -385,7 +534,7 @@ it('leaves mobile priorities unset for roles without a priority map', function (
     $navigation = Mockery::mock(GrupoPapNavigationService::class);
     $navigation->shouldReceive('resolve')->once()->with($user)->andReturn([
         'title' => 'Grupo PAP',
-        'href' => '/dashboard/grupo-pap',
+        'href' => '/dashboard/pap',
         'visible' => false,
     ]);
 

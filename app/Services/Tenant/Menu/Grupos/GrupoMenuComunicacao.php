@@ -37,6 +37,6 @@ final class GrupoMenuComunicacao
                 icon: 'Bell',
                 can: fn () => $contexto->gate->allows('viewAny', Aviso::class),
             ),
-        ]);
+        ], 'comunicacao');
     }
 }

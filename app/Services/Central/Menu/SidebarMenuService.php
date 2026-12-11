@@ -12,6 +12,10 @@ use Illuminate\Support\Facades\Gate;
 
 final class SidebarMenuService
 {
+    private const string GROUP_CLIENTS_ID = 'gestao_clientes';
+
+    private const string GROUP_USERS_ID = 'gestao_utilizadores';
+
     public function build(): array
     {
         $user = Auth::guard('web')->user();
@@ -72,7 +76,7 @@ final class SidebarMenuService
                     icon: 'CalendarDays',
                     can: true,
                 ),
-            ]),
+            ], self::GROUP_CLIENTS_ID),
 
             new MenuGroup('Gestão de Usuários', [
                 new MenuItem(
@@ -82,7 +86,7 @@ final class SidebarMenuService
                     icon: 'Users',
                     can: true,
                 ),
-            ]),
+            ], self::GROUP_USERS_ID),
         ];
 
         return array_values(array_filter(

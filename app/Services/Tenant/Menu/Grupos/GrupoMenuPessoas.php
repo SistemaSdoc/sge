@@ -15,22 +15,37 @@ use App\Services\Tenant\Menu\ItemMenu;
 use Spatie\Permission\Models\Role;
 
 /**
- * Constrói os itens de gestão de utilizadores, funções, professores e alunos.
+ * Constrói os itens de pessoas e gestão de utilizadores.
  */
-final class GrupoMenuGestaoUtilizadores
+final class GrupoMenuPessoas
 {
     /**
-     * Cria o grupo Usuários com as regras de acesso actuais.
+     * Cria o grupo Pessoas com as regras de acesso actuais.
      *
-     * @param  ContextoMenuInstituicao  $contexto  Utilizador, Gate e navegação PAP activos.
-     * @return GrupoMenu Grupo Usuários não serializado.
+     * @param  ContextoMenuInstituicao  $contexto  Utilizador e permissões activos.
      */
     public function build(ContextoMenuInstituicao $contexto): GrupoMenu
     {
         $user = $contexto->user;
         $gate = $contexto->gate;
 
-        return new GrupoMenu('Usuários', [
+        return new GrupoMenu('Pessoas', [
+            new ItemMenu(
+                key: 'alunos',
+                title: 'Alunos',
+                href: action([AlunoController::class, 'index']),
+                icon: 'Users',
+                can: fn () => $gate->allows('viewAny', Aluno::class),
+            ),
+            new ItemMenu(
+                key: 'professores',
+                title: 'Professores',
+                href: action([ProfessorController::class, 'index']),
+                icon: 'UserSquareIcon',
+                can: fn () => $gate->allows('viewAny', Professor::class)
+                    || $user->hasRole('Secretario do Curso'),
+                disabled: ! $gate->allows('viewAny', Professor::class),
+            ),
             new ItemMenu(
                 key: 'usuarios',
                 title: 'Usuários',
@@ -45,22 +60,6 @@ final class GrupoMenuGestaoUtilizadores
                 icon: 'ShieldCheck',
                 can: fn () => $gate->allows('viewAny', Role::class),
             ),
-            new ItemMenu(
-                key: 'professores',
-                title: 'Professores',
-                href: action([ProfessorController::class, 'index']),
-                icon: 'UserSquareIcon',
-                can: fn () => $gate->allows('viewAny', Professor::class)
-                    || $user->hasRole('Secretario do Curso'),
-                disabled: ! $gate->allows('viewAny', Professor::class),
-            ),
-            new ItemMenu(
-                key: 'alunos',
-                title: 'Alunos',
-                href: action([AlunoController::class, 'index']),
-                icon: 'Users',
-                can: fn () => $gate->allows('viewAny', Aluno::class),
-            ),
-        ]);
+        ], 'pessoas');
     }
 }
