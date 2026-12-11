@@ -183,12 +183,21 @@ export default function Show({
   )?.nome;
 
   const mobileHeaderPage = usePage().props;
+  const turnoSelecionadoNome = turnos.find(
+    (turno) => turno.id === selectedTurnoId,
+  )?.nome;
+
+  const tituloClasse = turnoSelecionadoNome
+    ? `${cursoClasse?.nome ?? 'Classe'} - ${turnoSelecionadoNome}`
+    : (cursoClasse?.nome ?? 'Classe');
+
   setMobileHeader({
-    title: cursoClasse?.nome ?? 'Classe',
+    title: tituloClasse,
     backUrl: mobileHeaderDestination.url(
       mobileHeaderPage.params ?? mobileHeaderPage,
     ),
   });
+
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
       {/* Header com Breadcrumb */}

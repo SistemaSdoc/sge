@@ -67,12 +67,13 @@ export default function Index({ prazos, filters, disciplinas }) {
   };
 
   setMobileHeader({
-    title: 'Gestão de Prazos de Provas',
+    title: 'Propostas de Provas',
     backUrl: mobileHeaderParent().url,
   });
+
   return (
     <>
-      <Head title="Gestão de Prazos de Provas" />
+      <Head title="Propostas de Provas" />
 
       <div className="mx-auto w-full max-w-7xl space-y-4 p-4 sm:p-6">
         {/* Header + Filtros */}

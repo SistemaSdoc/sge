@@ -82,10 +82,14 @@ export default function Index({
     visitarFiltros({ ano_lectivo_id: anoLectivoId });
   };
 
-  setMobileHeader({ title: 'Grupos PAP', backUrl: mobileHeaderParent().url });
+  setMobileHeader({
+    title: 'Grupos para a PAP',
+    backUrl: mobileHeaderParent().url,
+  });
+
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
-      <Head title="Grupos PAP" />
+      <Head title="Grupos para a PAP" />
 
       <Header
         can={can}

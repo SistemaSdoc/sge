@@ -13,11 +13,15 @@ export default function Index({ instituicao, colegios, filters }) {
     );
   };
 
-  setMobileHeader({ title: 'Turnos', backUrl: mobileHeaderParent().url });
+  setMobileHeader({
+    title: 'Colégios Tutelados',
+    backUrl: mobileHeaderParent().url,
+  });
 
   return (
     <>
-      <Head title="Turnos" />
+      <Head title="Colégios Tutelados" />
+
       <ColegioTable
         instituicao={instituicao}
         colegios={colegios}

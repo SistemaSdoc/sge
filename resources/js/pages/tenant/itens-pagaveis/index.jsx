@@ -16,12 +16,13 @@ export default function Index({ itens, can, filters }) {
   };
 
   setMobileHeader({
-    title: 'Itens pagáveis',
+    title: 'Elementos Pagáveis',
     backUrl: mobileHeaderParent().url,
   });
+
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
-      <Head title="Itens pagáveis" />
+      <Head title="Elementos Pagáveis" />
 
       <ItensTable
         itens={itens?.data ?? []}

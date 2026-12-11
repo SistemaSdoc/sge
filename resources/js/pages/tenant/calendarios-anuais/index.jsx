@@ -16,13 +16,13 @@ export default function Index({ calendarios, filters }) {
   };
 
   setMobileHeader({
-    title: 'Calendários anuais',
+    title: 'Calendários',
     backUrl: mobileHeaderParent().url,
   });
 
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
-      <Head title="Calendários anuais" />
+      <Head title="Calendários" />
       <CalendariosTable
         calendarios={calendarios.data}
         filters={filters}

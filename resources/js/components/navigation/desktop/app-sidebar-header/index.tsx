@@ -57,7 +57,7 @@ export function AppSidebarHeader({
       : undefined;
 
   return (
-    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-backdrop-filter:bg-background/80 md:h-16">
+    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-sidebar-border bg-sidebar px-4 backdrop-blur md:h-16">
       <AppSidebarHeaderLeading
         title={pageTitle}
         showBackButton={showBackButton}

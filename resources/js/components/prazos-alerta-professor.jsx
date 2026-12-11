@@ -19,7 +19,7 @@ export function PrazosAlertaProfessor({ prazos = [] }) {
   const tudoSubmetido = totalPendentes === 0;
 
   return (
-    <div className="flex flex-col gap-3  border bg-card p-4 text-card-foreground shadow-sm sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 border bg-card p-4 text-card-foreground shadow-sm sm:flex-row sm:items-center sm:justify-between">
       {/* Lado esquerdo: contador + texto */}
       <div className="flex min-w-0 items-center gap-3">
         <div
@@ -38,7 +38,7 @@ export function PrazosAlertaProfessor({ prazos = [] }) {
         </div>
 
         <div className="min-w-0">
-          <p className="text-sm font-semibold leading-tight">
+          <p className="text-sm leading-tight font-semibold">
             {tudoSubmetido
               ? 'Todos os prazos foram submetidos'
               : 'Prazos pendentes para submissão de propostas de provas'}

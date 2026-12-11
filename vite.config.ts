@@ -33,10 +33,14 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     server: {
-      host: 'sge.localhost',
+      host: 'marques.lan',
       port: 5173,
+      allowedHosts: ['.marques.lan'],
+      cors: {
+        origin: /^https?:\/\/(localhost|([a-z0-9-]+\.)*marques\.lan)(:\d+)?$/,
+      },
       hmr: {
-        host: 'sge.localhost',
+        host: 'marques.lan',
         port: 5173,
       },
     },

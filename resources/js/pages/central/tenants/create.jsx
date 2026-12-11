@@ -11,6 +11,7 @@ export default function Create({ can = {} }) {
     title: 'Adicionar nova instituição',
     backUrl: index().url,
   });
+
   const { post, data, setData, processing, errors } = useForm({
     nome: '',
     sigla: '',

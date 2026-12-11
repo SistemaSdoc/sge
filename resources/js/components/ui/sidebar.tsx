@@ -535,6 +535,7 @@ function SidebarMenuButton({
         align="center"
         hidden={state !== "collapsed" || isMobile}
         {...tooltip}
+        variant="default"
       />
     </Tooltip>
   )

@@ -55,6 +55,13 @@ export default function Show({
 
   const classe = turma.data.classe;
   const totalRecurso = pautaRecurso?.disciplinas?.total ?? 0;
+  const tituloTurma = [
+    cursoClasse?.nome,
+    cursoClasseTurno?.nome,
+    turma?.data?.nome,
+  ]
+    .filter(Boolean)
+    .join(' - ');
 
   const handleDelete = (turmaId) => {
     deleteConfirm({
@@ -72,7 +79,7 @@ export default function Show({
   };
 
   setMobileHeader({
-    title: turma?.nome ?? 'Turma',
+    title: tituloTurma || 'Turma',
     backUrl: showCursoClasse(mobileHeaderParams).url,
     backMode: 'history',
   });
