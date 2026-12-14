@@ -822,6 +822,8 @@ Route::middleware([
 
             // ===== DIRETOR =====
             Route::prefix('diretor')->name('diretor.')->group(function () {
+                Route::get('prazos/lista', [PrazoProvaController::class, 'lista'])
+                    ->name('prazos.lista');
                 Route::resource('prazos', PrazoProvaController::class)->except(['destroy']);
                 Route::post('prazos/{prazo}/prorrogar', [PrazoProvaController::class, 'prorrogar'])->name('prazos.prorrogar');
                 Route::post('prazos/{prazo}/fechar', [PrazoProvaController::class, 'fechar'])->name('prazos.fechar');

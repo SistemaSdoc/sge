@@ -82,9 +82,7 @@ export default function Show({
   });
 
   const removerJuradoFn = (bancaJuriPap) => {
-    router.delete(destroyJurado.url({ ...params, bancaJuriPap }), {
-      onSuccess: () => router.reload(),
-    });
+    router.delete(destroyJurado.url({ ...params, bancaJuriPap }));
   };
 
   const actualizarNotaFn = (payload, options = {}) => {
@@ -94,7 +92,6 @@ export default function Show({
       {
         onSuccess: () => {
           options.onSuccess?.();
-          router.reload();
         },
         onError: options.onError,
       },
@@ -117,7 +114,6 @@ export default function Show({
     put(definirData.url(params), {
       onSuccess: () => {
         setDialogDataAberto(false);
-        router.reload();
       },
     });
   };

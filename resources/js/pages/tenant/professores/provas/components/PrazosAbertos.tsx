@@ -34,7 +34,9 @@ interface PrazoAberto {
   titulo: string;
   data_limite: string;
   disciplina: { id: string; nome: string; sigla: string } | null;
+  disciplinas: { id: string; nome: string; sigla: string | null }[];
   classe: { id: string; nome: string } | null;
+  classe_turma: { id: string; nome: string } | null;
   turma_id: string;
   turma_nome: string;
   ja_submeteu: boolean;
@@ -69,6 +71,9 @@ export default function PrazosAbertos({ prazos = [] }: PrazosAbertosProps) {
         const temJustificativaPendente =
           prazo.justificativa?.status === 'pendente';
         const foiRejeitada = prazo.foi_rejeitada && prazo.submissao;
+        const nomesDisciplinas = prazo.disciplina?.nome
+          ? prazo.disciplina.nome
+          : prazo.disciplinas.map((disciplina) => disciplina.nome).join(', ');
 
         return (
           <Card key={prazo.id} className="transition-shadow hover:shadow-md">
@@ -89,8 +94,8 @@ export default function PrazosAbertos({ prazos = [] }: PrazosAbertosProps) {
                 <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                   Disciplina
                 </p>
-                <p className="truncate font-medium">
-                  {prazo.disciplina?.nome || 'Todas'}
+                <p className="line-clamp-2 font-medium" title={nomesDisciplinas}>
+                  {nomesDisciplinas || 'Sem disciplina atribuída'}
                 </p>
               </div>
               <div>
@@ -98,7 +103,7 @@ export default function PrazosAbertos({ prazos = [] }: PrazosAbertosProps) {
                   Classe
                 </p>
                 <p className="truncate font-medium">
-                  {prazo.classe?.nome || 'Todas'}
+                  {prazo.classe?.nome || prazo.classe_turma?.nome || '—'}
                 </p>
               </div>
               <div>
