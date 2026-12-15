@@ -16,6 +16,20 @@ final class SidebarMenuService
     {
         $user = Auth::guard('web')->user();
 
+        if ($user?->hasRole('Developer') && ! $user->hasRole('SuperAdmin')) {
+            $developmentGroup = new MenuGroup('Desenvolvimento', [
+                new MenuItem(
+                    key: 'development',
+                    title: 'Diagnóstico',
+                    shortTitle: 'Diagnóstico',
+                    href: route('central.dashboard.development.index'),
+                    icon: 'Code2',
+                ),
+            ]);
+
+            return array_values(array_filter([$developmentGroup->toArray()]));
+        }
+
         $gate = Gate::forUser($user);
 
         $groups = [
@@ -37,6 +51,15 @@ final class SidebarMenuService
                     href: action([TenantController::class, 'index']),
                     icon: 'Building2',
                     can: true,
+                ),
+
+                new MenuItem(
+                    key: 'auditoria',
+                    title: 'Auditoria',
+                    shortTitle: 'Auditoria',
+                    href: route('central.dashboard.auditoria.index'),
+                    icon: 'ClipboardList',
+                    can: fn (): bool => $user?->hasRole('SuperAdmin') ?? false,
                 ),
 
                 new MenuItem(
@@ -81,6 +104,17 @@ final class SidebarMenuService
                     href: action([UserController::class, 'index']),
                     icon: 'Users',
                     can: true,
+                ),
+            ]),
+
+            new MenuGroup('Desenvolvimento', [
+                new MenuItem(
+                    key: 'development',
+                    title: 'Diagnóstico',
+                    shortTitle: 'Diagnóstico',
+                    href: route('central.dashboard.development.index'),
+                    icon: 'Code2',
+                    can: fn (): bool => $user?->hasAnyRole(['SuperAdmin', 'Developer']) ?? false,
                 ),
             ]),
         ];

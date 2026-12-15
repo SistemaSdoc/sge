@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Models\Central\Disciplina as DisciplinaCentral;
 use App\Models\Tenant\Aluno;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\Aula;
 use App\Models\Tenant\ClasseTurnoDisciplinaHorario;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\User;
+use App\Services\Tenant\TenantAuditLogger;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -304,8 +307,9 @@ class AulaController extends Controller
     // STORE
     // ============================================================
 
-    public function store(Request $request)
+    public function store(Request $request, TenantAuditLogger $auditLogger): RedirectResponse
     {
+        /** @var User $user */
         $user = $request->user('tenant');
         $professor = $user->professor;
 
@@ -350,7 +354,28 @@ class AulaController extends Controller
             $dados['professor_original_id'] = null;
         }
 
-        $aula = Aula::create($dados);
+        $aula = DB::transaction(function () use ($request, $user, $dados, $auditLogger): Aula {
+            $aula = Aula::create($dados);
+            $auditLogger->record(
+                $request,
+                $user,
+                AuditEvent::ACTION_LESSON_CREATED,
+                $aula,
+                $this->auditAulaLabel($aula),
+                [
+                    'data' => ['before' => null, 'after' => $aula->data?->format('Y-m-d')],
+                    'tipo' => ['before' => null, 'after' => $aula->tipo_label],
+                    'titulo' => ['before' => null, 'after' => $aula->titulo],
+                    'conteudo_previsto' => ['before' => null, 'after' => $aula->conteudo_previsto],
+                    'sumario' => ['before' => null, 'after' => $aula->sumario],
+                    'tpc' => ['before' => null, 'after' => $aula->tpc],
+                    'observacoes' => ['before' => null, 'after' => $aula->observacoes],
+                    'estado' => ['before' => null, 'after' => $aula->estado_label],
+                ],
+            );
+
+            return $aula;
+        });
 
         return redirect()
             ->route('tenant.dashboard.professor.aulas.edit', $aula)
@@ -390,7 +415,7 @@ class AulaController extends Controller
     // UPDATE
     // ============================================================
 
-    public function update(Request $request, Aula $aula)
+    public function update(Request $request, Aula $aula, TenantAuditLogger $auditLogger): RedirectResponse
     {
         $dados = $request->validate([
             'titulo' => ['nullable', 'string', 'max:200'],
@@ -402,7 +427,37 @@ class AulaController extends Controller
             'hora_fim' => ['nullable', 'date_format:H:i', 'after:hora_inicio'],
         ]);
 
-        $aula->update($dados);
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
+        DB::transaction(function () use ($request, $actor, $aula, $auditLogger, $dados): void {
+            $antes = $aula->only(array_keys($dados));
+            $aula->update($dados);
+
+            $changes = [];
+            foreach ($dados as $field => $value) {
+                $before = $antes[$field];
+                $after = $aula->getAttribute($field);
+                if (in_array($field, ['hora_inicio', 'hora_fim'], true)) {
+                    $before = $before === null ? null : substr((string) $before, 0, 5);
+                    $after = $after === null ? null : substr((string) $after, 0, 5);
+                }
+                if ($before !== $after) {
+                    $changes[$field] = ['before' => $before, 'after' => $after];
+                }
+            }
+
+            if ($changes !== []) {
+                $auditLogger->record(
+                    $request,
+                    $actor,
+                    AuditEvent::ACTION_LESSON_UPDATED,
+                    $aula,
+                    $this->auditAulaLabel($aula),
+                    $changes,
+                );
+            }
+        });
 
         return back()->with('success', 'Aula atualizada.');
     }
@@ -411,7 +466,7 @@ class AulaController extends Controller
     // PUBLICAR
     // ============================================================
 
-    public function publicar(Request $request, Aula $aula)
+    public function publicar(Request $request, Aula $aula, TenantAuditLogger $auditLogger): RedirectResponse
     {
         $this->authorize('publicar', $aula);
 
@@ -423,10 +478,27 @@ class AulaController extends Controller
             return back()->with('error', 'Não é possível publicar uma aula cancelada.');
         }
 
-        $aula->update([
-            'estado' => 'publicado',
-            'publicado_em' => now(),
-        ]);
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
+        DB::transaction(function () use ($request, $actor, $aula, $auditLogger): void {
+            $estadoAnterior = $aula->estado_label;
+            $aula->update([
+                'estado' => 'publicado',
+                'publicado_em' => now(),
+            ]);
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_LESSON_PUBLISHED,
+                $aula,
+                $this->auditAulaLabel($aula),
+                [
+                    'estado' => ['before' => $estadoAnterior, 'after' => $aula->estado_label],
+                    'publicado_em' => ['before' => null, 'after' => $aula->publicado_em?->toIso8601String()],
+                ],
+            );
+        });
 
         return back()->with('success', 'Aula publicada. Os alunos podem consultar.');
     }
@@ -435,7 +507,7 @@ class AulaController extends Controller
     // CANCELAR
     // ============================================================
 
-    public function cancelar(Request $request, Aula $aula)
+    public function cancelar(Request $request, Aula $aula, TenantAuditLogger $auditLogger): RedirectResponse
     {
         $this->authorize('cancelar', $aula);
 
@@ -443,12 +515,38 @@ class AulaController extends Controller
             'observacoes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $aula->update([
-            'estado' => 'cancelado',
-            'observacoes' => $dados['observacoes'] ?? $aula->observacoes,
-        ]);
+        /** @var User $actor */
+        $actor = $request->user('tenant');
 
-        return back()->with('success', 'Aula cancelada.');
+        DB::transaction(function () use ($request, $actor, $aula, $auditLogger, $dados): void {
+            $estadoAnterior = $aula->estado_label;
+            $observacoesAnteriores = $aula->observacoes;
+            $aula->update([
+                'estado' => 'cancelado',
+                'observacoes' => $dados['observacoes'] ?? $aula->observacoes,
+            ]);
+            $changes = [
+                'estado' => ['before' => $estadoAnterior, 'after' => $aula->estado_label],
+            ];
+            if ($observacoesAnteriores !== $aula->observacoes) {
+                $changes['observacoes'] = [
+                    'before' => $observacoesAnteriores,
+                    'after' => $aula->observacoes,
+                ];
+            }
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_LESSON_CANCELLED,
+                $aula,
+                $this->auditAulaLabel($aula),
+                $changes,
+            );
+        });
+
+        return redirect()
+            ->route('tenant.dashboard.aulas.show', $aula)
+            ->with('success', 'Aula cancelada.');
     }
 
     // ============================================================
@@ -499,14 +597,22 @@ class AulaController extends Controller
 
         $professorId = $user->professor?->id;
 
-        $podeEditar = $user->hasRole('Professor')
-            && $professorId !== null
-            && $professorId === $aula->professor_id
-            && $aula->esta_editavel;
+        $podeEditar = $user->can('update', $aula);
 
         $urlVoltar = $user->hasRole('Professor')
             ? route('tenant.dashboard.professor.aulas.index')
             : route('tenant.dashboard.aulas.index');
+
+        if ($user->hasRole('Professor')) {
+            return Inertia::render('tenant/professores/aulas/show', [
+                'aula' => $this->formatarAula($aula, $professorId),
+                'podeEditar' => $podeEditar,
+                'url_voltar' => $urlVoltar,
+                'podePublicar' => $user->can('publicar', $aula),
+                'podeCancelar' => $user->can('cancelar', $aula),
+                'podeApagar' => $user->can('delete', $aula),
+            ]);
+        }
 
         return Inertia::render('tenant/aulas/show', [
             'aula' => $this->formatarAula($aula, $professorId),
@@ -518,11 +624,26 @@ class AulaController extends Controller
     // DESTROY
     // ============================================================
 
-    public function destroy(Request $request, Aula $aula)
+    public function destroy(Request $request, Aula $aula, TenantAuditLogger $auditLogger): RedirectResponse
     {
         $this->authorize('delete', $aula);
 
-        $aula->delete();
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
+        DB::transaction(function () use ($request, $actor, $aula, $auditLogger): void {
+            $subjectLabel = $this->auditAulaLabel($aula);
+            $estadoAnterior = $aula->estado_label;
+            $aula->delete();
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_LESSON_DELETED,
+                $aula,
+                $subjectLabel,
+                ['estado' => ['before' => $estadoAnterior, 'after' => 'Removido']],
+            );
+        });
 
         return redirect()
             ->route('tenant.dashboard.professor.aulas.index')
@@ -538,14 +659,30 @@ class AulaController extends Controller
         return $this->donoDaAula($user, $aula) && $aula->estado === 'cancelado';
     }
 
-    public function restaurar(Request $request, Aula $aula)
+    public function restaurar(Request $request, Aula $aula, TenantAuditLogger $auditLogger): RedirectResponse
     {
         $this->authorize('restaurarEstado', $aula);
 
-        $aula->update([
-            'estado' => $aula->publicado_em ? 'publicado' : 'rascunho',
-            'publicado_em' => $aula->publicado_em,
-        ]);
+        /** @var User $actor */
+        $actor = $request->user('tenant');
+
+        DB::transaction(function () use ($request, $actor, $aula, $auditLogger): void {
+            $estadoAnterior = $aula->estado_label;
+            $aula->update([
+                'estado' => $aula->publicado_em ? 'publicado' : 'rascunho',
+                'publicado_em' => $aula->publicado_em,
+            ]);
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_LESSON_RESTORED,
+                $aula,
+                $this->auditAulaLabel($aula),
+                [
+                    'estado' => ['before' => $estadoAnterior, 'after' => $aula->estado_label],
+                ],
+            );
+        });
 
         return back()->with('success', 'Aula reativada.');
     }
@@ -663,5 +800,17 @@ class AulaController extends Controller
         }
 
         return is_string($hora) ? substr($hora, 0, 5) : $hora->format('H:i');
+    }
+
+    private function auditAulaLabel(Aula $aula): string
+    {
+        $aula->loadMissing(['turma', 'disciplina']);
+
+        return collect([
+            $aula->titulo ?: 'Aula',
+            $aula->turma?->nome,
+            $aula->disciplina?->nome,
+            $aula->data?->format('d/m/Y'),
+        ])->filter()->implode(' — ');
     }
 }

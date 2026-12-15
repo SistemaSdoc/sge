@@ -14,6 +14,7 @@ use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapCriacaoPageResource;
 use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapEdicaoPageResource;
 use App\Http\Resources\Tenant\Pap\Grupo\GrupoPapIndexPageResource;
 use App\Models\Central\AnoLectivo;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -27,6 +28,7 @@ use App\Services\Tenant\Pap\Consultas\ListarGruposPapService;
 use App\Services\Tenant\Pap\Consultas\PrepararDetalheGrupoPapService;
 use App\Services\Tenant\Pap\Consultas\PrepararFormularioGrupoPapService;
 use App\Services\Tenant\Pap\Consultas\PrepararGrupoPapDetalhePageService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -159,10 +161,19 @@ class GrupoPapController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('create', GrupoPap::class);
 
         $grupo = $this->createGrupoPap->handle($turma, $request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_GROUP_CREATED,
+            $grupo,
+            $grupo->nome_grupo,
+            ['member_count' => $grupo->elementos()->count()],
+        );
 
         $alunosUsers = $grupo->alunos->map->user->filter();
 
@@ -250,10 +261,29 @@ class GrupoPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('update', $grupoPap);
 
+        $before = [
+            'member_count' => $grupoPap->elementos()->count(),
+            'professor_tutor_id' => $grupoPap->professor_tutor_id,
+        ];
         $this->updateGrupoPap->handle($grupoPap, $request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_GROUP_UPDATED,
+            $grupoPap,
+            $grupoPap->nome_grupo,
+            [
+                'before' => $before,
+                'after' => [
+                    'member_count' => $grupoPap->elementos()->count(),
+                    'professor_tutor_id' => $grupoPap->professor_tutor_id,
+                ],
+            ],
+        );
 
         return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', [
             'instituicao' => $instituicao->id,
@@ -272,12 +302,14 @@ class GrupoPapController extends Controller
      * Remove um grupo PAP e os seus registos dependentes.
      */
     public function destroy(
+        Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('delete', $grupoPap);
 
@@ -291,6 +323,14 @@ class GrupoPapController extends Controller
         }
 
         $this->deleteGrupoPap->handle($grupoPap);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_GROUP_DELETED,
+            $grupoPap,
+            $grupoPap->nome_grupo,
+            [],
+        );
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -409,7 +449,8 @@ class GrupoPapController extends Controller
      */
     public function storeIndependente(
         CriarGrupoPapIndependenteRequest $request,
-        Instituicao $instituicao
+        Instituicao $instituicao,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('create', GrupoPap::class);
 
@@ -418,6 +459,14 @@ class GrupoPapController extends Controller
         $turma = Turma::with('cursoClasseTurno.cursoClasse')->findOrFail($validated['turma_id']);
 
         $grupo = $this->createGrupoPap->handle($turma, $validated);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_GROUP_CREATED,
+            $grupo,
+            $grupo->nome_grupo,
+            ['member_count' => $grupo->elementos()->count()],
+        );
 
         $alunosUsers = $grupo->alunos->map->user->filter();
 

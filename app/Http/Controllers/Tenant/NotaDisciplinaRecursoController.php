@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Helpers\ArredondamentoHelper;
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ClasseTurnoDisciplina;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
@@ -16,8 +17,11 @@ use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Models\Tenant\User;
 use App\Services\Tenant\NotaService;
 use App\Services\Tenant\Pauta\PautaService;
+use App\Services\Tenant\TenantAuditLogger;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -173,8 +177,9 @@ class NotaDisciplinaRecursoController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        ClasseTurnoDisciplina $classeTurnoDisciplina
-    ) {
+        ClasseTurnoDisciplina $classeTurnoDisciplina,
+        TenantAuditLogger $auditLogger,
+    ): RedirectResponse {
         $tdp = TurmaDisciplinaProfessor::query()
             ->where('turma_id', $turma->id)
             ->where('classe_turno_disciplina_id', $classeTurnoDisciplina->id)
@@ -221,7 +226,58 @@ class NotaDisciplinaRecursoController extends Controller
             ])
             ->all();
 
-        $this->notaService->lancarNotas($notasPorAluno, $tdp->id, 4);
+        /** @var User $user */
+        $user = Auth::guard('tenant')->user();
+        $alunoIds = array_keys($notasPorAluno);
+        $turmaAlunos = TurmaAluno::query()
+            ->with(['aluno.user'])
+            ->whereIn('id', $alunoIds)
+            ->get()
+            ->keyBy('id');
+        $tdp->loadMissing(['turma', 'classeTurnoDisciplina.disciplina']);
+
+        DB::transaction(function () use ($request, $auditLogger, $user, $tdp, $alunoIds, $turmaAlunos, $notasPorAluno): void {
+            $notasAntes = Nota::query()
+                ->where('turma_disciplina_professor_id', $tdp->id)
+                ->where('periodo', 4)
+                ->whereIn('turma_aluno_id', $alunoIds)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('turma_aluno_id');
+
+            $this->notaService->lancarNotas($notasPorAluno, $tdp->id, 4);
+
+            $notasDepois = Nota::query()
+                ->where('turma_disciplina_professor_id', $tdp->id)
+                ->where('periodo', 4)
+                ->whereIn('turma_aluno_id', $alunoIds)
+                ->get()
+                ->keyBy('turma_aluno_id');
+
+            foreach ($turmaAlunos as $turmaAlunoId => $turmaAluno) {
+                $antes = $notasAntes->get($turmaAlunoId)?->media_trimestral;
+                $depois = $notasDepois->get($turmaAlunoId)?->media_trimestral;
+                if ($antes === $depois) {
+                    continue;
+                }
+
+                $nomeAluno = $turmaAluno->aluno?->user?->nome ?? "Aluno {$turmaAluno->aluno_id}";
+                $subjectLabel = collect([
+                    $nomeAluno,
+                    $tdp->turma?->nome,
+                    $tdp->classeTurnoDisciplina?->disciplina?->nome,
+                ])->filter()->implode(' — ');
+
+                $auditLogger->record(
+                    $request,
+                    $user,
+                    AuditEvent::ACTION_GRADES_UPDATED,
+                    $turmaAluno->aluno,
+                    $subjectLabel,
+                    ['Nota de recurso' => ['before' => $antes, 'after' => $depois]],
+                );
+            }
+        });
 
         return back();
     }

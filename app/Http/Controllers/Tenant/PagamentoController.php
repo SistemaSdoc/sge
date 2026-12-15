@@ -8,11 +8,13 @@ use App\Http\Requests\Tenant\Pagamento\StorePagamentoRequest;
 use App\Http\Requests\Tenant\Pagamento\UpdatePagamentoRequest;
 use App\Models\Central\AnoLectivo;
 use App\Models\Tenant\Aluno;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ItemPagavel;
 use App\Models\Tenant\Pagamento;
 use App\Models\Tenant\PagamentoItem;
 use App\Models\Tenant\Turma;
 use App\Services\Tenant\PropinaNotificacaoService;
+use App\Services\Tenant\TenantAuditLogger;
 use App\Services\Tenant\VerificadorPropinaService;
 use App\Traits\NotificaAluno;
 use Illuminate\Http\Request;
@@ -344,7 +346,7 @@ class PagamentoController extends Controller
             ->toArray();
     }
 
-    public function store(StorePagamentoRequest $request)
+    public function store(StorePagamentoRequest $request, TenantAuditLogger $auditLogger)
     {
         Log::info('PagamentoController@store - início', [
             'aluno_id' => $request->input('aluno_id'),
@@ -423,6 +425,18 @@ class PagamentoController extends Controller
             ]);
 
             $pagamento->itens()->createMany($linhasParaCriar);
+            $auditLogger->record(
+                $request,
+                $request->user(),
+                AuditEvent::ACTION_PAYMENT_CREATED,
+                $pagamento,
+                'Pagamento',
+                [
+                    'valor_total' => $valorTotal,
+                    'metodo' => $pagamento->metodo,
+                    'itens_count' => count($linhasParaCriar),
+                ],
+            );
 
             Log::info('PagamentoController@store - pagamento registado', [
                 'pagamento_id' => $pagamento->id,
@@ -539,21 +553,33 @@ class PagamentoController extends Controller
         ]);
     }
 
-    public function update(UpdatePagamentoRequest $request, Pagamento $pagamento)
+    public function update(UpdatePagamentoRequest $request, Pagamento $pagamento, TenantAuditLogger $auditLogger)
     {
         Log::info('PagamentoController@update - início', [
             'pagamento_id' => $pagamento->id,
             'dados' => $request->validated(),
         ]);
 
+        $before = $pagamento->only(['data_pagamento', 'valor_total', 'metodo']);
         $pagamento->update($request->validated());
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_PAYMENT_UPDATED,
+            $pagamento,
+            'Pagamento',
+            [
+                'before' => $before,
+                'after' => $pagamento->only(['data_pagamento', 'valor_total', 'metodo']),
+            ],
+        );
 
         Log::info('PagamentoController@update - pagamento atualizado', ['pagamento_id' => $pagamento->id]);
 
         return back()->with('success', 'Pagamento atualizado com sucesso.');
     }
 
-    public function destroy(Pagamento $pagamento)
+    public function destroy(Request $request, Pagamento $pagamento, TenantAuditLogger $auditLogger)
     {
         // $this->authorize('delete', $pagamento);
 
@@ -565,9 +591,17 @@ class PagamentoController extends Controller
 
         $alunoId = $pagamento->aluno_id;
 
-        DB::transaction(function () use ($pagamento) {
+        DB::transaction(function () use ($request, $pagamento, $auditLogger) {
             $pagamento->itens()->delete();
             $pagamento->delete();
+            $auditLogger->record(
+                $request,
+                $request->user(),
+                AuditEvent::ACTION_PAYMENT_DELETED,
+                $pagamento,
+                'Pagamento',
+                ['valor_total' => $pagamento->valor_total],
+            );
         });
 
         Log::info('PagamentoController@destroy - pagamento anulado', ['pagamento_id' => $pagamento->id]);

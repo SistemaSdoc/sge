@@ -11,11 +11,14 @@ use App\Exceptions\UserRemovalBlockedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Aluno\UpdateAlunoRequest;
 use App\Models\Tenant\Aluno;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\User;
+use App\Services\Tenant\TenantAuditLogger;
 use App\Services\Tenant\VerificadorPropinaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
@@ -74,9 +77,53 @@ class AlunoController extends Controller
     }
 
     /** Valida e actualiza os dados do aluno. */
-    public function update(UpdateAlunoRequest $request, Aluno $aluno)
+    public function update(UpdateAlunoRequest $request, Aluno $aluno, TenantAuditLogger $auditLogger)
     {
-        $this->updateAluno->handle($aluno, $request->validated());
+        /** @var User $actor */
+        $actor = $request->user();
+        $validated = $request->validated();
+        $candidato = $aluno->inscricao?->candidato;
+        $dadosPessoaisAntes = $candidato?->only(['nome', 'bi', 'email']) ?? [];
+        $turmaAnteriorId = $aluno->turmas()->wherePivot('activo', true)->value('turmas.id');
+
+        DB::transaction(function () use (
+            $request,
+            $actor,
+            $aluno,
+            $validated,
+            $candidato,
+            $dadosPessoaisAntes,
+            $turmaAnteriorId,
+            $auditLogger,
+        ): void {
+            $this->updateAluno->handle($aluno, $validated);
+            $candidato?->refresh();
+            $turmaNovaId = $aluno->turmas()->wherePivot('activo', true)->value('turmas.id');
+            $camposPessoaisAlterados = [];
+            foreach ($dadosPessoaisAntes as $campo => $valorAnterior) {
+                if ($candidato?->{$campo} !== $valorAnterior) {
+                    $camposPessoaisAlterados[] = $campo;
+                }
+            }
+
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_STUDENT_UPDATED,
+                $aluno,
+                "Aluno {$aluno->getKey()}",
+                [
+                    'campos_pessoais_alterados' => [
+                        'before' => [],
+                        'after' => $camposPessoaisAlterados,
+                    ],
+                    'turma_id' => [
+                        'before' => $turmaAnteriorId,
+                        'after' => $turmaNovaId,
+                    ],
+                ],
+            );
+        });
 
         return to_route('tenant.dashboard.alunos.index')->with('toast', [
             'type' => 'success',
@@ -85,7 +132,7 @@ class AlunoController extends Controller
     }
 
     /** Remove o aluno ou apresenta a razão que impede a remoção. */
-    public function destroy(Aluno $aluno): RedirectResponse
+    public function destroy(Request $request, Aluno $aluno, TenantAuditLogger $auditLogger): RedirectResponse
     {
         $authorization = Gate::inspect('delete', $aluno);
 
@@ -103,7 +150,19 @@ class AlunoController extends Controller
         }
 
         try {
-            $this->deleteAluno->handle($aluno);
+            /** @var User $actor */
+            $actor = $request->user();
+            DB::transaction(function () use ($request, $actor, $aluno, $auditLogger): void {
+                $this->deleteAluno->handle($aluno);
+                $auditLogger->record(
+                    $request,
+                    $actor,
+                    AuditEvent::ACTION_STUDENT_DELETED,
+                    $aluno,
+                    "Aluno {$aluno->getKey()}",
+                    ['deleted' => ['before' => false, 'after' => true]],
+                );
+            });
         } catch (UserRemovalBlockedException $exception) {
             Inertia::flash('toast', [
                 'type' => 'error',

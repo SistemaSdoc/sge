@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\SubmissaoProva;
+use App\Models\Tenant\User;
 use App\Notifications\Professor\SubmissaoAvaliadaNotificacao;
 use App\Services\Tenant\ProvaService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class AvaliacaoProvaController extends Controller
@@ -21,7 +25,7 @@ class AvaliacaoProvaController extends Controller
     /**
      * Avalia uma submissão (aprova/rejeita).
      */
-    public function update(Request $request, SubmissaoProva $submissao)
+    public function update(Request $request, SubmissaoProva $submissao, TenantAuditLogger $auditLogger)
     {
         Log::info('Pedido de avaliação recebido', [
             'submissao_id' => $submissao->id,
@@ -58,12 +62,41 @@ class AvaliacaoProvaController extends Controller
         ]);
 
         try {
-            // Avaliar
-            $submissao = $this->provaService->avaliarSubmissao(
+            /** @var User $actor */
+            $actor = $request->user();
+            $estadoAnterior = $submissao->estado;
+            $prazoReenvioAnterior = $submissao->prazo_reenvio_ate;
+            $submissao = DB::transaction(function () use (
+                $request,
+                $actor,
                 $submissao,
-                $dadosValidados['acao'],
-                $dadosValidados['parecer'] ?? null
-            );
+                $dadosValidados,
+                $estadoAnterior,
+                $prazoReenvioAnterior,
+                $auditLogger,
+            ): SubmissaoProva {
+                $submissao = $this->provaService->avaliarSubmissao(
+                    $submissao,
+                    $dadosValidados['acao'],
+                    $dadosValidados['parecer'] ?? null
+                );
+                $auditLogger->record(
+                    $request,
+                    $actor,
+                    AuditEvent::ACTION_EXAM_SUBMISSION_EVALUATED,
+                    $submissao,
+                    "Submissão de prova v{$submissao->versao}",
+                    [
+                        'estado' => ['before' => $estadoAnterior, 'after' => $submissao->estado],
+                        'prazo_reenvio_ate' => [
+                            'before' => $prazoReenvioAnterior?->toIso8601String(),
+                            'after' => $submissao->prazo_reenvio_ate?->toIso8601String(),
+                        ],
+                    ],
+                );
+
+                return $submissao;
+            });
 
             // 🔥 Notificar o professor
             $professor = $submissao->professor?->user;

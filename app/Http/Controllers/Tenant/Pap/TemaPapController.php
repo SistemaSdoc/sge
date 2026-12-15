@@ -8,6 +8,7 @@ use App\Http\Requests\Tenant\Pap\Aprovacao\ActualizarTemaPapPelaCoordenacaoReque
 use App\Http\Requests\Tenant\Pap\Tema\DefinirTemaPapRequest;
 use App\Http\Resources\Tenant\Pap\Tema\TemaPapCriacaoResource;
 use App\Http\Resources\Tenant\Pap\Tema\TemaPapRevisaoResource;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -19,6 +20,7 @@ use App\Models\Tenant\User;
 use App\Services\Tenant\Pap\Consultas\PrepararFormularioTemaPapService;
 use App\Services\Tenant\Pap\Consultas\PrepararGrupoPapDetalhePageService;
 use App\Services\Tenant\Pap\Tema\TemaPapUnicidadeService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -141,6 +143,7 @@ class TemaPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('definirTema', $grupoPap);
 
@@ -162,6 +165,14 @@ class TemaPapController extends Controller
         unset($validated['origem_tema'], $validated['tema_sugerido_id']);
 
         $this->definirTemaPap->handle($grupoPap, $validated, $campoTema);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_THEME_SUBMITTED,
+            $grupoPap,
+            'Tema PAP',
+            ['status_aprovacao' => $grupoPap->fresh()->status_aprovacao],
+        );
 
         return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', [
             'instituicao' => $instituicao->id,
@@ -218,7 +229,8 @@ class TemaPapController extends Controller
      */
     public function update(
         ActualizarTemaPapPelaCoordenacaoRequest $request,
-        GrupoPap $grupoPap
+        GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ): RedirectResponse {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('atualizarTema', $grupoPap);
 
@@ -248,6 +260,14 @@ class TemaPapController extends Controller
         );
 
         $grupoPap->update($validated);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_THEME_UPDATED,
+            $grupoPap,
+            'Tema PAP',
+            ['status_aprovacao' => $grupoPap->status_aprovacao],
+        );
 
         return to_route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', [
             'instituicao' => $instituicao,

@@ -74,7 +74,7 @@ class AppServiceProvider extends ServiceProvider
                 return null;
             }
 
-            if (! in_array($response->statusCode(), [403, 404, 500, 503], true)) {
+            if (! in_array($response->statusCode(), [403, 404, 410, 500, 503], true)) {
                 return null;
             }
 
@@ -82,10 +82,20 @@ class AppServiceProvider extends ServiceProvider
                 return null;
             }
 
+            if ($response->statusCode() === 410) {
+                return $response->render('errors/410')->withSharedData();
+            }
+
             return $response->render('errors/error-page', [
                 'status' => $response->statusCode(),
             ])->withSharedData();
         });
+
+        Gate::define(
+            'viewLogViewer',
+            fn (mixed $user): bool => $user instanceof CentralUser
+                && $user->hasAnyRole(['SuperAdmin', 'Developer']),
+        );
 
         Gate::define('pauta.view', [PautaPolicy::class, 'view']);
         Gate::define('pauta.viewAny', [PautaPolicy::class, 'viewAny']);
@@ -138,6 +148,15 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('colegios.viewAny', [ColegioPolicy::class, 'viewAny']);
 
         Gate::before(function ($user, $ability, array $arguments) {
+            if (in_array($ability, [
+                'downloadLogFile',
+                'downloadLogFolder',
+                'deleteLogFile',
+                'deleteLogFolder',
+            ], true)) {
+                return false;
+            }
+
             if ($ability === 'delete' && ($arguments[0] ?? null) instanceof Aluno) {
                 return null;
             }

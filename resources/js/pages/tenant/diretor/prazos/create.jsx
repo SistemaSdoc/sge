@@ -69,14 +69,14 @@ export default function Create({ periodos = [] }) {
                         href="/dashboard/diretor/prazos"
                         className="line-clamp-2 text-sm font-semibold text-primary"
                       >
-                        Submissões de Provas
+                        Submissões de Provas 
                       </Link>
-                    </BreadcrumbLink>
+                    </BreadcrumbLink> 
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem className="min-w-0">
                     <BreadcrumbPage className="line-clamp-2 text-sm font-semibold text-secondary">
-                      Novo prazo
+                      Novo prazo 
                     </BreadcrumbPage>
                   </BreadcrumbItem>
                 </BreadcrumbList>

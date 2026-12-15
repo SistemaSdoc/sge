@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant\Pap\Trabalho\Coordenacao;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Pap\Trabalho\AprovarTrabalhoPapRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -12,6 +13,7 @@ use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\User;
 use App\Services\Tenant\Pap\Trabalho\RevisaoTrabalhoPapCoordenacaoService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -33,6 +35,7 @@ class AprovarTrabalhoPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ): RedirectResponse {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
@@ -55,6 +58,14 @@ class AprovarTrabalhoPapController extends Controller
             $trabalho,
             $user,
             $validated['comentario'] ?? null,
+        );
+        $auditLogger->record(
+            $request,
+            $user,
+            AuditEvent::ACTION_PAP_WORK_APPROVED,
+            $trabalho,
+            'Trabalho PAP',
+            [],
         );
 
         return to_route('tenant.dashboard.pap.grupos.trabalho', [

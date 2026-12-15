@@ -9,8 +9,12 @@ import {
 import { LoaderCircle } from 'lucide-react';
 import { useEffect } from 'react';
 
-export default function Page() {
+export default function Page({ preview = false }) {
   useEffect(() => {
+    if (preview) {
+      return;
+    }
+
     let checking = false;
 
     const checkTenantStatus = async () => {
@@ -40,7 +44,7 @@ export default function Page() {
     const statusTimer = window.setInterval(checkTenantStatus, 5000);
 
     return () => window.clearInterval(statusTimer);
-  }, []);
+  }, [preview]);
 
   return (
     <section className="mx-auto flex min-h-screen w-full max-w-3xl items-center justify-center px-4 py-10 sm:px-6 sm:py-14">

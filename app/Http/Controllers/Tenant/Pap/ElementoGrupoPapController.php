@@ -9,6 +9,7 @@ use App\Actions\Tenant\ElementoGrupoPap\PrepareElementoGrupoPapForm;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\ElementosGrupoPap\ActualizarNotaRequest;
 use App\Http\Requests\Tenant\ElementosGrupoPap\StoreRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -17,8 +18,10 @@ use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Services\Tenant\Pap\Consultas\PrepararGrupoPapDetalhePageService;
+use App\Services\Tenant\TenantAuditLogger;
 use App\Traits\NotificaGrupoPap;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -54,7 +57,7 @@ class ElementoGrupoPapController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        GrupoPap $grupoPap
+        GrupoPap $grupoPap,
     ) {
         $this->authorize('create', ElementoGrupoPap::class);
 
@@ -81,13 +84,25 @@ class ElementoGrupoPapController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        GrupoPap $grupoPap
+        GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ) {
         $this->authorize('create', ElementoGrupoPap::class);
 
         $validated = $request->validated();
 
         $this->addElementosGrupoPap->handle($grupoPap, $validated);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_MEMBER_ADDED,
+            $grupoPap,
+            $grupoPap->nome_grupo,
+            [
+                'members_added_count' => count($validated['alunos']),
+                'member_count' => $grupoPap->elementos()->count(),
+            ],
+        );
 
         $this->notificarAlunosAdicionadosAoGrupo($grupoPap, $validated['alunos']);
 
@@ -104,7 +119,7 @@ class ElementoGrupoPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
-        ElementoGrupoPap $elementoGrupoPap
+        ElementoGrupoPap $elementoGrupoPap,
     ) {
         //
     }
@@ -113,13 +128,15 @@ class ElementoGrupoPapController extends Controller
      * Remove o elemento de um grupo da PAP.
      */
     public function destroy(
+        Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
-        ElementoGrupoPap $elementoGrupoPap
+        ElementoGrupoPap $elementoGrupoPap,
+        TenantAuditLogger $auditLogger,
     ) {
         $this->authorize('delete', $elementoGrupoPap);
 
@@ -129,6 +146,14 @@ class ElementoGrupoPapController extends Controller
         $aluno = $elementoGrupoPap->aluno;
 
         $this->deleteElementoGrupoPap->handle($elementoGrupoPap);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_MEMBER_REMOVED,
+            $grupoPap,
+            $grupoPap->nome_grupo,
+            ['member_count' => $grupoPap->elementos()->count()],
+        );
 
         if ($aluno !== null) {
             $this->notificarAlunoRemovidoDoGrupo($grupoPap, $aluno);
@@ -148,14 +173,30 @@ class ElementoGrupoPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
-        ElementoGrupoPap $elementoGrupoPap
+        ElementoGrupoPap $elementoGrupoPap,
+        TenantAuditLogger $auditLogger,
     ) {
         $this->authorize('atualizarNota', $elementoGrupoPap);
 
+        $previousGrade = $elementoGrupoPap->nota_individual;
+        $validated = $request->validated();
         $this->assignNotaElementoGrupoPap->handle(
             $grupoPap,
             $elementoGrupoPap,
-            $request->validated(),
+            $validated,
+        );
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_GRADE_UPDATED,
+            $elementoGrupoPap,
+            'Nota individual PAP',
+            [
+                'nota_individual' => [
+                    'before' => $previousGrade,
+                    'after' => $validated['nota_individual'],
+                ],
+            ],
         );
 
         return to_route('tenant.dashboard.pap.grupos.integrantes', ['grupoPap' => $grupoPap]);

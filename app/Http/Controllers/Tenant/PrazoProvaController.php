@@ -6,15 +6,18 @@ use App\Enums\PeriodoProva;
 use App\Http\Controllers\Controller;
 use App\Models\Central\AnoLectivo;
 use App\Models\Central\Disciplina;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\Classe;
 use App\Models\Tenant\JustificativaNaoSubmissao;
 use App\Models\Tenant\PrazoProva;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\SubmissaoProva;
+use App\Models\Tenant\User;
 use App\Notifications\Professor\JustificativaAvaliadaNotificacao;
 use App\Notifications\Professor\PrazoProvaNotificacao;
 use App\Services\Tenant\PrazoNotificacaoService;
 use App\Services\Tenant\ProvaService;
+use App\Services\Tenant\TenantAuditLogger;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -294,7 +297,7 @@ class PrazoProvaController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, TenantAuditLogger $auditLogger)
     {
         Log::info('store() iniciado', [
             'raw_input' => $request->all(),
@@ -331,6 +334,8 @@ class PrazoProvaController extends Controller
         }
 
         $periodo = $validated['periodo'];
+        /** @var User $actor */
+        $actor = $request->user();
 
         $ano = AnoLectivo::activo();
         if (! $ano) {
@@ -364,7 +369,10 @@ class PrazoProvaController extends Controller
                 $periodo,
                 $validated,
                 $ano,
-                $instituicaoId
+                $instituicaoId,
+                $request,
+                $actor,
+                $auditLogger,
             ) {
                 $prazos = [];
                 $dataInicio = now()->setTimeFromTimeString($validated['hora_inicio']);
@@ -375,7 +383,7 @@ class PrazoProvaController extends Controller
                     ->addDays(7)
                     ->setTimeFromTimeString($validated['hora_limite']);
 
-                $prazos[] = PrazoProva::create([
+                $prazo = PrazoProva::create([
                     'instituicao_id' => $instituicaoId,
                     'tipo_prova' => 'Prova-Trimestral',
                     'disciplina_id' => null,
@@ -389,6 +397,20 @@ class PrazoProvaController extends Controller
                     'status' => 'aberto',
                     'permite_reenvio' => false,
                 ]);
+                $prazos[] = $prazo;
+                $auditLogger->record(
+                    $request,
+                    $actor,
+                    AuditEvent::ACTION_EXAM_DEADLINE_CREATED,
+                    $prazo,
+                    "{$prazo->tipo_prova} — {$prazo->periodo}",
+                    [
+                        'periodo' => ['before' => null, 'after' => $prazo->periodo],
+                        'data_inicio' => ['before' => null, 'after' => $prazo->data_inicio->toIso8601String()],
+                        'data_limite' => ['before' => null, 'after' => $prazo->data_limite->toIso8601String()],
+                        'status' => ['before' => null, 'after' => $prazo->status],
+                    ],
+                );
 
                 return $prazos;
             });
@@ -481,7 +503,7 @@ class PrazoProvaController extends Controller
         ]);
     }
 
-    public function update(Request $request, PrazoProva $prazo)
+    public function update(Request $request, PrazoProva $prazo, TenantAuditLogger $auditLogger)
     {
         $this->authorize('update', $prazo);
 
@@ -497,7 +519,34 @@ class PrazoProvaController extends Controller
             'permite_reenvio' => 'boolean',
         ]);
 
-        $prazo->update($validated);
+        /** @var User $actor */
+        $actor = $request->user();
+        $before = $prazo->only([
+            'disciplina_id',
+            'classe_id',
+            'tipo_prova',
+            'data_inicio',
+            'data_limite',
+            'periodo',
+            'permite_reenvio',
+        ]);
+
+        DB::transaction(function () use ($request, $actor, $prazo, $validated, $before, $auditLogger): void {
+            $prazo->update($validated);
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_EXAM_DEADLINE_UPDATED,
+                $prazo,
+                "{$prazo->tipo_prova} — {$prazo->periodo}",
+                [
+                    'prazo' => [
+                        'before' => $before,
+                        'after' => $prazo->only(array_keys($before)),
+                    ],
+                ],
+            );
+        });
 
         return redirect()
             ->route('tenant.dashboard.diretor.prazos.show', $prazo)
@@ -704,7 +753,7 @@ class PrazoProvaController extends Controller
     // ACÇÕES
     // ============================================================
 
-    public function prorrogar(Request $request, PrazoProva $prazo)
+    public function prorrogar(Request $request, PrazoProva $prazo, TenantAuditLogger $auditLogger)
     {
         $this->authorize('update', $prazo);
 
@@ -714,7 +763,25 @@ class PrazoProvaController extends Controller
 
         try {
             $novaData = Carbon::parse($request->input('nova_data_limite'));
-            $this->provaService->prorrogarPrazo($prazo, $novaData);
+            /** @var User $actor */
+            $actor = $request->user();
+            $dataLimiteAnterior = $prazo->data_limite;
+            DB::transaction(function () use ($request, $actor, $prazo, $novaData, $dataLimiteAnterior, $auditLogger): void {
+                $this->provaService->prorrogarPrazo($prazo, $novaData);
+                $auditLogger->record(
+                    $request,
+                    $actor,
+                    AuditEvent::ACTION_EXAM_DEADLINE_EXTENDED,
+                    $prazo,
+                    "{$prazo->tipo_prova} — {$prazo->periodo}",
+                    [
+                        'data_limite' => [
+                            'before' => $dataLimiteAnterior->toIso8601String(),
+                            'after' => $prazo->data_limite->toIso8601String(),
+                        ],
+                    ],
+                );
+            });
 
             $prazo->refresh()->load(['disciplina', 'classe']);
             $this->notificacaoService->notificarProfessores(
@@ -733,11 +800,24 @@ class PrazoProvaController extends Controller
         }
     }
 
-    public function fechar(PrazoProva $prazo)
+    public function fechar(Request $request, PrazoProva $prazo, TenantAuditLogger $auditLogger)
     {
         $this->authorize('update', $prazo);
 
-        $this->provaService->fecharPrazo($prazo);
+        /** @var User $actor */
+        $actor = $request->user();
+        $estadoAnterior = $prazo->status;
+        DB::transaction(function () use ($request, $actor, $prazo, $estadoAnterior, $auditLogger): void {
+            $this->provaService->fecharPrazo($prazo);
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_EXAM_DEADLINE_CLOSED,
+                $prazo,
+                "{$prazo->tipo_prova} — {$prazo->periodo}",
+                ['status' => ['before' => $estadoAnterior, 'after' => $prazo->status]],
+            );
+        });
 
         $prazo->refresh()->load(['disciplina', 'classe']);
         $this->notificacaoService->notificarProfessores(
@@ -748,7 +828,7 @@ class PrazoProvaController extends Controller
         return back()->with('success', 'Prazo encerrado manualmente.');
     }
 
-    public function avaliar(Request $request, JustificativaNaoSubmissao $justificativa)
+    public function avaliar(Request $request, JustificativaNaoSubmissao $justificativa, TenantAuditLogger $auditLogger)
     {
         $justificativa->load('prazo');
         $this->authorize('update', $justificativa->prazo);
@@ -773,7 +853,35 @@ class PrazoProvaController extends Controller
             $updateData['prazo_prorrogado_ate'] = null;
         }
 
-        $justificativa->update($updateData);
+        /** @var User $actor */
+        $actor = $request->user();
+        $statusAnterior = $justificativa->status;
+        $prazoExtraAnterior = $justificativa->prazo_prorrogado_ate;
+        DB::transaction(function () use (
+            $request,
+            $actor,
+            $justificativa,
+            $updateData,
+            $statusAnterior,
+            $prazoExtraAnterior,
+            $auditLogger,
+        ): void {
+            $justificativa->update($updateData);
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_EXAM_JUSTIFICATION_EVALUATED,
+                $justificativa,
+                'Justificativa de não submissão',
+                [
+                    'status' => ['before' => $statusAnterior, 'after' => $justificativa->status],
+                    'prazo_prorrogado_ate' => [
+                        'before' => $prazoExtraAnterior?->toIso8601String(),
+                        'after' => $justificativa->prazo_prorrogado_ate?->toIso8601String(),
+                    ],
+                ],
+            );
+        });
 
         $professor = $justificativa->professor?->user;
         if ($professor) {

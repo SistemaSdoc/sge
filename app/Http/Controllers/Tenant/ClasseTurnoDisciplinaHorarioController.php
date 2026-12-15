@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\StoreClasseTurnoDisciplinaHorarioRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ClasseTurnoDisciplina;
 use App\Models\Tenant\ClasseTurnoDisciplinaHorario;
 use App\Models\Tenant\CursoClasse;
@@ -11,6 +12,7 @@ use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -28,7 +30,8 @@ class ClasseTurnoDisciplinaHorarioController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        ClasseTurnoDisciplina $classeTurnoDisciplina
+        ClasseTurnoDisciplina $classeTurnoDisciplina,
+        TenantAuditLogger $auditLogger,
     ) {
         $podeGerir = Gate::allows('create', new ClasseTurnoDisciplinaHorario);
         $classeTurnoDisciplina->loadMissing('disciplina');
@@ -94,6 +97,17 @@ class ClasseTurnoDisciplinaHorarioController extends Controller
             ->toArray();
 
         ClasseTurnoDisciplinaHorario::insert($horarios);
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $classeTurnoDisciplina,
+            'Horário da disciplina alterado',
+            [
+                'turma_id' => $turma->id,
+                'horarios_count' => count($horarios),
+            ],
+        );
 
         // Preservar filtro de ano_lectivo
         $anoLectivoParam = filled($request->input('ano_lectivo_id'))

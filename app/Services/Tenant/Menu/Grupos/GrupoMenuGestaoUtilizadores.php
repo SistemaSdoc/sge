@@ -3,6 +3,7 @@
 namespace App\Services\Tenant\Menu\Grupos;
 
 use App\Http\Controllers\Tenant\AlunoController;
+use App\Http\Controllers\Tenant\AuditoriaController;
 use App\Http\Controllers\Tenant\ProfessorController;
 use App\Http\Controllers\Tenant\RoleController;
 use App\Http\Controllers\Tenant\UserController;
@@ -44,6 +45,13 @@ final class GrupoMenuGestaoUtilizadores
                 href: action([RoleController::class, 'index']),
                 icon: 'ShieldCheck',
                 can: fn () => $gate->allows('viewAny', Role::class),
+            ),
+            new ItemMenu(
+                key: 'auditoria',
+                title: 'Auditoria',
+                href: action([AuditoriaController::class, 'index']),
+                icon: 'ClipboardList',
+                can: fn () => $user->hasRole('Director'),
             ),
             new ItemMenu(
                 key: 'professores',

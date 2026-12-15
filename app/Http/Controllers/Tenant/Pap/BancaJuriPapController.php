@@ -9,6 +9,7 @@ use App\Actions\Tenant\BancaJuriPap\UpdateBancaJuriPap;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\BancaJuriPap\StoreRequest;
 use App\Http\Requests\Tenant\BancaJuriPap\UpdateRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\BancaJuriPap;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
@@ -17,6 +18,7 @@ use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Services\Tenant\Pap\Consultas\PrepararGrupoPapDetalhePageService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -53,7 +55,7 @@ class BancaJuriPapController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        GrupoPap $grupoPap
+        GrupoPap $grupoPap,
     ) {
         $this->authorize('create', [BancaJuriPap::class, $grupoPap]);
 
@@ -84,11 +86,23 @@ class BancaJuriPapController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        GrupoPap $grupoPap
+        GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ) {
         $this->authorize('create', [BancaJuriPap::class, $grupoPap]);
 
-        $this->createBancaJuriPap->handle($grupoPap, $request->validated());
+        $banca = $this->createBancaJuriPap->handle($grupoPap, $request->validated());
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_PAP_JURY_MEMBER_ADDED,
+            $banca,
+            'Membro da banca PAP',
+            [
+                'professor_id' => $banca->professor_id,
+                'funcao' => $banca->funcao,
+            ],
+        );
 
         return to_route('tenant.dashboard.pap.grupos.banca', ['grupoPap' => $grupoPap]);
     }
@@ -103,7 +117,7 @@ class BancaJuriPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
-        BancaJuriPap $bancaJuriPap
+        BancaJuriPap $bancaJuriPap,
     ) {
         $this->authorize('update', $bancaJuriPap);
 
@@ -137,11 +151,21 @@ class BancaJuriPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
-        BancaJuriPap $bancaJuriPap
+        BancaJuriPap $bancaJuriPap,
+        TenantAuditLogger $auditLogger,
     ) {
         $this->authorize('update', $bancaJuriPap);
 
+        $before = $bancaJuriPap->only(['professor_id', 'funcao']);
         $this->updateBancaJuriPap->handle($bancaJuriPap, $request->validated());
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_PAP_JURY_MEMBER_UPDATED,
+            $bancaJuriPap,
+            'Membro da banca PAP',
+            ['before' => $before, 'after' => $bancaJuriPap->only(['professor_id', 'funcao'])],
+        );
 
         return to_route('tenant.dashboard.pap.grupos.banca', ['grupoPap' => $grupoPap])->with('toast', [
             'type' => 'success',
@@ -153,17 +177,27 @@ class BancaJuriPapController extends Controller
      * Remove o elemento de um grupo da PAP.
      */
     public function destroy(
+        Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
-        BancaJuriPap $bancaJuriPap
+        BancaJuriPap $bancaJuriPap,
+        TenantAuditLogger $auditLogger,
     ) {
         $this->authorize('delete', $bancaJuriPap);
 
         $this->deleteBancaJuriPap->handle($bancaJuriPap);
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_PAP_JURY_MEMBER_REMOVED,
+            $bancaJuriPap,
+            'Membro da banca PAP',
+            [],
+        );
 
         return to_route('tenant.dashboard.pap.grupos.banca', ['grupoPap' => $grupoPap]);
     }

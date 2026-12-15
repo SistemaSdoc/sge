@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Tenant\Pap;
 use App\Actions\Tenant\Pap\Defesa\DefinirDataDefesa;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Pap\Defesa\DefinirDataDefesaRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
+use App\Services\Tenant\TenantAuditLogger;
 use App\Traits\NotificaGrupoPap;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -44,10 +46,24 @@ class DefesaPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ): RedirectResponse {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('definirData', $grupoPap);
 
-        $this->definirDataDefesa->handle($grupoPap, $request->validated());
+        $validated = $request->validated();
+        $this->definirDataDefesa->handle($grupoPap, $validated);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_DEFENSE_SCHEDULED,
+            $grupoPap,
+            $grupoPap->nome_grupo,
+            [
+                'data_defesa' => $validated['data_defesa'],
+                'hora_defesa' => $validated['hora_defesa'],
+                'local_defesa' => $validated['local_defesa'],
+            ],
+        );
 
         $this->notificarDataDefesaDefinida($grupoPap);
 

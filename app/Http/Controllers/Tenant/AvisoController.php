@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\AvisoRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\Aviso;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\User;
+use App\Services\Tenant\TenantAuditLogger;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -60,7 +62,7 @@ class AvisoController extends Controller
     }
 
     // POST /api/avisos
-    public function store(AvisoRequest $request)
+    public function store(AvisoRequest $request, TenantAuditLogger $auditLogger)
     {
         $this->authorize('create', Aviso::class);
 
@@ -76,6 +78,20 @@ class AvisoController extends Controller
             'instituicao_id' => $user->instituicao_id,
             'destinatario' => $request->destinatario,
         ]);
+
+        $auditLogger->record(
+            $request,
+            $user,
+            AuditEvent::ACTION_ANNOUNCEMENT_CREATED,
+            $aviso,
+            'Aviso',
+            [
+                'tipo' => $aviso->tipo,
+                'data' => $aviso->data?->toDateString(),
+                'ativo' => $aviso->ativo,
+                'destinatario' => $aviso->destinatario,
+            ],
+        );
 
         return to_route('tenant.dashboard.avisos.index')->with('toast', [
             'type' => 'success',
@@ -104,7 +120,7 @@ class AvisoController extends Controller
     }
 
     // PUT /api/avisos/{aviso}
-    public function update(Request $request, Aviso $aviso)
+    public function update(Request $request, Aviso $aviso, TenantAuditLogger $auditLogger)
     {
         $this->authorize('update', $aviso);
 
@@ -117,7 +133,19 @@ class AvisoController extends Controller
             'destinatario' => 'required|in:todos,alunos,professores',
         ]);
 
+        $before = $aviso->only(['tipo', 'data', 'ativo', 'destinatario']);
         $aviso->update($request->only('titulo', 'descricao', 'tipo', 'data', 'ativo', 'destinatario'));
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_ANNOUNCEMENT_UPDATED,
+            $aviso,
+            'Aviso',
+            [
+                'before' => $before,
+                'after' => $aviso->only(['tipo', 'data', 'ativo', 'destinatario']),
+            ],
+        );
 
         return to_route('tenant.dashboard.avisos.index')->with('toast', [
             'type' => 'success',
@@ -127,11 +155,19 @@ class AvisoController extends Controller
     }
 
     // DELETE /api/avisos/{aviso}
-    public function destroy(Aviso $aviso)
+    public function destroy(Request $request, Aviso $aviso, TenantAuditLogger $auditLogger)
     {
         $this->authorize('delete', $aviso);
 
         $aviso->delete();
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_ANNOUNCEMENT_DELETED,
+            $aviso,
+            'Aviso',
+            [],
+        );
 
         return to_route('tenant.dashboard.avisos.index')->with('toast', [
             'type' => 'success',

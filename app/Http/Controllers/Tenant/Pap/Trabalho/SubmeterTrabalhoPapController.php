@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant\Pap\Trabalho;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Pap\Trabalho\SubmeterTrabalhoPapRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -11,6 +12,7 @@ use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Services\Tenant\Pap\Trabalho\SubmissaoTrabalhoPapService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -32,6 +34,7 @@ class SubmeterTrabalhoPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ): RedirectResponse {
         $user = Auth::guard('tenant')->user();
         Gate::forUser($user)->authorize('submeterTrabalho', $grupoPap);
@@ -48,6 +51,14 @@ class SubmeterTrabalhoPapController extends Controller
             $trabalho,
             $user,
             $validated['ficheiro'],
+        );
+        $auditLogger->record(
+            $request,
+            $user,
+            AuditEvent::ACTION_PAP_WORK_SUBMITTED,
+            $trabalho,
+            'Trabalho PAP',
+            ['submission' => 'new_version'],
         );
 
         return to_route('tenant.dashboard.pap.grupos.trabalho', [

@@ -291,7 +291,9 @@ it('shows the horarios menu item for a director when access is allowed', functio
     $keys = collect($menu)->flatMap(fn (array $group): array => $group['items'])
         ->pluck('key');
 
-    expect($keys)->toContain('horarios');
+    expect($keys)
+        ->toContain('horarios')
+        ->toContain('auditoria');
 });
 
 it('uses the first matching role in the mobile priority precedence', function (): void {

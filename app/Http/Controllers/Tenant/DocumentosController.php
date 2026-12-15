@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\Aluno;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ItemPagavel;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\User;
 use App\Services\Tenant\CertificadoService;
 use App\Services\Tenant\DeclaracaoComNotaService;
 use App\Services\Tenant\DeclaracaoSemNotaService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -324,7 +326,7 @@ class DocumentosController extends Controller
     }
 
     // ─── Exportar PDF ─────────────────────────────────────────────────────────
-    public function exportar(Request $request)
+    public function exportar(Request $request, TenantAuditLogger $auditLogger)
     {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
@@ -413,11 +415,22 @@ class DocumentosController extends Controller
         $efeito = $request->input('efeito');
         $candidato = $aluno->inscricao->candidato;
 
-        return match ($documento->subtipo) {
+        $response = match ($documento->subtipo) {
             'certificado' => $this->emitirCertificado($aluno, $turma, $candidato, $classeNome),
             'declaracao_sem_notas' => $this->emitirDeclaracaoSemNotas($aluno, $turma, $candidato, $classeNome, $efeito),
             'declaracao_com_notas' => $this->emitirDeclaracaoComNotas($aluno, $turma, $candidato, $classeNome, $efeito),
             default => abort(422, 'Tipo não reconhecido.'),
         };
+
+        $auditLogger->record(
+            $request,
+            $user,
+            AuditEvent::ACTION_DOCUMENT_ISSUED,
+            $documento,
+            $documento->subtipo,
+            ['subtype' => $documento->subtipo],
+        );
+
+        return $response;
     }
 }

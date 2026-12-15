@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant\Pap\Aprovacao\Tutor;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Pap\Aprovacao\SolicitarCorrecoesTemaPapRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -12,6 +13,7 @@ use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\User;
 use App\Services\Tenant\Pap\Aprovacao\DecisaoTemaTutorService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -71,6 +73,7 @@ class SolicitarMelhoriaTemaPapController extends Controller
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
         GrupoPap $grupoPap,
+        TenantAuditLogger $auditLogger,
     ): RedirectResponse {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
@@ -87,6 +90,15 @@ class SolicitarMelhoriaTemaPapController extends Controller
             return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
                 ->withErrors(['grupo' => 'Este tema não pode receber melhorias neste momento.']);
         }
+
+        $auditLogger->record(
+            $request,
+            $user,
+            AuditEvent::ACTION_PAP_THEME_IMPROVEMENT_REQUESTED,
+            $grupoPap,
+            'Tema PAP',
+            ['corrections_count' => count($request->validated()['correcoes'])],
+        );
 
         return to_route('tenant.dashboard.pap.grupos.tema', $grupoPap)
             ->with('toast', [

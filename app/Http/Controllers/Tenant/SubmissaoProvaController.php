@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\Disciplina;
 use App\Models\Tenant\JustificativaNaoSubmissao;
 use App\Models\Tenant\PrazoProva;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\SubmissaoProva;
+use App\Models\Tenant\User;
 use App\Services\Tenant\PrazoNotificacaoService;
 use App\Services\Tenant\ProvaService;
 use App\Services\Tenant\ProvaStorageService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -141,7 +144,7 @@ class SubmissaoProvaController extends Controller
     // SUBMETER PROVA — GUARDAR
     // ============================================================
 
-    public function store(Request $request, PrazoProva $prazo)
+    public function store(Request $request, PrazoProva $prazo, TenantAuditLogger $auditLogger)
     {
         Log::info('Pedido de submissão recebido', [
             'user_id' => auth()->id(),
@@ -239,17 +242,46 @@ class SubmissaoProvaController extends Controller
             return back()->with('error', 'A sua justificativa para esta turma foi recusada.');
         }
 
+        $submissao = null;
+        $submissaoPersistida = false;
         try {
-            $submissao = $this->provaService->submeterProva(
+            /** @var User $actor */
+            $actor = $request->user();
+            DB::transaction(function () use (
+                &$submissao,
+                $request,
+                $actor,
                 $prazo,
-                $professor->id,
-                $dadosValidados['turma_id'],
-                $dadosValidados['arquivo_prova'],
-                $dadosValidados['arquivo_chave'],
-                $dadosValidados['comentario'] ?? null,
-                $temExtra || $temReenvio,
-            );
-
+                $professor,
+                $dadosValidados,
+                $temExtra,
+                $temReenvio,
+                $auditLogger,
+            ): void {
+                $submissao = $this->provaService->submeterProva(
+                    $prazo,
+                    $professor->id,
+                    $dadosValidados['turma_id'],
+                    $dadosValidados['arquivo_prova'],
+                    $dadosValidados['arquivo_chave'],
+                    $dadosValidados['comentario'] ?? null,
+                    $temExtra || $temReenvio,
+                );
+                $auditLogger->record(
+                    $request,
+                    $actor,
+                    AuditEvent::ACTION_EXAM_SUBMISSION_CREATED,
+                    $submissao,
+                    "Submissão de prova v{$submissao->versao}",
+                    [
+                        'versao' => ['before' => null, 'after' => $submissao->versao],
+                        'estado' => ['before' => null, 'after' => $submissao->estado],
+                        'fora_prazo' => ['before' => null, 'after' => $temExtra || $temReenvio],
+                    ],
+                );
+            });
+            $submissaoPersistida = true;
+            /** @var SubmissaoProva $submissao */
             $submissao->load(['professor.user', 'prazo.disciplina', 'prazo.classe', 'turma']);
             $this->notificacaoService->notificarDiretoresNovaSubmissao($submissao);
 
@@ -270,6 +302,19 @@ class SubmissaoProvaController extends Controller
             return redirect()->route('tenant.dashboard.professor.provas.index')
                 ->with('success', "Prova submetida com sucesso! (Versão {$submissao->versao})");
         } catch (\Exception $e) {
+            if (! $submissaoPersistida && $submissao instanceof SubmissaoProva) {
+                foreach ([$submissao->caminho_prova, $submissao->caminho_chave] as $caminho) {
+                    try {
+                        $this->provaStorageService->apagar($caminho);
+                    } catch (\Throwable $storageException) {
+                        Log::warning('Falha ao remover ficheiro de submissão após erro de auditoria', [
+                            'submissao_id' => $submissao->id,
+                            'error' => $storageException->getMessage(),
+                        ]);
+                    }
+                }
+            }
+
             Log::error('Erro ao submeter prova', [
                 'prazo_id' => $prazo->id,
                 'professor_id' => $professor->id,

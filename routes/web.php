@@ -2,12 +2,14 @@
 
 use App\Actions\Central\Tenant\ExportTenantUsersMetrics;
 use App\Http\Controllers\Central\AnoLectivoController;
+use App\Http\Controllers\Central\AuditoriaController;
 use App\Http\Controllers\Central\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Central\Auth\GoogleAuthController;
 use App\Http\Controllers\Central\Auth\RegisteredController;
 use App\Http\Controllers\Central\CalendarioAnualController;
 use App\Http\Controllers\Central\CursoController;
 use App\Http\Controllers\Central\DashboardController;
+use App\Http\Controllers\Central\DeveloperToolsController;
 use App\Http\Controllers\Central\DisciplinaController;
 use App\Http\Controllers\Central\TenantController;
 use App\Http\Controllers\Central\UserController;
@@ -82,6 +84,9 @@ foreach (config('tenancy.central_domains') as $domain) {
             ->group(function () {
 
                 require base_path('routes/central-settings.php');
+
+                Route::get('auditoria', [AuditoriaController::class, 'index'])
+                    ->name('auditoria.index');
 
                 /*
                 |--------------------------------------------------------------------------
@@ -176,6 +181,22 @@ foreach (config('tenancy.central_domains') as $domain) {
 
                 Route::get('calendario-anual', [CalendarioAnualController::class, 'index'])
                     ->name('calendario-anual');
+            });
+
+        Route::middleware([
+            'auth:web',
+            'verified',
+            'role:SuperAdmin|Developer',
+        ])
+            ->prefix('dashboard')
+            ->name('central.dashboard.')
+            ->group(function () {
+                Route::get('desenvolvimento', [DeveloperToolsController::class, 'index'])
+                    ->name('development.index');
+
+                Route::get('desenvolvimento/erros/{page}', [DeveloperToolsController::class, 'preview'])
+                    ->where('page', '[A-Za-z0-9-]+')
+                    ->name('development.errors.preview');
             });
     });
 }

@@ -86,14 +86,17 @@ export default function Show({
   const [cancelarDialog, setCancelarDialog] = useState(false);
   const [apagarDialog, setApagarDialog] = useState(false);
   const [motivoCancelamento, setMotivoCancelamento] = useState('');
-  const [processando, setProcessando] = useState(false);
+  const [processingAction, setProcessingAction] = useState<
+    'publicar' | 'cancelar' | 'apagar' | null
+  >(null);
+  const isProcessing = processingAction !== null;
 
   const cancelada = aula.estado === 'cancelado';
   const publicado = aula.estado === 'publicado';
   const rascunho = aula.estado === 'rascunho';
 
   const publicar = () => {
-    setProcessando(true);
+    setProcessingAction('publicar');
     router.post(
       aula.urls.publicar,
       {},
@@ -101,18 +104,17 @@ export default function Show({
         preserveScroll: true,
         onSuccess: () => {
           toast.success('Aula publicada.');
-          setProcessando(false);
         },
         onError: () => {
           toast.error('Erro ao publicar.');
-          setProcessando(false);
         },
+        onFinish: () => setProcessingAction(null),
       },
     );
   };
 
   const confirmarCancelamento = () => {
-    setProcessando(true);
+    setProcessingAction('cancelar');
     router.post(
       aula.urls.cancelar,
       { observacoes: motivoCancelamento },
@@ -122,28 +124,26 @@ export default function Show({
           toast.success('Aula cancelada.');
           setCancelarDialog(false);
           setMotivoCancelamento('');
-          setProcessando(false);
         },
         onError: () => {
           toast.error('Erro ao cancelar.');
-          setProcessando(false);
         },
+        onFinish: () => setProcessingAction(null),
       },
     );
   };
 
   const confirmarApagar = () => {
-    setProcessando(true);
+    setProcessingAction('apagar');
     router.delete(aula.urls.apagar, {
       preserveScroll: true,
       onSuccess: () => {
         toast.success('Rascunho removido.');
-        setProcessando(false);
       },
       onError: () => {
         toast.error('Erro ao remover.');
-        setProcessando(false);
       },
+      onFinish: () => setProcessingAction(null),
     });
   };
 
@@ -291,10 +291,10 @@ export default function Show({
               {podePublicar && rascunho && (
                 <Button
                   onClick={publicar}
-                  disabled={processando}
+                  disabled={isProcessing}
                   className="hover:cursor-pointer"
                 >
-                  {processando ? (
+                  {processingAction === 'publicar' ? (
                     <>
                       <Spinner />
                       Publicando...
@@ -309,7 +309,7 @@ export default function Show({
                 <Button
                   variant="ghost"
                   onClick={() => setCancelarDialog(true)}
-                  disabled={processando}
+                  disabled={isProcessing}
                   className="hover:cursor-pointer"
                 >
                   Cancelar aula
@@ -320,7 +320,7 @@ export default function Show({
                 <Button
                   variant="ghost"
                   onClick={() => setApagarDialog(true)}
-                  disabled={processando}
+                  disabled={isProcessing}
                   className="hover:cursor-pointer"
                 >
                   Apagar rascunho
@@ -465,10 +465,10 @@ export default function Show({
             <Button
               variant="outline"
               onClick={confirmarCancelamento}
-              disabled={processando}
+              disabled={isProcessing}
               className="hover:cursor-pointer"
             >
-              {processando ? (
+              {processingAction === 'cancelar' ? (
                 <>
                   <Spinner />
                   Cancelando...
@@ -502,10 +502,10 @@ export default function Show({
             <Button
               variant="outline"
               onClick={confirmarApagar}
-              disabled={processando}
+              disabled={isProcessing}
               className="hover:cursor-pointer"
             >
-              {processando ? (
+              {processingAction === 'apagar' ? (
                 <>
                   <Spinner />
                   Apagando...
