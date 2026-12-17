@@ -14,6 +14,7 @@ use App\Notifications\Pauta\DecisaoEdicaoPautaNotification;
 use App\Notifications\Pauta\SolicitacaoEdicaoPautaDirectorNotification;
 use App\Notifications\Pauta\SolicitacaoEdicaoPautaProfessorNotification;
 use App\Notifications\Professor\PrazoLancamentoNotasDefinidoNotification;
+use App\Notifications\Professor\ProfessorActualizadoNotification;
 use App\Notifications\Professor\ProfessorAdicionadoAoCursoNotification;
 use App\Notifications\Professor\ProfessorAtribuidoADisciplinaNotification;
 use App\Notifications\Professor\ProfessorCriadoNotification;
@@ -116,6 +117,20 @@ trait NotificaProfessor
                 new SolicitacaoEdicaoPautaDirectorNotification($solicitacao, $director)
             );
         }
+    }
+
+    /**
+     * Informa o professor de que os seus dados foram actualizados.
+     *
+     * @param  array<string, array{antes: ?string, depois: ?string}>  $alteracoes
+     */
+    protected function notificarProfessorActualizado(User $user, array $alteracoes): void
+    {
+        if (empty($alteracoes)) {
+            return;
+        }
+
+        $user->notify(new ProfessorActualizadoNotification($user, $alteracoes));
     }
 
     /**

@@ -21,6 +21,7 @@ import type { LocalNavItem } from '@/types';
 /** Apresenta a navegação lateral principal da aplicação. */
 export function AppSidebar() {
   const { sidebar, isTenant, auth } = usePage<{ isTenant: boolean }>().props;
+  const isMinisterio = Boolean(auth?.isMinisterio);
 
   const footerNavItems: LocalNavItem[] = isTenant
     ? [
@@ -53,7 +54,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="pt-2">
-        {isTenant ? (
+        {isTenant || isMinisterio ? (
           <NavMain groups={sidebar} />
         ) : (
           <LegacyNavMain groups={sidebar} />
@@ -61,11 +62,13 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter>
-        <NavFooter
-          items={footerNavItems}
-          user={isTenant ? auth.user : null}
-          className="mt-auto"
-        />
+        {!isMinisterio && (
+          <NavFooter
+            items={footerNavItems}
+            user={isTenant ? auth.user : null}
+            className="mt-auto"
+          />
+        )}
 
         {!isTenant && <NavUser />}
       </SidebarFooter>

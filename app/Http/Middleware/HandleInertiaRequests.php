@@ -2,8 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Enums\TemaPapStatus;
-use App\Enums\TrabalhoPapStatus;
 use App\Services\Central\Menu\SidebarMenuService as CentralSidebarMenu;
 use App\Services\Tenant\Menu\ServicoMenuLateral as TenantSidebarMenu;
 use Illuminate\Http\Request;
@@ -54,18 +52,16 @@ class HandleInertiaRequests extends Middleware
                     'id' => $user->id,
                     'nome' => $user->nome,
                     'email' => $user->email,
-                    'avatar' => $user->avatar_url,
+                    'avatar' => $user->avatar,
                 ] : null,
-            ],
-            'papStatuses' => fn () => [
-                'tema' => TemaPapStatus::options(),
-                'temaHistorico' => TemaPapStatus::options(historical: true),
-                'trabalho' => TrabalhoPapStatus::options(),
+                'isMinisterio' => $guard === 'web'
+                    && (bool) $request->user('web')?->hasRole('ministerio'),
             ],
             'sidebar' => fn () => $isTenant
                 ? app(TenantSidebarMenu::class)->build()
                 : app(CentralSidebarMenu::class)->build(),
-            'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'sidebarOpen' => ! $request->hasCookie('sidebar_state')
+                || $request->cookie('sidebar_state') === 'true',
         ];
     }
 }

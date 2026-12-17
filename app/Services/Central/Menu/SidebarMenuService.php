@@ -7,8 +7,8 @@ use App\Http\Controllers\Central\CursoController;
 use App\Http\Controllers\Central\DisciplinaController;
 use App\Http\Controllers\Central\TenantController;
 use App\Http\Controllers\Central\UserController;
+use App\Models\Tenant\User;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Gate;
 
 final class SidebarMenuService
 {
@@ -18,9 +18,21 @@ final class SidebarMenuService
 
     public function build(): array
     {
+        /** @var User $user */
         $user = Auth::guard('web')->user();
 
-        $gate = Gate::forUser($user);
+        $ministerio = new MenuItem(
+            key: 'ministerio',
+            title: 'Relatório Nacional',
+            href: url('/ministerio'),
+            icon: 'BarChart3',
+            can: true,
+        );
+
+        // O utilizador do Ministério só vê o relatório
+        if ($user?->hasRole('ministerio')) {
+            return [(new MenuGroup('Ministério', [$ministerio], 'ministerio'))->toArray()];
+        }
 
         $groups = [
 
@@ -31,6 +43,14 @@ final class SidebarMenuService
                     shortTitle: 'Início',
                     href: route('central.dashboard'),
                     icon: 'LayoutGrid',
+                    can: true,
+                ),
+
+                new MenuItem(
+                    key: 'estatisticas',
+                    title: 'Painel geral',
+                    href: url('/estatisticas'),
+                    icon: 'BarChart3',
                     can: true,
                 ),
 
@@ -87,6 +107,8 @@ final class SidebarMenuService
                     can: true,
                 ),
             ], self::GROUP_USERS_ID),
+
+            new MenuGroup('Ministério', [$ministerio], 'ministerio'),
         ];
 
         return array_values(array_filter(

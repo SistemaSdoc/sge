@@ -103,7 +103,6 @@ export function TabCriteriosPap({
         onSuccess: () => {
           setUploading(false);
           handleFecharModal();
-          router.reload({ only: ['cursoTutelado'] });
         },
         onError: () => {
           setUploading(false);

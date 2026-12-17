@@ -6,13 +6,15 @@ import {
 } from '@/actions/App/Http/Controllers/Tenant/InstituicaoController';
 import { setMobileHeader } from '@/utils/mobile-header';
 
-export default function Create({ can = {} }) {
+export default function Create({ can = {}, localizacao }) {
   const { post, data, setData, processing, errors } = useForm({
     nome: '',
     sigla: '',
     tipo: '',
     telefone: '',
     email: '',
+    provincia: '',
+    municipio: '',
     endereco: '',
     logo: null,
   });
@@ -30,6 +32,7 @@ export default function Create({ can = {} }) {
       processing={processing}
       submitLabel="Adicionar"
       can={can}
+      localizacao={localizacao}
       submitFn={(e) => {
         e.preventDefault();
         post(store().url, {

@@ -12,7 +12,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
 import {
   Card,
   CardAction,
@@ -34,66 +33,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import MultipleSelector from '@/components/ui/multiselect';
 import { Spinner } from '@/components/spinner';
 import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
 import { setMobileHeader } from '@/utils/mobile-header';
 
-export default function Create({
-  disciplinas = [],
-  classes = [],
-  periodos = [],
-}) {
+export default function Create({ periodos = [] }) {
   const { data, setData, post, processing, errors } = useForm({
-    titulo: '',
-    tipo_prova: 'Prova-Trimestral',
-    todas_disciplinas: false,
-    disciplina_ids: [],
-    classe_ids: [],
     periodo: '',
-    data_inicio: '',
-    data_limite: '',
+    hora_inicio: '08:00',
+    hora_limite: '23:59',
     observacoes: '',
-    permite_reenvio: true,
   });
 
-  const disciplinaOptions =
-    disciplinas?.map((d) => ({ value: d.id, label: d.nome })) || [];
-  const classeOptions =
-    classes?.map((c) => ({ value: c.id, label: c.nome })) || [];
-  const periodoOptions = periodos ?? [];
+  const submit = (event) => {
+    event.preventDefault();
 
-  const submit = (e) => {
-    e.preventDefault();
-
-    if (!data.todas_disciplinas && data.disciplina_ids.length === 0) {
-      toast.error('Selecione pelo menos uma disciplina.');
-      return;
-    }
-    if (data.classe_ids.length === 0) {
-      toast.error('Selecione pelo menos uma classe.');
-      return;
-    }
-    if (!data.periodo) {
-      toast.error('Selecione um período.');
-      return;
-    }
-
-    const payload = {
-      ...data,
-      disciplina_ids: data.todas_disciplinas
-        ? []
-        : data.disciplina_ids.map((i) => i.value),
-      classe_ids: data.classe_ids.map((i) => i.value),
-    };
-
-    post('/dashboard/diretor/prazos', payload, {
+    post('/dashboard/diretor/prazos', {
       preserveScroll: true,
       onSuccess: () => toast.success('Prazo(s) criado(s) com sucesso!'),
-      onError: (errs) => {
-        toast.error('Erro ao criar prazo. Verifique os campos.');
-        console.error(errs);
-      },
+      onError: () => toast.error('Erro ao criar prazo. Verifique os campos.'),
     });
   };
 
@@ -117,7 +75,7 @@ export default function Create({
                         href="/dashboard/diretor/prazos"
                         className="line-clamp-2 text-sm font-semibold text-primary"
                       >
-                        Prazos de Provas
+                        Submissões de Provas
                       </Link>
                     </BreadcrumbLink>
                   </BreadcrumbItem>
@@ -130,8 +88,8 @@ export default function Create({
                 </BreadcrumbList>
               </Breadcrumb>
               <CardDescription>
-                Defina o tipo de prova, as disciplinas, as classes e o período.
-                Será criado um prazo para cada combinação.
+                Defina o período, as horas de início e limite e as observações
+                para as provas.
               </CardDescription>
             </div>
             <CardAction>
@@ -148,129 +106,20 @@ export default function Create({
             <form onSubmit={submit}>
               <FieldGroup>
                 <FieldSet>
-                  {/* Título */}
-                  <Field>
-                    <FieldLabel htmlFor="titulo">
-                      Título{' '}
-                      <span className="text-xs font-normal text-muted-foreground">
-                        (opcional — se vazio, será usado "Prova Trimestral — 1º
-                        Trimestre")
-                      </span>
-                    </FieldLabel>
-                    <Input
-                      id="titulo"
-                      value={data.titulo}
-                      onChange={(e) => setData('titulo', e.target.value)}
-                      placeholder="Ex: Exame Final 1º Trimestre"
-                      disabled={processing}
-                    />
-                    {errors.titulo && <FieldError>{errors.titulo}</FieldError>}
-                  </Field>
-
-                  {/* Tipo de Prova */}
-                  <Field>
-                    <FieldLabel htmlFor="tipo_prova">
-                      Tipo de Prova *
-                    </FieldLabel>
-                    <Select
-                      value={data.tipo_prova}
-                      onValueChange={(v) => setData('tipo_prova', v)}
-                      disabled={processing}
-                    >
-                      <SelectTrigger id="tipo_prova" className="w-full">
-                        <SelectValue placeholder="Selecione o tipo" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Prova-Trimestral">
-                          Prova Trimestral
-                        </SelectItem>
-                        <SelectItem value="Recurso">Recurso</SelectItem>
-                        <SelectItem value="Exame-especial">
-                          Exame Especial
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {errors.tipo_prova && (
-                      <FieldError>{errors.tipo_prova}</FieldError>
-                    )}
-                  </Field>
-
-                  {/* Toggle "Todas as disciplinas" */}
-                  <Field>
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        id="todas_disciplinas"
-                        checked={data.todas_disciplinas}
-                        onCheckedChange={(checked) => {
-                          setData('todas_disciplinas', checked);
-                          if (checked) setData('disciplina_ids', []);
-                        }}
-                        disabled={processing}
-                      />
-                      <FieldLabel
-                        htmlFor="todas_disciplinas"
-                        className="text-sm font-normal"
-                      >
-                        Aplicar a todas as disciplinas
-                      </FieldLabel>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Se ativo, será criado um prazo para cada disciplina da
-                      instituição.
-                    </p>
-                  </Field>
-
-                  {/* Disciplinas (condicional) */}
-                  {!data.todas_disciplinas && (
-                    <Field>
-                      <FieldLabel>Disciplinas *</FieldLabel>
-                      <MultipleSelector
-                        value={data.disciplina_ids}
-                        onChange={(s) => setData('disciplina_ids', s)}
-                        options={disciplinaOptions}
-                        placeholder="Selecione pelo menos uma disciplina..."
-                        emptyIndicator="Nenhuma disciplina encontrada"
-                        className="w-full"
-                        disabled={processing}
-                      />
-                      {errors.disciplina_ids && (
-                        <FieldError>{errors.disciplina_ids}</FieldError>
-                      )}
-                    </Field>
-                  )}
-
-                  {/* Classes */}
-                  <Field>
-                    <FieldLabel>Classes *</FieldLabel>
-                    <MultipleSelector
-                      value={data.classe_ids}
-                      onChange={(s) => setData('classe_ids', s)}
-                      options={classeOptions}
-                      placeholder="Selecione pelo menos uma classe..."
-                      emptyIndicator="Nenhuma classe encontrada"
-                      className="w-full"
-                      disabled={processing}
-                    />
-                    {errors.classe_ids && (
-                      <FieldError>{errors.classe_ids}</FieldError>
-                    )}
-                  </Field>
-
-                  {/* Período */}
                   <Field>
                     <FieldLabel htmlFor="periodo">Período *</FieldLabel>
                     <Select
                       value={data.periodo}
-                      onValueChange={(v) => setData('periodo', v)}
+                      onValueChange={(value) => setData('periodo', value)}
                       disabled={processing}
                     >
                       <SelectTrigger id="periodo" className="w-full">
                         <SelectValue placeholder="Selecione o período" />
                       </SelectTrigger>
                       <SelectContent>
-                        {periodoOptions.map((p) => (
-                          <SelectItem key={p.value} value={p.value}>
-                            {p.label}
+                        {periodos.map((periodo) => (
+                          <SelectItem key={periodo.value} value={periodo.value}>
+                            {periodo.label}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -280,79 +129,65 @@ export default function Create({
                     )}
                   </Field>
 
-                  {/* Datas */}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Field>
-                      <FieldLabel htmlFor="data_inicio">
-                        Data de Início *
+                      <FieldLabel htmlFor="hora_inicio">
+                        Hora de início *
                       </FieldLabel>
                       <Input
-                        id="data_inicio"
-                        type="datetime-local"
-                        value={data.data_inicio}
-                        onChange={(e) => setData('data_inicio', e.target.value)}
+                        id="hora_inicio"
+                        type="time"
+                        value={data.hora_inicio}
+                        onChange={(event) =>
+                          setData('hora_inicio', event.target.value)
+                        }
                         disabled={processing}
                         required
                       />
-                      {errors.data_inicio && (
-                        <FieldError>{errors.data_inicio}</FieldError>
+                      {errors.hora_inicio && (
+                        <FieldError>{errors.hora_inicio}</FieldError>
                       )}
                     </Field>
+
                     <Field>
-                      <FieldLabel htmlFor="data_limite">
-                        Data Limite *
+                      <FieldLabel htmlFor="hora_limite">
+                        Hora limite *
                       </FieldLabel>
                       <Input
-                        id="data_limite"
-                        type="datetime-local"
-                        value={data.data_limite}
-                        onChange={(e) => setData('data_limite', e.target.value)}
+                        id="hora_limite"
+                        type="time"
+                        value={data.hora_limite}
+                        min={data.hora_inicio}
+                        onChange={(event) =>
+                          setData('hora_limite', event.target.value)
+                        }
                         disabled={processing}
                         required
                       />
-                      {errors.data_limite && (
-                        <FieldError>{errors.data_limite}</FieldError>
+                      {errors.hora_limite && (
+                        <FieldError>{errors.hora_limite}</FieldError>
                       )}
                     </Field>
                   </div>
 
-                  {/* Observações / Diretrizes — corpo da notificação */}
                   <Field>
                     <FieldLabel htmlFor="observacoes">
-                      Observações / Diretrizes{' '}
-                      <span className="text-xs font-normal text-muted-foreground">
-                        (visível na notificação ao professor)
-                      </span>
+                      Observações / diretrizes *
                     </FieldLabel>
                     <Textarea
                       id="observacoes"
                       rows={4}
                       value={data.observacoes}
-                      onChange={(e) => setData('observacoes', e.target.value)}
-                      placeholder="Ex: As provas devem seguir o modelo institucional anexado. Não serão aceites submissões fora do prazo."
+                      onChange={(event) =>
+                        setData('observacoes', event.target.value)
+                      }
+                      placeholder="Indique orientações para a submissão das provas."
                       disabled={processing}
+                      required
                     />
                     {errors.observacoes && (
                       <FieldError>{errors.observacoes}</FieldError>
                     )}
-                  </Field>
-
-                  {/* Permite reenvio */}
-                  <Field>
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        id="permiteReenvio"
-                        checked={data.permite_reenvio}
-                        onCheckedChange={(c) => setData('permite_reenvio', c)}
-                        disabled={processing}
-                      />
-                      <FieldLabel
-                        htmlFor="permiteReenvio"
-                        className="text-sm font-normal"
-                      >
-                        Permite reenvio
-                      </FieldLabel>
-                    </div>
                   </Field>
                 </FieldSet>
               </FieldGroup>

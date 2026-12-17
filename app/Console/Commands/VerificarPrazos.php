@@ -106,44 +106,99 @@ class VerificarPrazos extends Command
     /**
      * Marca prazos expirados e notifica.
      */
+    /**
+     * Marca os prazos expirados e envia um relatório consolidado
+     * aos directores de cada instituição.
+     */
     private function marcarExpirados(PrazoNotificacaoService $notificacao): void
     {
-        $prazos = PrazoProva::where('status', 'aberto')
+        $prazos = PrazoProva::query()
+            ->where('status', 'aberto')
             ->where('data_limite', '<', now())
             ->with(['disciplina', 'classe'])
+            ->orderBy('instituicao_id')
+            ->orderBy('data_limite')
             ->get();
 
         if ($prazos->isEmpty()) {
             return;
         }
 
+        $this->info(
+            '  Foram encontrados '.$prazos->count().' prazo(s) expirado(s).'
+        );
+
+        /*
+         * 1. Enviar um relatório por instituição.
+         *
+         * O serviço agrupa os prazos e envia uma única notificação
+         * a cada director da instituição.
+         */
+        try {
+            $diretoresNotificados = $notificacao
+                ->notificarDiretoresPrazosExpirados($prazos->all());
+
+            $this->info(
+                "  Relatórios consolidados despachados: {$diretoresNotificados} director(es)."
+            );
+        } catch (Throwable $e) {
+            /*
+             * Não alterar o estado dos prazos se o despacho do relatório
+             * falhar. O próximo ciclo poderá tentar novamente.
+             */
+            Log::error('Falha no relatório consolidado de prazos expirados.', [
+                'quantidade_prazos' => $prazos->count(),
+                'prazo_ids' => $prazos->pluck('id')->all(),
+                'erro' => $e->getMessage(),
+            ]);
+
+            $this->error(
+                '  Não foi possível despachar todos os relatórios. Os prazos permanecem abertos para nova tentativa.'
+            );
+
+            return;
+        }
+
+        /*
+         * 2. Continuar a notificar os professores por prazo,
+         * mantendo o comportamento que já existia.
+         */
         foreach ($prazos as $prazo) {
             try {
-                // 1. Notificar professores (expirado)
                 $notificacao->notificarProfessores(
                     $prazo,
                     PrazoProvaNotificacao::TIPO_EXPIRADO
                 );
-
-                // 2. Notificar diretores com estatísticas
-                $notificacao->notificarDiretoresPrazoExpirado($prazo);
-
-                // 3. Atualizar o status
-                $prazo->update(['status' => 'expirado']);
-
-                $this->line("   Prazo expirado: {$prazo->titulo}");
-
-                Log::info('Prazo expirado', [
-                    'prazo_id' => $prazo->id,
-                ]);
             } catch (Throwable $e) {
-                Log::error('Falha ao processar prazo expirado', [
+                Log::error('Falha ao notificar professores sobre prazo expirado.', [
                     'prazo_id' => $prazo->id,
                     'erro' => $e->getMessage(),
                 ]);
-
-                $this->warn("  ✗ Falha no prazo #{$prazo->id}: {$e->getMessage()}");
             }
         }
+
+        /*
+         * 3. Actualizar o estado dos prazos depois do despacho
+         * do relatório e do processamento das notificações.
+         */
+        $ids = $prazos->pluck('id')->all();
+
+        $actualizados = PrazoProva::query()
+            ->whereIn('id', $ids)
+            ->where('status', 'aberto')
+            ->update([
+                'status' => 'expirado',
+            ]);
+
+        $this->info(
+            "  {$actualizados} prazo(s) actualizado(s) para expirado."
+        );
+
+        Log::info('Prazos expirados processados em relatório consolidado.', [
+            'quantidade_encontrada' => $prazos->count(),
+            'quantidade_actualizada' => $actualizados,
+            'prazo_ids' => $ids,
+            'directores_notificados' => $diretoresNotificados,
+        ]);
     }
 }

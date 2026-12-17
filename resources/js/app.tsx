@@ -8,7 +8,9 @@ const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 createInertiaApp({
   title: (title) => (title ? `${title} - ${appName}` : appName),
   layout: resolvePageLayout,
-  strictMode: true,
+  strictMode: false,
+
+  //  ErrorBoundary global — apanha erros de qualquer página/layout
   withApp(app) {
     return <ClientProviders>{app}</ClientProviders>;
   },

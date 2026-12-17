@@ -29,4 +29,7 @@ Schedule::command(FinalizarPautasVencidas::class)
     ->onOneServer()
     ->appendOutputTo(storage_path('logs/pautas-finalizadas.log'));
 
-Schedule::command('prazos:verificar')->everyFiveMinutes();
+Schedule::command('prazos:verificar')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->name('verificar-prazos-expirados');

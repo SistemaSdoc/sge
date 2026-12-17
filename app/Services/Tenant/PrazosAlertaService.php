@@ -4,6 +4,7 @@ namespace App\Services\Tenant;
 
 use App\Models\Tenant\JustificativaNaoSubmissao;
 use App\Models\Tenant\PrazoProva;
+use App\Models\Tenant\Professor;
 use App\Models\Tenant\SubmissaoProva;
 use App\Models\Tenant\User;
 use Illuminate\Support\Collection;
@@ -12,17 +13,12 @@ use Illuminate\Support\Facades\DB;
 class PrazosAlertaService
 {
     /**
-     * Lista os prazos que o professor ainda NÃO fechou, com o estado
-     * de submissão por turma.
+     * Lista os prazos em que o professor ainda tem uma turma elegível para submeter.
      *
      * Regras:
-     *  - status do prazo = 'aberto'  (expirado ja não continua a ser mostrado
-     *    enquanto não for fechado manualmente)
-     *  - só prazos onde o professor tem turmas a submeter
-     *  - desaparece quando:
-     *      a) o prazo é 'fechado', OU
-     *      b) o professor já submeteu TODAS as turmas
-     *  - aparece como "já submetido" se submeteu mas o prazo continua aberto
+     *  - inclui prazos dentro da janela de submissão ou com reenvio ativo após rejeição;
+     *  - exclui turmas já submetidas ou com justificativa recusada;
+     *  - aplica a mesma abrangência de turmas usada na página de submissões abertas.
      */
     public function paraProfessor(User $user): Collection
     {
@@ -34,7 +30,21 @@ class PrazosAlertaService
 
         $prazos = PrazoProva::query()
             ->where('instituicao_id', $user->instituicao_id)
-            ->whereIn('status', ['aberto'])
+            ->where(function ($query) use ($professor): void {
+                $query->where(function ($active): void {
+                    $active->where('status', 'aberto')
+                        ->where('data_inicio', '<=', now())
+                        ->where('data_limite', '>=', now());
+                })->orWhereExists(function ($submissoes) use ($professor): void {
+                    $submissoes->selectRaw('1')
+                        ->from('submissoes_provas')
+                        ->whereColumn('submissoes_provas.prazo_prova_id', 'prazos_provas.id')
+                        ->where('submissoes_provas.professor_id', $professor->id)
+                        ->where('submissoes_provas.estado', 'rejeitado')
+                        ->whereNotNull('submissoes_provas.prazo_reenvio_ate')
+                        ->where('submissoes_provas.prazo_reenvio_ate', '>=', now());
+                });
+            })
             ->orderBy('data_limite')
             ->with(['disciplina', 'classe'])
             ->get();
@@ -48,6 +58,7 @@ class PrazosAlertaService
             ->whereIn('prazo_prova_id', $prazos->pluck('id'))
             ->where('professor_id', $professor->id)
             ->where('estado', '!=', 'substituido')
+            ->orderByDesc('versao')
             ->get()
             ->groupBy('prazo_prova_id')
             ->map(fn ($g) => $g->groupBy('turma_id')->map->first());
@@ -56,7 +67,8 @@ class PrazosAlertaService
             ->whereIn('prazo_prova_id', $prazos->pluck('id'))
             ->where('professor_id', $professor->id)
             ->get()
-            ->groupBy('prazo_prova_id');
+            ->groupBy('prazo_prova_id')
+            ->map(fn ($group) => $group->keyBy('turma_id'));
 
         $resultado = collect();
 
@@ -68,6 +80,32 @@ class PrazosAlertaService
             }
 
             $subsDoPrazo = $submissoes->get($prazo->id, collect());
+            $justificativasDoPrazo = $justificativas->get($prazo->id, collect());
+            $turmasPendentes = $turmas->filter(function ($turma) use (
+                $prazo,
+                $subsDoPrazo,
+                $justificativasDoPrazo
+            ): bool {
+                $submissao = $subsDoPrazo->get($turma->id);
+                $justificativa = $justificativasDoPrazo->get($turma->id);
+
+                if ($submissao !== null && $submissao->estado !== 'rejeitado') {
+                    return false;
+                }
+
+                if ($justificativa?->status === 'recusada') {
+                    return false;
+                }
+
+                $temJanelaReenvio = $submissao?->estado === 'rejeitado'
+                    && $submissao->prazo_reenvio_ate?->isFuture();
+
+                return $prazo->isAberto() || $temJanelaReenvio;
+            });
+
+            if ($turmasPendentes->isEmpty()) {
+                continue;
+            }
 
             // Detalhe por turma
             $turmasInfo = $turmas->map(function ($turma) use ($subsDoPrazo) {
@@ -76,7 +114,7 @@ class PrazosAlertaService
                 return [
                     'turma_id' => $turma->id,
                     'turma_nome' => $turma->nome,
-                    'submeteu' => $sub !== null,
+                    'submeteu' => $sub !== null && $sub->estado !== 'rejeitado',
                     'submissao_id' => $sub?->id,
                     'estado' => $sub?->estado,
                     'estado_label' => $sub?->estado_label,
@@ -116,13 +154,16 @@ class PrazosAlertaService
         return $resultado->values();
     }
 
-    private function turmasDoProfessorNoPrazo(PrazoProva $prazo, $professor): Collection
-    {
+    private function turmasDoProfessorNoPrazo(
+        PrazoProva $prazo,
+        Professor $professor
+    ): Collection {
         $query = DB::table('turma_disciplina_professor as tdp')
             ->join('classe_turno_disciplina as ctd', 'tdp.classe_turno_disciplina_id', '=', 'ctd.id')
             ->join('curso_classe_turno as cct', 'ctd.curso_classe_turno_id', '=', 'cct.id')
             ->join('turmas as t', 't.curso_classe_turno_id', '=', 'cct.id')
             ->join('curso_classe as cc', 'cct.curso_classe_id', '=', 'cc.id')
+            ->join('classes as c', 'cc.classe_id', '=', 'c.id')
             ->where('tdp.professor_id', $professor->id);
 
         if ($prazo->disciplina_id) {
@@ -131,6 +172,8 @@ class PrazosAlertaService
 
         if ($prazo->classe_id) {
             $query->where('cc.classe_id', $prazo->classe_id);
+        } elseif (is_null($prazo->disciplina_id)) {
+            $query->whereIn('c.ordem', [10, 11, 12, 13]);
         }
 
         return $query

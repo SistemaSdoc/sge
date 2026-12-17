@@ -2,7 +2,10 @@
 
 use App\Actions\Tenant\User\CreateUser;
 use App\Actions\Tenant\User\UpdateUser;
+use App\Models\Tenant\Candidato;
+use App\Models\Tenant\Professor;
 use App\Models\Tenant\User;
+use App\Notifications\Professor\ProfessorDadosActualizadosNotification;
 use App\Notifications\User\EmailAlteradoNotification;
 use App\Notifications\User\UserCriadoNotification;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -122,4 +125,74 @@ test('profile updates without roles preserve the existing roles', function (): v
     expect($updated->hasRole('Director'))
         ->toBeTrue()
         ->and($updated->nome)->toBe('Director Actualizado');
+});
+
+test('editing a student user also updates the linked candidate profile', function (): void {
+    $alunoRole = Role::findOrCreate('Aluno', 'tenant');
+    $user = User::factory()->create([
+        'nome' => 'Nome Antigo',
+        'email' => 'aluno-antigo@teste.local',
+        'telefone' => '900000001',
+    ]);
+    $user->assignRole($alunoRole);
+
+    $candidato = Candidato::create([
+        'user_id' => $user->id,
+        'nome' => 'Nome Antigo',
+        'bi' => 'BI-ALUNO-001',
+        'numero_estudante' => 'EST-ALUNO-001',
+        'email' => 'aluno-antigo@teste.local',
+        'telefone' => '900000001',
+    ]);
+
+    app(UpdateUser::class)->handle(
+        $user,
+        [
+            'nome' => 'Nome Atualizado',
+            'email' => 'aluno-atualizado@teste.local',
+            'telefone' => '900000002',
+        ],
+        $user,
+    );
+
+    $this->assertDatabaseHas('users', [
+        'id' => $user->id,
+        'nome' => 'Nome Atualizado',
+        'email' => 'aluno-atualizado@teste.local',
+        'telefone' => '900000002',
+    ]);
+    $this->assertDatabaseHas('candidatos', [
+        'id' => $candidato->id,
+        'nome' => 'Nome Atualizado',
+        'email' => 'aluno-atualizado@teste.local',
+        'telefone' => '900000002',
+        'bi' => 'BI-ALUNO-001',
+    ]);
+});
+
+test('editing a professor user notifies the professor about changed profile data', function (): void {
+    Notification::fake();
+
+    $user = User::factory()->create([
+        'nome' => 'Professor Antigo',
+        'email' => 'professor@teste.local',
+        'telefone' => '900000001',
+    ]);
+    Professor::create(['user_id' => $user->id]);
+
+    app(UpdateUser::class)->handle(
+        $user,
+        [
+            'nome' => 'Professor Atualizado',
+            'email' => 'professor@teste.local',
+            'telefone' => '900000001',
+        ],
+        $user,
+    );
+
+    Notification::assertSentTo(
+        $user,
+        ProfessorDadosActualizadosNotification::class,
+        fn (ProfessorDadosActualizadosNotification $notification): bool => $notification->camposAlterados === ['nome'],
+    );
 });

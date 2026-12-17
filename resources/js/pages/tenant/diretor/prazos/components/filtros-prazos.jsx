@@ -1,4 +1,3 @@
-import { Button } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
@@ -7,19 +6,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-export default function FiltrosPrazos({
-  filtros,
-  disciplinas,
-  onChange,
-  onLimpar,
-}) {
+export default function FiltrosPrazos({ filtros, periodos = [], onChange }) {
   const handleChange = (field, value) => {
     const normalizado = value === 'todos' || value === 'todas' ? '' : value;
     onChange({ ...filtros, [field]: normalizado });
   };
-
-  const temFiltrosAtivos =
-    Boolean(filtros.status) || Boolean(filtros.disciplina_id);
 
   return (
     <div className="space-y-3">
@@ -44,17 +35,17 @@ export default function FiltrosPrazos({
         </Select>
 
         <Select
-          value={filtros.disciplina_id || 'todas'}
-          onValueChange={(value) => handleChange('disciplina_id', value)}
+          value={filtros.periodo || 'todos'}
+          onValueChange={(value) => handleChange('periodo', value)}
         >
-          <SelectTrigger className="w-full sm:w-56">
-            <SelectValue placeholder="Disciplina" />
+          <SelectTrigger className="w-full sm:w-48">
+            <SelectValue placeholder="Período" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="todas">Todas as disciplinas</SelectItem>
-            {disciplinas?.map((d) => (
-              <SelectItem key={d.id} value={d.id}>
-                {d.nome}
+            <SelectItem value="todos">Todos os períodos</SelectItem>
+            {periodos.map((periodo) => (
+              <SelectItem key={periodo.value} value={periodo.value}>
+                {periodo.label}
               </SelectItem>
             ))}
           </SelectContent>

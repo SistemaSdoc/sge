@@ -26,62 +26,15 @@ class JustificativaAvaliadaNotificacao extends Notification implements ShouldQue
         return ['database', 'mail'];
     }
 
-    public function toMail(object $notifiable): MailMessage
-    {
-        $aceita = $this->status() === 'aceita';
-        $prazo = $this->justificativa->prazo;
-
-        $prazoExtraAte = $aceita && $this->justificativa->prazo_prorrogado_ate
-            ? $this->justificativa->prazo_prorrogado_ate->format('d/m/Y H:i')
-            : null;
-
-        return (new MailMessage)
-            ->subject($aceita ? 'Justificativa aceite' : 'Justificativa recusada')
-            ->view('mail.professor.justificativa-avaliada', [
-                'nome' => $notifiable->nome,
-                'aceita' => $aceita,
-                'statusLabel' => $this->statusLabel(),
-                'prazoTitulo' => $prazo?->titulo,
-                'disciplina' => $prazo?->disciplina?->nome,
-                'classe' => $prazo?->classe?->nome,
-                'turmaNome' => $this->justificativa->turma?->nome,
-                'dataAvaliacao' => $this->justificativa->updated_at?->format('d/m/Y H:i') ?? '—',
-                'motivo' => $this->justificativa->motivo,
-                'parecer' => $this->justificativa->parecer_diretor,
-                'prazoExtraAte' => $prazoExtraAte,
-                'diasRestantes' => $this->justificativa->diasRestantes(),
-                'url' => $this->tenantNotificationUrl('tenant.dashboard.professor.provas.index'),
-                'instituicao' => $notifiable->instituicao,
-            ]);
-    }
-
-    public function toArray(object $notifiable): array
-    {
-        $aceita = $this->status() === 'aceita';
-        $prazoExtra = $aceita && $this->justificativa->prazo_prorrogado_ate
-            ? $this->justificativa->prazo_prorrogado_ate->format('d/m/Y H:i')
-            : null;
-
-        $mensagem = "A sua justificativa para \"{$this->justificativa->prazo?->titulo}\" foi {$this->statusLabel()}.";
-
-        if ($prazoExtra) {
-            $mensagem .= " Tem até {$prazoExtra} para submeter.";
-        }
-
-        return [
-            'tipo' => 'justificativa_avaliada',
-            'titulo' => $aceita ? 'Justificativa aceite' : 'Justificativa recusada',
-            'mensagem' => $mensagem,
-            'nova_data_limite' => $prazoExtra,
-            'url' => $this->tenantNotificationUrl('tenant.dashboard.professor.provas.index'),
-        ];
-    }
-
     private function status(): string
     {
         return $this->justificativa->status
             ?? $this->justificativa->estado
-            ?? ($this->justificativa->parecer_diretor ? 'aceita' : 'recusada');
+            ?? (
+                $this->justificativa->parecer_diretor
+                    ? 'aceita'
+                    : 'recusada'
+            );
     }
 
     private function statusLabel(): string
@@ -91,5 +44,103 @@ class JustificativaAvaliadaNotificacao extends Notification implements ShouldQue
             'recusada' => 'recusada',
             default => $this->status(),
         };
+    }
+
+    private function dadosJustificativa(): array
+    {
+        $prazo = $this->justificativa->prazo;
+        $titulo = $prazo?->titulo_apresentacao
+            ?? 'Prazo não identificado';
+
+        return [
+            'justificativa_id' => $this->justificativa->id,
+
+            'prazo_id' => $prazo?->id,
+
+            'prazo_titulo' => $titulo,
+
+            'disciplina' => $prazo?->disciplina?->nome
+                ?? 'Não identificada',
+
+            'classe' => $prazo?->classe?->nome
+                ?? 'Não identificada',
+
+            'turma' => $this->justificativa->turma?->nome
+                ?? 'Não identificada',
+
+            'motivo' => $this->justificativa->motivo,
+
+            'status' => $this->status(),
+
+            'status_label' => $this->statusLabel(),
+
+            'parecer_diretor' => $this->justificativa->parecer_diretor,
+
+            'data_avaliacao' => $this->justificativa->updated_at
+                ?->format('d/m/Y H:i'),
+
+            'nova_data_limite' => $this->justificativa->prazo_prorrogado_ate
+                ?->format('d/m/Y H:i'),
+        ];
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $aceita = $this->status() === 'aceita';
+
+        $dados = $this->dadosJustificativa();
+
+        $prazoExtraAte = $dados['nova_data_limite'];
+
+        return (new MailMessage)
+            ->subject(
+                $aceita
+                    ? 'Justificativa aceite'
+                    : 'Justificativa recusada'
+            )
+            ->view('mail.professor.justificativa-avaliada', [
+                'nome' => $notifiable->nome,
+                'aceita' => $aceita,
+                'statusLabel' => $this->statusLabel(),
+                'prazoTitulo' => $dados['prazo_titulo'],
+                'disciplina' => $dados['disciplina'],
+                'classe' => $dados['classe'],
+                'turmaNome' => $dados['turma'],
+                'dataAvaliacao' => $dados['data_avaliacao'] ?? '—',
+                'motivo' => $dados['motivo'],
+                'parecer' => $dados['parecer_diretor'],
+                'prazoExtraAte' => $prazoExtraAte,
+                'diasRestantes' => $this->justificativa->diasRestantes(),
+                'url' => $this->tenantNotificationUrl(
+                    'tenant.dashboard.professor.provas.index'
+                ),
+                'instituicao' => $notifiable->instituicao,
+            ]);
+    }
+
+    public function toArray(object $notifiable): array
+    {
+        $aceita = $this->status() === 'aceita';
+
+        $dados = $this->dadosJustificativa();
+
+        $mensagem = $aceita
+            ? 'A sua justificação para "'.$dados['prazo_titulo'].'" foi aceite.'
+            : 'A sua justificação para "'.$dados['prazo_titulo'].'" foi recusada. Consulte o parecer do director.';
+
+        if ($aceita && $dados['nova_data_limite']) {
+            $mensagem .= ' Tem até '.$dados['nova_data_limite'].' para submeter.';
+        }
+
+        return array_merge([
+            'tipo' => 'justificativa_avaliada',
+            'titulo' => $aceita
+                ? 'Justificação aceite'
+                : 'Justificação recusada',
+            'mensagem' => $mensagem,
+            'url' => $this->tenantNotificationUrl(
+                'tenant.dashboard.professor.provas.index'
+            ),
+        ], $dados);
     }
 }

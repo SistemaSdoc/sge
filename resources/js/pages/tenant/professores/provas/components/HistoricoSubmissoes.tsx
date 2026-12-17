@@ -15,16 +15,13 @@ import TablePagination from '@/components/table-pagination';
 
 interface SubmissaoHistorico {
   id: string;
-  prazo: string;
   disciplina: string;
   classe: string | null;
   turma_nome: string;
-  versao: number;
   estado: string;
   estado_label: string;
   badge_class: string;
   data_submissao: string;
-  parecer: string | null;
   url_prova: string;
   url_chave: string;
 }
@@ -64,12 +61,8 @@ export default function HistoricoSubmissoes({
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/72">
-                  <TableHead className="min-w-48 px-4">Prazo</TableHead>
                   <TableHead className="min-w-40 px-4">Disciplina</TableHead>
                   <TableHead className="min-w-32 px-4">Turma</TableHead>
-                  <TableHead className="min-w-20 px-4 text-center">
-                    Versão
-                  </TableHead>
                   <TableHead className="min-w-40 px-4 text-center">
                     Estado
                   </TableHead>
@@ -84,9 +77,6 @@ export default function HistoricoSubmissoes({
               <TableBody>
                 {historico.data.map((sub) => (
                   <TableRow key={sub.id}>
-                    <TableCell className="px-4 font-medium">
-                      <span className="line-clamp-2">{sub.prazo}</span>
-                    </TableCell>
                     <TableCell className="px-4">
                       <span className="line-clamp-1">{sub.disciplina}</span>
                     </TableCell>
@@ -95,19 +85,8 @@ export default function HistoricoSubmissoes({
                         {sub.turma_nome || sub.classe || 'N/A'}
                       </span>
                     </TableCell>
-                    <TableCell className="px-4 text-center font-mono text-xs tabular-nums">
-                      v{sub.versao}
-                    </TableCell>
                     <TableCell className="px-4 text-center">
                       <Badge variant="outline">{sub.estado_label}</Badge>
-                      {sub.parecer && (
-                        <div
-                          className="mt-1 line-clamp-2 text-xs text-muted-foreground"
-                          title={sub.parecer}
-                        >
-                          {sub.parecer}
-                        </div>
-                      )}
                     </TableCell>
                     <TableCell className="px-4 text-center text-xs whitespace-nowrap">
                       {sub.data_submissao}
