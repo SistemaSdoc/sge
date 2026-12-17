@@ -17,11 +17,11 @@ enum TrabalhoPapStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::PENDENTE_ENTREGA => 'Aguarda entrega',
-            self::EM_ANALISE_TUTOR => 'Em análise — Tutor',
-            self::CORRECAO_TUTOR => 'Correção solicitada — Tutor',
-            self::EM_ANALISE_COORDENACAO => 'Em análise — Coordenação',
-            self::CORRECAO_COORDENACAO => 'Correção solicitada — Coordenação',
+            self::PENDENTE_ENTREGA => 'Aguardando entrega',
+            self::EM_ANALISE_TUTOR => 'Em análise pelo Tutor',
+            self::CORRECAO_TUTOR => 'Correção solicitada pelo Tutor',
+            self::EM_ANALISE_COORDENACAO => 'Em análise pela Coordenação',
+            self::CORRECAO_COORDENACAO => 'Correção solicitada pela Coordenação',
             self::APROVADO => 'Aprovado',
             self::REPROVADO => 'Reprovado',
         };

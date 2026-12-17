@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tenant\Pap;
 use App\Actions\Tenant\GrupoPap\DeleteGrupoPap;
 use App\Actions\Tenant\Pap\Grupo\CreateGrupoPap;
 use App\Actions\Tenant\Pap\Grupo\UpdateGrupoPap;
+use App\Enums\TemaPapStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Pap\Grupo\ActualizarGrupoPapRequest;
 use App\Http\Requests\Tenant\Pap\Grupo\CriarGrupoPapIndependenteRequest;
@@ -28,6 +29,7 @@ use App\Services\Tenant\Pap\Consultas\PrepararDetalheGrupoPapService;
 use App\Services\Tenant\Pap\Consultas\PrepararFormularioGrupoPapService;
 use App\Services\Tenant\Pap\Consultas\PrepararGrupoPapDetalhePageService;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
@@ -36,6 +38,8 @@ use Inertia\Response;
 
 class GrupoPapController extends Controller
 {
+    private const GRUPOS_POR_PAGINA = 10;
+
     /**
      * Recebe os serviços de consulta e as operações de escrita do grupo.
      */
@@ -53,7 +57,7 @@ class GrupoPapController extends Controller
     /**
      * Lista os grupos PAP acessíveis ao utilizador.
      */
-    public function index(Request $request)
+    public function index(Request $request): Response
     {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('viewAny', GrupoPap::class);
 
@@ -78,14 +82,132 @@ class GrupoPapController extends Controller
         }
 
         $cursoIdFiltro = $request->input('curso_id') ?: null;
+        $turmaIdFiltro = $request->input('turma_id');
+        $turmaIdFiltro = is_scalar($turmaIdFiltro) ? (string) $turmaIdFiltro : null;
+        $tutorIdFiltro = $request->input('tutor_id');
+        $tutorIdFiltro = is_scalar($tutorIdFiltro) ? (string) $tutorIdFiltro : null;
 
-        $grupos = $this->listarGruposPapService->listar(
+        $todosGrupos = $this->listarGruposPapService->listar(
             $user,
             $anoLectivoId,
             $instituicaoIdFiltro,
             $cursoIdFiltro,
             $search,
         );
+
+        $gruposSemPesquisa = $todosGrupos;
+
+        if ($todosGrupos->isEmpty() && filled($search)) {
+            $gruposSemPesquisa = $this->listarGruposPapService->listar(
+                user: $user,
+                anoLectivoId: $anoLectivoId,
+                instituicaoIdFiltro: $instituicaoIdFiltro,
+                cursoIdFiltro: $cursoIdFiltro,
+            );
+        }
+
+        $gruposParaOpcoesFiltro = $todosGrupos->isEmpty()
+            ? $gruposSemPesquisa
+            : $todosGrupos;
+
+        $turmasFiltro = $gruposParaOpcoesFiltro
+            ->map(fn (GrupoPap $grupo): ?array => $grupo->turma ? [
+                'id' => (string) $grupo->turma->getKey(),
+                'nome' => $grupo->turma->nome,
+            ] : null)
+            ->filter()
+            ->unique('id')
+            ->sortBy('nome')
+            ->values();
+
+        $tutoresFiltro = $gruposParaOpcoesFiltro
+            ->map(fn (GrupoPap $grupo): ?array => $grupo->professor?->user?->nome ? [
+                'id' => (string) $grupo->professor->getKey(),
+                'nome' => $grupo->professor->user->nome,
+            ] : null)
+            ->filter()
+            ->unique('id')
+            ->sortBy('nome')
+            ->values();
+
+        $gruposBase = $todosGrupos
+            ->when(
+                $turmaIdFiltro,
+                fn ($grupos) => $grupos->filter(
+                    fn (GrupoPap $grupo): bool => (string) $grupo->turma_id === (string) $turmaIdFiltro,
+                ),
+            )
+            ->when(
+                $tutorIdFiltro,
+                fn ($grupos) => $grupos->filter(
+                    fn (GrupoPap $grupo): bool => (string) $grupo->professor_tutor_id === (string) $tutorIdFiltro,
+                ),
+            );
+
+        $temaAprovado = static fn (GrupoPap $grupo): bool => $grupo->status_aprovacao === TemaPapStatus::APROVADO;
+
+        $gruposResumo = [
+            'semTutor' => $gruposBase
+                ->filter(fn (GrupoPap $grupo): bool => blank($grupo->professor?->user?->nome))
+                ->count(),
+            'semProjeto' => $gruposBase
+                ->filter(fn (GrupoPap $grupo): bool => blank($grupo->tema_grupo))
+                ->count(),
+            'prontosParaDefesa' => $gruposBase
+                ->filter($temaAprovado)
+                ->count(),
+        ];
+
+        $estadosSelecionados = [
+            'semTutor' => $request->boolean('sem_tutor'),
+            'semProjeto' => $request->boolean('sem_projeto'),
+            'prontosParaDefesa' => $request->boolean('prontos_para_defesa'),
+        ];
+
+        $gruposFiltrados = $gruposBase;
+
+        if (\in_array(true, $estadosSelecionados, true)) {
+            $gruposFiltrados = $gruposBase->filter(
+                fn (GrupoPap $grupo): bool => (
+                    $estadosSelecionados['semTutor']
+                    && blank($grupo->professor?->user?->nome)
+                ) || (
+                    $estadosSelecionados['semProjeto']
+                    && blank($grupo->tema_grupo)
+                ) || (
+                    $estadosSelecionados['prontosParaDefesa']
+                    && $temaAprovado($grupo)
+                ),
+            );
+        }
+
+        $emptyReason = null;
+
+        if ($gruposFiltrados->isEmpty()) {
+            $emptyReason = match (true) {
+                $gruposSemPesquisa->isEmpty() => 'sem-dados',
+                filled($search) && $todosGrupos->isEmpty() => 'pesquisa',
+                $gruposBase->isEmpty() => 'filtros',
+                default => 'estado',
+            };
+        }
+
+        $paginaAtual = LengthAwarePaginator::resolveCurrentPage();
+
+        $grupos = new LengthAwarePaginator(
+            $gruposFiltrados->forPage($paginaAtual, self::GRUPOS_POR_PAGINA)->values(),
+            $gruposFiltrados->count(),
+            self::GRUPOS_POR_PAGINA,
+            $paginaAtual,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+            ],
+        );
+
+        if ($grupos->getCollection()->isEmpty() && $grupos->total() > 0) {
+            $emptyReason = 'pagina';
+        }
 
         $cursosTutelados = $this->listarGruposPapService->cursosTutelados(
             $user,
@@ -106,6 +228,10 @@ class GrupoPapController extends Controller
             'anoLectivoId',
             'anosLectivos',
             'grupos',
+            'emptyReason',
+            'gruposResumo',
+            'turmasFiltro',
+            'tutoresFiltro',
             'cursosTutelados',
             'cursosFiltro',
             'instituicoes',

@@ -1,6 +1,7 @@
 "use client"
 
-import { cva, type VariantProps } from "class-variance-authority"
+import { cva } from "class-variance-authority"
+import type { VariantProps } from "class-variance-authority"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 import * as React from "react"
 
@@ -66,9 +67,12 @@ function TooltipContent({
   sideOffset = 0,
   children,
   variant = "default",
+  showArrow = true,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content> &
-  VariantProps<typeof tooltipContentVariants>) {
+  VariantProps<typeof tooltipContentVariants> & {
+    showArrow?: boolean
+  }) {
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
@@ -78,9 +82,11 @@ function TooltipContent({
         {...props}
       >
         {children}
-        <TooltipPrimitive.Arrow
-          className={tooltipArrowVariants({ variant })}
-        />
+        {showArrow && (
+          <TooltipPrimitive.Arrow
+            className={tooltipArrowVariants({ variant })}
+          />
+        )}
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   )

@@ -270,10 +270,10 @@ it('shows student-only menu items to an aluno when their gates allow access', fu
         'comunicacao',
     ]);
     expect(array_column($menu, 'label'))->toBe([
-        'Início',
+        'Dashboard',
         'Académico',
         'Avaliação',
-        'PAP',
+        'Prova de Aptidão Profissional',
         'Pessoas',
         'Instituição',
         'Documentos e Finanças',

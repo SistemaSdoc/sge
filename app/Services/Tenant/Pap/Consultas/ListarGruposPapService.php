@@ -219,6 +219,7 @@ class ListarGruposPapService
             'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.curso:id,nome',
             'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao:id,nome',
             'elementos.aluno.inscricao.candidato:id,nome',
+            'elementos.aluno.user',
         ];
 
         if ($incluirDetalhesPap) {

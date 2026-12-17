@@ -17,7 +17,13 @@ class ListarItensFilaPapService
     ) {}
 
     /**
-     * @return Collection<int, array<string, mixed>>
+     * @return array{
+     *     items: Collection<int, array<string, mixed>>,
+     *     totalDisponivel: int,
+     *     totalPesquisa: int,
+     *     turmasFiltro: Collection<int, array{id: string, nome: string}>,
+     *     tutoresFiltro: Collection<int, array{id: string, nome: string}>
+     * }
      */
     public function listar(
         User $user,
@@ -28,7 +34,9 @@ class ListarItensFilaPapService
         ?string $anoLectivoId,
         ?string $instituicaoId,
         ?string $cursoId,
-    ): Collection {
+        ?string $turmaId,
+        ?string $tutorId,
+    ): array {
         $grupos = $this->listarGruposPapService->listar(
             user: $user,
             anoLectivoId: $anoLectivoId,
@@ -37,11 +45,42 @@ class ListarItensFilaPapService
             incluirDetalhesPap: true,
         );
 
-        $itens = $grupos->filter(function (GrupoPap $grupoPap) use ($user, $tipo, $fila, $status, $search): bool {
-            if (! $user->can('view', $grupoPap)) {
-                return false;
-            }
+        $gruposDisponiveis = $grupos->filter(
+            fn (GrupoPap $grupoPap): bool => $user->can('view', $grupoPap)
+                && $this->estado($grupoPap, $tipo) !== null,
+        );
+        $gruposVisiveis = $gruposDisponiveis->filter(
+            fn (GrupoPap $grupoPap): bool => $this->correspondePesquisa($grupoPap, $tipo, $search),
+        );
 
+        $turmasFiltro = $gruposDisponiveis
+            ->map(fn (GrupoPap $grupoPap): ?array => $grupoPap->turma ? [
+                'id' => (string) $grupoPap->turma->getKey(),
+                'nome' => $grupoPap->turma->nome,
+            ] : null)
+            ->filter()
+            ->unique('id')
+            ->sortBy('nome')
+            ->values();
+
+        $tutoresFiltro = $gruposDisponiveis
+            ->map(fn (GrupoPap $grupoPap): ?array => $grupoPap->professor?->user?->nome ? [
+                'id' => (string) $grupoPap->professor->getKey(),
+                'nome' => $grupoPap->professor->user->nome,
+            ] : null)
+            ->filter()
+            ->unique('id')
+            ->sortBy('nome')
+            ->values();
+
+        $itens = $gruposVisiveis->filter(function (GrupoPap $grupoPap) use (
+            $user,
+            $tipo,
+            $fila,
+            $status,
+            $turmaId,
+            $tutorId,
+        ): bool {
             $estado = $this->estado($grupoPap, $tipo);
 
             if ($estado === null) {
@@ -52,7 +91,11 @@ class ListarItensFilaPapService
                 return false;
             }
 
-            if (! $this->correspondePesquisa($grupoPap, $tipo, $search)) {
+            if ($turmaId !== null && (string) $grupoPap->turma_id !== $turmaId) {
+                return false;
+            }
+
+            if ($tutorId !== null && (string) $grupoPap->professor_tutor_id !== $tutorId) {
                 return false;
             }
 
@@ -63,9 +106,15 @@ class ListarItensFilaPapService
             ? $itens->sortBy(fn (GrupoPap $grupoPap): int => $this->timestampActualizacao($grupoPap, $tipo))
             : $itens->sortByDesc(fn (GrupoPap $grupoPap): int => $this->timestampActualizacao($grupoPap, $tipo));
 
-        return $orderedItems
-            ->values()
-            ->map(fn (GrupoPap $grupoPap): array => $this->toArray($grupoPap, $tipo));
+        return [
+            'items' => $orderedItems
+                ->values()
+                ->map(fn (GrupoPap $grupoPap): array => $this->toArray($grupoPap, $tipo)),
+            'totalDisponivel' => $gruposDisponiveis->count(),
+            'totalPesquisa' => $gruposVisiveis->count(),
+            'turmasFiltro' => $turmasFiltro,
+            'tutoresFiltro' => $tutoresFiltro,
+        ];
     }
 
     private function estado(GrupoPap $grupoPap, string $tipo): ?string

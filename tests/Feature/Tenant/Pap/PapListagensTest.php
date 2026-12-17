@@ -67,24 +67,119 @@ it('shows only reviews the current tutor can act on in both queues', function ()
     ]);
 
     $this->actingAs($contexto['user'], 'tenant')
-        ->get(route('tenant.dashboard.pap.temas'))
+        ->get(route('tenant.dashboard.pap.temas', ['fila' => 'a-tratar']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('tenant/pap/filas/index')
+            ->component('tenant/pap/temas/index')
             ->where('tipo', 'temas')
             ->where('items.total', 1)
             ->where('items.data.0.nome_grupo', 'Grupo em revisão')
             ->where('items.data.0.status', 'Em análise — Tutor')
         );
 
-    $this->get(route('tenant.dashboard.pap.trabalhos'))
+    $this->get(route('tenant.dashboard.pap.trabalhos', ['fila' => 'a-tratar']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('tenant/pap/filas/index')
+            ->component('tenant/pap/trabalhos/index')
             ->where('tipo', 'trabalhos')
             ->where('items.total', 1)
             ->where('items.data.0.nome_grupo', 'Grupo em revisão')
             ->where('items.data.0.status', 'Em análise — Tutor')
+        );
+
+    $this->get(route('tenant.dashboard.pap.temas', [
+        'fila' => 'a-tratar',
+        'page' => 99,
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 1)
+            ->where('emptyReason', 'pagina')
+            ->has('items.data', 0)
+        );
+
+    $this->get(route('tenant.dashboard.pap.temas', ['fila' => 'aguarda-aluno']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 0)
+            ->where('emptyReason', 'fila')
+        );
+
+    $this->get(route('tenant.dashboard.pap.trabalhos', ['fila' => 'aguarda-aluno']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 0)
+            ->where('emptyReason', 'fila')
+        );
+
+    $this->get(route('tenant.dashboard.pap.temas', [
+        'fila' => 'todos',
+        'search' => 'grupo-inexistente',
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 0)
+            ->where('emptyReason', 'pesquisa')
+        );
+
+    $this->get(route('tenant.dashboard.pap.trabalhos', [
+        'fila' => 'todos',
+        'search' => 'grupo-inexistente',
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 0)
+            ->where('emptyReason', 'pesquisa')
+        );
+});
+
+it('starts themes and works with unfiltered list filters', function (): void {
+    $contexto = criarContextoFilaPap();
+    $grupoEmRevisao = criarGrupoFilaPap(
+        $contexto,
+        'Grupo em revisão',
+        'Tema submetido',
+        TemaPapStatus::SUBMETIDO,
+    );
+    $grupoConcluido = criarGrupoFilaPap(
+        $contexto,
+        'Grupo concluído',
+        'Tema aprovado',
+        TemaPapStatus::APROVADO,
+    );
+
+    TrabalhoPap::create([
+        'grupo_pap_id' => $grupoEmRevisao->id,
+        'status' => TrabalhoPapStatus::EM_ANALISE_TUTOR,
+    ]);
+    TrabalhoPap::create([
+        'grupo_pap_id' => $grupoConcluido->id,
+        'status' => TrabalhoPapStatus::APROVADO,
+    ]);
+
+    $this->actingAs($contexto['user'], 'tenant')
+        ->get(route('tenant.dashboard.pap.temas'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 2)
+            ->where('filters.instituicao_id', (string) $contexto['instituicao']->id)
+            ->where('filters.curso_id', 'todos')
+            ->where('filters.turma_id', 'todas')
+            ->where('filters.tutor_id', 'todos')
+            ->where('filters.fila', 'todos')
+            ->where('filters.status', 'todos')
+        );
+
+    $this->get(route('tenant.dashboard.pap.trabalhos'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 2)
+            ->where('filters.instituicao_id', (string) $contexto['instituicao']->id)
+            ->where('filters.curso_id', 'todos')
+            ->where('filters.turma_id', 'todas')
+            ->where('filters.tutor_id', 'todos')
+            ->where('filters.fila', 'todos')
+            ->where('filters.status', 'todos')
         );
 });
 
@@ -115,6 +210,91 @@ it('separates items waiting for students from the review queue', function (): vo
         ->assertInertia(fn (Assert $page) => $page
             ->where('items.total', 1)
             ->where('items.data.0.status', 'Correção solicitada — Tutor')
+        );
+});
+
+it('filters themes and works by class and tutor', function (): void {
+    $contexto = criarContextoFilaPap();
+    $grupoDaTurmaActual = criarGrupoFilaPap(
+        $contexto,
+        'Grupo da turma actual',
+        'Tema submetido',
+        TemaPapStatus::SUBMETIDO,
+    );
+
+    $outraTurma = Turma::create([
+        'nome' => 'Turma PAP 2',
+        'max_alunos' => 30,
+        'curso_classe_turno_id' => $contexto['turma']->curso_classe_turno_id,
+    ]);
+    $outroContexto = $contexto;
+    $outroContexto['turma'] = $outraTurma;
+    $grupoDaOutraTurma = criarGrupoFilaPap(
+        $outroContexto,
+        'Grupo da outra turma',
+        'Outro tema submetido',
+        TemaPapStatus::SUBMETIDO,
+    );
+
+    TrabalhoPap::create([
+        'grupo_pap_id' => $grupoDaTurmaActual->id,
+        'status' => TrabalhoPapStatus::EM_ANALISE_TUTOR,
+    ]);
+    TrabalhoPap::create([
+        'grupo_pap_id' => $grupoDaOutraTurma->id,
+        'status' => TrabalhoPapStatus::EM_ANALISE_TUTOR,
+    ]);
+
+    $filtros = [
+        'turma_id' => (string) $contexto['turma']->id,
+        'tutor_id' => (string) $contexto['professor']->id,
+    ];
+
+    $this->actingAs($contexto['user'], 'tenant')
+        ->get(route('tenant.dashboard.pap.temas', $filtros))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.turma_id', $filtros['turma_id'])
+            ->where('filters.tutor_id', $filtros['tutor_id'])
+            ->where('items.total', 1)
+            ->where('items.data.0.nome_grupo', 'Grupo da turma actual')
+        );
+
+    $this->get(route('tenant.dashboard.pap.trabalhos', $filtros))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.turma_id', $filtros['turma_id'])
+            ->where('filters.tutor_id', $filtros['tutor_id'])
+            ->where('items.total', 1)
+            ->where('items.data.0.nome_grupo', 'Grupo da turma actual')
+        );
+
+    $this->get(route('tenant.dashboard.pap.temas', [
+        'tutor_id' => '999999',
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 0)
+            ->where('emptyReason', 'filtros')
+        );
+});
+
+it('explains when no themes or works are registered in the current context', function (): void {
+    $contexto = criarContextoFilaPap();
+
+    $this->actingAs($contexto['user'], 'tenant')
+        ->get(route('tenant.dashboard.pap.temas'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 0)
+            ->where('emptyReason', 'sem-dados')
+        );
+
+    $this->get(route('tenant.dashboard.pap.trabalhos'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 0)
+            ->where('emptyReason', 'sem-dados')
         );
 });
 

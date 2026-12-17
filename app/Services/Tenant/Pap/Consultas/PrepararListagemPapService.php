@@ -1,25 +1,19 @@
 <?php
 
-namespace App\Http\Controllers\Tenant\Pap;
+namespace App\Services\Tenant\Pap\Consultas;
 
 use App\Enums\TemaPapStatus;
 use App\Enums\TrabalhoPapStatus;
-use App\Http\Controllers\Controller;
 use App\Models\Central\AnoLectivo;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\User;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
-use App\Services\Tenant\Pap\Consultas\ListarGruposPapService;
-use App\Services\Tenant\Pap\Consultas\ListarItensFilaPapService;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
-use Inertia\Response;
+use InvalidArgumentException;
 
-class FilaPapController extends Controller
+class PrepararListagemPapService
 {
     public function __construct(
         private readonly AnoLectivoResolverService $anoLectivoResolverService,
@@ -27,23 +21,11 @@ class FilaPapController extends Controller
         private readonly ListarItensFilaPapService $listarItensFilaPapService,
     ) {}
 
-    public function temas(Request $request): Response
+    /**
+     * @return array<string, mixed>
+     */
+    public function preparar(Request $request, User $user, string $tipo): array
     {
-        return $this->index($request, 'temas');
-    }
-
-    public function trabalhos(Request $request): Response
-    {
-        return $this->index($request, 'trabalhos');
-    }
-
-    private function index(Request $request, string $tipo): Response
-    {
-        /** @var User $user */
-        $user = Auth::guard('tenant')->user();
-
-        Gate::forUser($user)->authorize('viewAny', GrupoPap::class);
-
         $isCourseSecretary = $user->hasRole('Secretario do Curso');
         $canSelectAllInstitutions = $isCourseSecretary && $user->instituicao?->tipo === 'instituto';
         $canSelectInstitution = $canSelectAllInstitutions || $user->can('selecionarInstituicao', GrupoPap::class);
@@ -74,9 +56,11 @@ class FilaPapController extends Controller
         $academicYearOptions = $academicYears->pluck('id')->map(fn ($id): string => (string) $id)->all();
         $academicYearOptions[] = 'todos';
 
-        $statusOptions = $tipo === 'temas'
-            ? array_values(TemaPapStatus::options())
-            : array_values(TrabalhoPapStatus::options());
+        $statusOptions = match ($tipo) {
+            'temas' => array_values(TemaPapStatus::options()),
+            'trabalhos' => array_values(TrabalhoPapStatus::options()),
+            default => throw new InvalidArgumentException("Tipo de listagem PAP inválido: {$tipo}"),
+        };
         $validStatuses = array_column($statusOptions, 'value');
 
         $validated = $request->validate([
@@ -84,6 +68,8 @@ class FilaPapController extends Controller
             'status' => ['nullable', 'string', Rule::in([...$validStatuses, 'todos'])],
             'search' => ['nullable', 'string', 'max:120'],
             'page' => ['nullable', 'integer', 'min:1'],
+            'turma_id' => ['nullable', 'string'],
+            'tutor_id' => ['nullable', 'string'],
             'instituicao_id' => $canSelectInstitution
                 ? ['nullable', 'string', Rule::in($institutionOptions)]
                 : ['nullable', 'string'],
@@ -93,7 +79,7 @@ class FilaPapController extends Controller
                 : ['nullable', 'string'],
         ]);
 
-        $fila = $validated['fila'] ?? 'a-tratar';
+        $fila = $validated['fila'] ?? 'todos';
         $status = ($validated['status'] ?? 'todos') === 'todos'
             ? null
             : $validated['status'];
@@ -101,13 +87,19 @@ class FilaPapController extends Controller
         $courseId = ($validated['curso_id'] ?? 'todos') === 'todos'
             ? null
             : $validated['curso_id'];
+        $turmaId = ($validated['turma_id'] ?? 'todas') === 'todas'
+            ? null
+            : $validated['turma_id'];
+        $tutorId = ($validated['tutor_id'] ?? 'todos') === 'todos'
+            ? null
+            : $validated['tutor_id'];
         $academicYearValue = $canSelectAcademicYear
             ? ($validated['ano_lectivo_id'] ?? ($defaultAcademicYear ?? 'todos'))
             : ($defaultAcademicYear ?? 'todos');
         $academicYearFilter = $academicYearValue === 'todos' ? null : $academicYearValue;
         $page = (int) ($validated['page'] ?? 1);
 
-        $items = $this->listarItensFilaPapService->listar(
+        $listagem = $this->listarItensFilaPapService->listar(
             user: $user,
             tipo: $tipo,
             fila: $fila,
@@ -116,12 +108,14 @@ class FilaPapController extends Controller
             anoLectivoId: $academicYearFilter,
             instituicaoId: $institutionFilter,
             cursoId: $courseId,
+            turmaId: $turmaId,
+            tutorId: $tutorId,
         );
 
         $perPage = 15;
         $paginatedItems = new LengthAwarePaginator(
-            $items->forPage($page, $perPage)->values(),
-            $items->count(),
+            $listagem['items']->forPage($page, $perPage)->values(),
+            $listagem['items']->count(),
             $perPage,
             $page,
             ['path' => $request->url(), 'query' => $request->query()],
@@ -129,23 +123,35 @@ class FilaPapController extends Controller
 
         $paginatedItems->withQueryString();
 
-        return Inertia::render('tenant/pap/filas/index', [
+        $emptyReason = null;
+
+        if ($listagem['items']->isEmpty()) {
+            $emptyReason = match (true) {
+                $listagem['totalDisponivel'] === 0 => 'sem-dados',
+                $search !== null && $listagem['totalPesquisa'] === 0 => 'pesquisa',
+                $fila !== 'todos' && $status === null && $turmaId === null && $tutorId === null => 'fila',
+                default => 'filtros',
+            };
+        } elseif ($paginatedItems->getCollection()->isEmpty()) {
+            $emptyReason = 'pagina';
+        }
+
+        return [
             'tipo' => $tipo,
             'items' => $paginatedItems,
+            'emptyReason' => $emptyReason,
             'instituicoes' => $availableInstitutions,
             'cursosFiltro' => $courseOptions,
             'anosLectivos' => $academicYears,
-            'filaOptions' => [
-                ['value' => 'a-tratar', 'label' => 'A tratar'],
-                ['value' => 'aguarda-aluno', 'label' => 'A aguardar aluno'],
-                ['value' => 'concluidos', 'label' => 'Concluídos'],
-                ['value' => 'todos', 'label' => 'Todos'],
-            ],
+            'turmasFiltro' => $listagem['turmasFiltro'],
+            'tutoresFiltro' => $listagem['tutoresFiltro'],
             'statusOptions' => $statusOptions,
             'filters' => [
                 'fila' => $fila,
                 'status' => $validated['status'] ?? 'todos',
                 'search' => $search ?? '',
+                'turma_id' => $turmaId ?? 'todas',
+                'tutor_id' => $tutorId ?? 'todos',
                 'instituicao_id' => $institutionId,
                 'curso_id' => $courseId ?? 'todos',
                 'ano_lectivo_id' => $academicYearValue,
@@ -155,6 +161,6 @@ class FilaPapController extends Controller
                 'selecionarTodasInstituicoes' => $canSelectAllInstitutions,
                 'selecionarAnoLectivo' => $canSelectAcademicYear,
             ],
-        ]);
+        ];
     }
 }

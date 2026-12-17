@@ -18,7 +18,7 @@ final class GrupoMenuInicio
      */
     public function build(ContextoMenuInstituicao $contexto): GrupoMenu
     {
-        return new GrupoMenu('Dashboard ', [
+        return new GrupoMenu('Dashboard', [
             new ItemMenu(
                 key: 'dashboard',
                 title: 'Dashboard',

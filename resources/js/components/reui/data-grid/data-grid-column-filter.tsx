@@ -1,30 +1,30 @@
-"use no memo"
+'use no memo';
 
-import { useMemo, useState } from "react"
-import { Badge } from "@/components/reui/badge"
-import { useDataGrid } from "@/components/reui/data-grid/data-grid"
-import type { DataGridFeatures } from "@/components/reui/data-grid/data-grid"
-import type { Column } from "@tanstack/react-table"
+import { useMemo, useState } from 'react';
+import { Badge } from '@/components/reui/badge';
+import { useDataGrid } from '@/components/reui/data-grid/data-grid';
+import type { DataGridFeatures } from '@/components/reui/data-grid/data-grid';
+import type { Column } from '@tanstack/react-table';
 
-import { cn } from "cn"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover"
-import { Separator } from "@/components/ui/separator"
-import { CirclePlusIcon, CheckIcon } from "lucide-react"
+} from '@/components/ui/popover';
+import { Separator } from '@/components/ui/separator';
+import { CirclePlusIcon, CheckIcon } from 'lucide-react';
 
 interface DataGridColumnFilterProps<TData extends object, TValue> {
-  column?: Column<DataGridFeatures, TData, TValue>
-  title?: string
+  column?: Column<DataGridFeatures, TData, TValue>;
+  title?: string;
   options: {
-    label: string
-    value: string
-    icon?: React.ComponentType<{ className?: string }>
-  }[]
+    label: string;
+    value: string;
+    icon?: React.ComponentType<{ className?: string }>;
+  }[];
 }
 
 function DataGridColumnFilter<TData extends object, TValue>({
@@ -32,20 +32,20 @@ function DataGridColumnFilter<TData extends object, TValue>({
   title,
   options,
 }: DataGridColumnFilterProps<TData, TValue>) {
-  const { i18n } = useDataGrid()
-  const facets = column?.getFacetedUniqueValues()
-  const filterValue = column?.getFilterValue()
+  const { i18n } = useDataGrid();
+  const facets = column?.getFacetedUniqueValues();
+  const filterValue = column?.getFilterValue();
   const selectedValues = new Set(
-    Array.isArray(filterValue) ? (filterValue as string[]) : []
-  )
-  const [searchQuery, setSearchQuery] = useState("")
+    Array.isArray(filterValue) ? (filterValue as string[]) : [],
+  );
+  const [searchQuery, setSearchQuery] = useState('');
 
   const filteredOptions = useMemo(() => {
-    if (!searchQuery) return options
+    if (!searchQuery) return options;
     return options.filter((option) =>
-      option.label.toLowerCase().includes(searchQuery.toLowerCase())
-    )
-  }, [options, searchQuery])
+      option.label.toLowerCase().includes(searchQuery.toLowerCase()),
+    );
+  }, [options, searchQuery]);
 
   return (
     <Popover>
@@ -93,25 +93,25 @@ function DataGridColumnFilter<TData extends object, TValue>({
         </div>
         <div className="max-h-[300px] overflow-y-auto">
           {filteredOptions.length === 0 ? (
-            <div className="text-muted-foreground py-6 text-center text-sm">
+            <div className="py-6 text-center text-sm text-muted-foreground">
               {i18n.labels.filterNoResults}
             </div>
           ) : (
             <div className="p-1">
               {filteredOptions.map((option) => {
-                const isSelected = selectedValues.has(option.value)
-                const facetCount = facets?.get(option.value)
+                const isSelected = selectedValues.has(option.value);
+                const facetCount = facets?.get(option.value);
                 const toggleOption = () => {
                   if (isSelected) {
-                    selectedValues.delete(option.value)
+                    selectedValues.delete(option.value);
                   } else {
-                    selectedValues.add(option.value)
+                    selectedValues.add(option.value);
                   }
-                  const filterValues = Array.from(selectedValues)
+                  const filterValues = Array.from(selectedValues);
                   column?.setFilterValue(
-                    filterValues.length ? filterValues : undefined
-                  )
-                }
+                    filterValues.length ? filterValues : undefined,
+                  );
+                };
                 return (
                   <div
                     key={option.value}
@@ -120,28 +120,28 @@ function DataGridColumnFilter<TData extends object, TValue>({
                     aria-pressed={isSelected}
                     onClick={toggleOption}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault()
-                        toggleOption()
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleOption();
                       }
                     }}
                     className={cn(
-                      "rounded-none relative flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm outline-hidden select-none",
-                      "hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground"
+                      'relative flex cursor-pointer items-center gap-2 rounded-none px-2 py-1.5 text-sm outline-hidden select-none',
+                      'hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground',
                     )}
                   >
                     <div
                       className={cn(
-                        "border-primary rounded-none flex h-4 w-4 items-center justify-center border",
+                        'flex h-4 w-4 items-center justify-center rounded-none border border-primary',
                         isSelected
-                          ? "bg-primary text-primary-foreground"
-                          : "opacity-50 [&_svg]:invisible"
+                          ? 'bg-primary text-primary-foreground'
+                          : 'opacity-50 [&_svg]:invisible',
                       )}
                     >
                       <CheckIcon className="h-4 w-4" />
                     </div>
                     {option.icon && (
-                      <option.icon className="text-muted-foreground h-4 w-4" />
+                      <option.icon className="h-4 w-4 text-muted-foreground" />
                     )}
                     <span>{option.label}</span>
                     {facetCount !== undefined && (
@@ -150,25 +150,25 @@ function DataGridColumnFilter<TData extends object, TValue>({
                       </span>
                     )}
                   </div>
-                )
+                );
               })}
             </div>
           )}
           {selectedValues.size > 0 && (
             <>
-              <div className="bg-border -mx-1 my-1 h-px" />
+              <div className="-mx-1 my-1 h-px bg-border" />
               <div className="p-1">
                 <div
                   role="button"
                   tabIndex={0}
                   onClick={() => column?.setFilterValue(undefined)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault()
-                      column?.setFilterValue(undefined)
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      column?.setFilterValue(undefined);
                     }
                   }}
-                  className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground rounded-none relative flex cursor-pointer items-center justify-center px-2 py-1.5 text-sm outline-hidden select-none"
+                  className="relative flex cursor-pointer items-center justify-center rounded-none px-2 py-1.5 text-sm outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground"
                 >
                   {i18n.labels.filterClear}
                 </div>
@@ -178,7 +178,7 @@ function DataGridColumnFilter<TData extends object, TValue>({
         </div>
       </PopoverContent>
     </Popover>
-  )
+  );
 }
 
-export { DataGridColumnFilter, type DataGridColumnFilterProps }
+export { DataGridColumnFilter, type DataGridColumnFilterProps };

@@ -68,6 +68,7 @@ class GrupoPapListagemResource extends JsonResource
                 'is_current_user' => $user?->is($el->aluno->user),
                 'can_view' => $user?->can('view', $el->aluno),
                 'nome' => $el->aluno?->inscricao?->candidato?->nome,
+                'avatar' => $el->aluno?->user?->avatar_url,
             ])->filter(fn ($el) => $el['nome'])->values(),
             'can' => [
                 'view' => $user->can('view', $this->resource),

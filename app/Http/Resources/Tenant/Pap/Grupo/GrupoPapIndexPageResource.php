@@ -25,6 +25,9 @@ class GrupoPapIndexPageResource extends JsonResource
         $instituicaoIdFiltro = $this->resource['instituicaoIdFiltro'];
         $cursoIdFiltro = $this->resource['cursoIdFiltro'];
         $anoLectivoId = $this->resource['anoLectivoId'];
+        $paginador = $this->resource['grupos'];
+        $turmaIdFiltro = $request->input('turma_id');
+        $tutorIdFiltro = $request->input('tutor_id');
 
         return [
             'instituicao' => [
@@ -34,8 +37,18 @@ class GrupoPapIndexPageResource extends JsonResource
             'instituicoes' => $this->resource['instituicoes'],
             'cursosTutelados' => $this->resource['cursosTutelados'],
             'cursosFiltro' => $this->resource['cursosFiltro'],
+            'turmasFiltro' => $this->resource['turmasFiltro'],
+            'tutoresFiltro' => $this->resource['tutoresFiltro'],
             'gruposPap' => [
-                'data' => GrupoPapListagemResource::collection($this->resource['grupos'])->resolve($request),
+                'current_page' => $paginador->currentPage(),
+                'data' => GrupoPapListagemResource::collection($paginador->getCollection())->resolve($request),
+                'from' => $paginador->firstItem(),
+                'last_page' => $paginador->lastPage(),
+                'per_page' => $paginador->perPage(),
+                'resumo' => $this->resource['gruposResumo'],
+                'to' => $paginador->lastItem(),
+                'total' => $paginador->total(),
+                'emptyReason' => $this->resource['emptyReason'],
             ],
             'anoLectivoId' => $anoLectivoId,
             'anosLectivos' => $this->resource['anosLectivos'],
@@ -44,6 +57,11 @@ class GrupoPapIndexPageResource extends JsonResource
                 'instituicao_id' => (string) ($instituicaoIdFiltro ?? ''),
                 'curso_id' => (string) ($cursoIdFiltro ?? ''),
                 'ano_lectivo_id' => (string) ($anoLectivoId ?? ''),
+                'turma_id' => is_scalar($turmaIdFiltro) ? (string) $turmaIdFiltro : '',
+                'tutor_id' => is_scalar($tutorIdFiltro) ? (string) $tutorIdFiltro : '',
+                'sem_tutor' => $request->boolean('sem_tutor'),
+                'sem_projeto' => $request->boolean('sem_projeto'),
+                'prontos_para_defesa' => $request->boolean('prontos_para_defesa'),
             ],
             'can' => [
                 'create' => ! $isReadOnlyCourseSecretary && $user->can('create', GrupoPap::class),
