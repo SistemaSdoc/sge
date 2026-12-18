@@ -101,6 +101,16 @@ final class GrupoMenuInstituicao
                 icon: 'Calendar1',
                 can: fn () => $gate->allows('viewAny', AnoLectivo::class),
             ),
+
+            new ItemMenu(
+                key: 'auditoria',
+                title: 'Auditoria',
+                href: route('tenant.dashboard.auditoria.index'),
+                icon: 'ClipboardList',
+                can: fn () => $user->hasRole('Director'),
+            ),
+
+         
         ], 'instituicao');
     }
 }

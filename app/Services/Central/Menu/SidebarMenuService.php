@@ -16,6 +16,8 @@ final class SidebarMenuService
 
     private const string GROUP_USERS_ID = 'gestao_utilizadores';
 
+    private const string GROUP_DEVELOPERS_ID = 'desenvolvedores';
+
     public function build(): array
     {
         /** @var User $user */
@@ -116,6 +118,16 @@ final class SidebarMenuService
                     can: true,
                 ),
             ], self::GROUP_USERS_ID),
+
+            new MenuGroup('Desenvolvedores', [
+                new MenuItem(
+                    key: 'desenvolvedor',
+                    title: 'Diagnóstico do sistema',
+                    href: route('central.dashboard.development.index'),
+                    icon: 'Code2',
+                    can: fn (): bool => $user?->hasAnyRole(['SuperAdmin', 'Developer']) ?? false,
+                ),
+            ], self::GROUP_DEVELOPERS_ID),
 
             new MenuGroup('Ministério', [$ministerio], 'ministerio'),
         ];

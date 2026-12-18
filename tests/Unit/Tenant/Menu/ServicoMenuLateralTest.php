@@ -6,8 +6,10 @@ use App\Models\Tenant\User;
 use App\Services\Central\Menu\MenuGroup as CentralMenuGroup;
 use App\Services\Central\Menu\MenuItem as CentralMenuItem;
 use App\Services\Tenant\GrupoPap\GrupoPapNavigationService;
+use App\Services\Tenant\Menu\ContextoMenuInstituicao;
 use App\Services\Tenant\Menu\Filtros\FiltroSecretarioCurso;
 use App\Services\Tenant\Menu\GrupoMenu;
+use App\Services\Tenant\Menu\Grupos\GrupoMenuInstituicao;
 use App\Services\Tenant\Menu\ItemMenu;
 use App\Services\Tenant\Menu\ServicoMenuLateral;
 use Illuminate\Contracts\Auth\Access\Gate as GateContract;
@@ -29,6 +31,44 @@ function buildTenantSidebarMenu(GrupoPapNavigationService $navigation): array
         'grupoPapNavigationService' => $navigation,
     ])->build();
 }
+
+it('shows the tenant audit and developer links only to their authorized roles', function (): void {
+    $user = Mockery::mock(new User(['instituicao_id' => null]))->makePartial();
+    $user->shouldReceive('hasRole')->with('Director')->andReturnTrue();
+    $user->shouldReceive('hasAnyRole')
+        ->with(['SuperAdmin', 'Developer'])
+        ->andReturnTrue();
+
+    $gate = Mockery::mock(GateContract::class);
+    $gate->shouldReceive('allows')->andReturnFalse();
+
+    $group = (new GrupoMenuInstituicao)
+        ->build(new ContextoMenuInstituicao($user, $gate, []));
+    $items = collect($group->items)->keyBy('key');
+
+    expect($items->get('auditoria')->isVisible())->toBeTrue()
+        ->and($items->get('auditoria')->href)->toBe(route('tenant.dashboard.auditoria.index'))
+        ->and($items->get('desenvolvedor')->isVisible())->toBeTrue()
+        ->and($items->get('desenvolvedor')->href)->toBe(route('central.dashboard.development.index'));
+});
+
+it('hides the tenant audit and developer links from users without their roles', function (): void {
+    $user = Mockery::mock(new User(['instituicao_id' => null]))->makePartial();
+    $user->shouldReceive('hasRole')->with('Director')->andReturnFalse();
+    $user->shouldReceive('hasAnyRole')
+        ->with(['SuperAdmin', 'Developer'])
+        ->andReturnFalse();
+
+    $gate = Mockery::mock(GateContract::class);
+    $gate->shouldReceive('allows')->andReturnFalse();
+
+    $group = (new GrupoMenuInstituicao)
+        ->build(new ContextoMenuInstituicao($user, $gate, []));
+    $items = collect($group->items)->keyBy('key');
+
+    expect($items->get('auditoria')->isVisible())->toBeFalse()
+        ->and($items->get('desenvolvedor')->isVisible())->toBeFalse();
+});
 
 it('limits the course secretary to allowed items and omits empty groups', function (): void {
     $user = Mockery::mock(User::class);
@@ -354,7 +394,14 @@ it('returns the visible tenant groups in the required item order', function (): 
         ],
         ['grupos-pap'],
         ['alunos', 'professores', 'usuarios', 'roles'],
-        ['classes', 'turnos', 'calendario-anual', 'anos-lectivos'],
+        [
+            'classes',
+            'turnos',
+            'calendario-anual',
+            'anos-lectivos',
+            'auditoria',
+            'desenvolvedor',
+        ],
         [
             'documentos-escolares',
             'itens-pagaveis',
