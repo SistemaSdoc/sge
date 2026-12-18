@@ -43,6 +43,7 @@ class GrupoPap extends Model
     protected array $searchable = [
         'nome_grupo',
         'tema_grupo',
+        'professor.user.nome',
     ];
 
     protected $table = 'grupo_pap';

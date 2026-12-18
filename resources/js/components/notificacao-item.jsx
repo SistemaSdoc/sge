@@ -135,43 +135,39 @@ export function NotificacaoItem({ notificacao, onClick, variant = 'full' }) {
     const mensagem = data.mensagem ?? null;
     const url = data.url ?? null;
 
-if (variant === 'compact') {
-  return (
-    <ItemWrap
-      notificacao={notificacao}
-      lida={lida}
-      url={url}
-      onClick={onClick}
-      block
-    >
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {titulo && (
-            <h3 className="text-sm font-semibold">
-              {titulo}
-            </h3>
-          )}
+    if (variant === 'compact') {
+      return (
+        <ItemWrap
+          notificacao={notificacao}
+          lida={lida}
+          url={url}
+          onClick={onClick}
+          block
+        >
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {titulo && <h3 className="text-sm font-semibold">{titulo}</h3>}
 
-          {!lida && (
-            <Badge variant="secondary" className="text-[10px]">
-              Nova
-            </Badge>
-          )}
-        </div>
+              {!lida && (
+                <Badge variant="secondary" className="text-[10px]">
+                  Nova
+                </Badge>
+              )}
+            </div>
 
-        {mensagem && (
-          <p className="text-sm leading-relaxed whitespace-pre-line text-muted-foreground">
-            {mensagem}
-          </p>
-        )}
+            {mensagem && (
+              <p className="text-sm leading-relaxed whitespace-pre-line text-muted-foreground">
+                {mensagem}
+              </p>
+            )}
 
-        <p className="text-[10px] text-muted-foreground">
-          {notificacao.criada_em}
-        </p>
-      </div>
-    </ItemWrap>
-  );
-}
+            <p className="text-[10px] text-muted-foreground">
+              {notificacao.criada_em}
+            </p>
+          </div>
+        </ItemWrap>
+      );
+    }
 
     return (
       <ItemWrap

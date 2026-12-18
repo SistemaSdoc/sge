@@ -43,7 +43,10 @@ class TenantController extends Controller
      */
     public function create()
     {
-        return Inertia::render('central/tenants/create');
+        return Inertia::render('central/tenants/create', [
+            'provincias' => config('angola.provincias'),
+            'municipiosPorProvincia' => config('angola.municipios'),
+        ]);
     }
 
     /**
@@ -147,9 +150,13 @@ class TenantController extends Controller
                 'nome' => $pendingData?->nome ?? $instituicao?->nome,
                 'sigla' => $pendingData?->sigla ?? $instituicao?->sigla,
                 'tipo' => $pendingData?->tipo ?? $instituicao?->tipo,
+                'provincia' => $pendingData?->provincia ?? $tenant->provincia,
+                'municipio' => $pendingData?->municipio ?? $tenant->municipio,
                 'user_nome' => $pendingData?->user_nome ?? $adminUser?->nome,
                 'user_email' => $pendingData?->user_email ?? $adminUser?->email,
             ],
+            'provincias' => config('angola.provincias'),
+            'municipiosPorProvincia' => config('angola.municipios'),
         ]);
     }
 

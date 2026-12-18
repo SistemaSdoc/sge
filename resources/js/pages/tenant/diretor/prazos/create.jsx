@@ -19,7 +19,13 @@ import {
   CardDescription,
   CardHeader,
 } from '@/components/ui/card';
-import { Field, FieldError, FieldGroup, FieldLabel, FieldSet } from '@/components/ui/field';
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldSet,
+} from '@/components/ui/field';
 import {
   Select,
   SelectContent,
@@ -82,7 +88,8 @@ export default function Create({ periodos = [] }) {
                 </BreadcrumbList>
               </Breadcrumb>
               <CardDescription>
-                Defina o período, as horas de início e limite e as observações para as provas.
+                Defina o período, as horas de início e limite e as observações
+                para as provas.
               </CardDescription>
             </div>
             <CardAction>
@@ -117,7 +124,9 @@ export default function Create({ periodos = [] }) {
                         ))}
                       </SelectContent>
                     </Select>
-                    {errors.periodo && <FieldError>{errors.periodo}</FieldError>}
+                    {errors.periodo && (
+                      <FieldError>{errors.periodo}</FieldError>
+                    )}
                   </Field>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -169,7 +178,9 @@ export default function Create({ periodos = [] }) {
                       id="observacoes"
                       rows={4}
                       value={data.observacoes}
-                      onChange={(event) => setData('observacoes', event.target.value)}
+                      onChange={(event) =>
+                        setData('observacoes', event.target.value)
+                      }
                       placeholder="Indique orientações para a submissão das provas."
                       disabled={processing}
                       required

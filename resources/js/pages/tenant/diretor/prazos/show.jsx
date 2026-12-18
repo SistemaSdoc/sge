@@ -92,8 +92,12 @@ export default function Show({ prazo, submissoes = [], justificativas = [] }) {
     ['aprovado', 'rejeitado'].includes(submissao.estado),
   );
   const totalSubmissoesAvaliadas = submissoesAvaliadas.length;
-  const aprovadas = submissoesAvaliadas.filter((s) => s.estado === 'aprovado').length;
-  const rejeitadas = submissoesAvaliadas.filter((s) => s.estado === 'rejeitado').length;
+  const aprovadas = submissoesAvaliadas.filter(
+    (s) => s.estado === 'aprovado',
+  ).length;
+  const rejeitadas = submissoesAvaliadas.filter(
+    (s) => s.estado === 'rejeitado',
+  ).length;
 
   setMobileHeader({
     title: `Prazo: ${prazo.titulo}`,
@@ -152,13 +156,13 @@ export default function Show({ prazo, submissoes = [], justificativas = [] }) {
           {/* Meta do prazo */}
           <CardContent className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 md:grid-cols-4">
             <div className="min-w-0">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 Tipo
               </p>
               <p className="truncate text-sm font-medium">{prazo.tipo_prova}</p>
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 Início
               </p>
               <p className="truncate text-sm font-medium whitespace-nowrap">
@@ -166,7 +170,7 @@ export default function Show({ prazo, submissoes = [], justificativas = [] }) {
               </p>
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 Limite
               </p>
               <p className="truncate text-sm font-medium whitespace-nowrap">
@@ -174,16 +178,16 @@ export default function Show({ prazo, submissoes = [], justificativas = [] }) {
               </p>
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 Ano letivo
               </p>
               <p className="truncate text-sm font-medium">{prazo.ano_letivo}</p>
             </div>
             <div className="col-span-1 sm:col-span-2 md:col-span-4">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 Observações / Diretrizes
               </p>
-              <p className="whitespace-pre-wrap text-sm font-medium">
+              <p className="text-sm font-medium whitespace-pre-wrap">
                 {prazo.observacoes || 'Nenhuma'}
               </p>
             </div>
@@ -247,9 +251,7 @@ export default function Show({ prazo, submissoes = [], justificativas = [] }) {
             </div>
             <CardAction>
               <Button variant="outline" size="sm" asChild>
-                <Link href="/dashboard/diretor/prazos">
-                  Ver e avaliar →
-                </Link>
+                <Link href="/dashboard/diretor/prazos">Ver e avaliar →</Link>
               </Button>
             </CardAction>
           </CardHeader>
@@ -265,13 +267,13 @@ export default function Show({ prazo, submissoes = [], justificativas = [] }) {
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                       Aprovadas
                     </p>
                     <p className="text-xl font-bold">{aprovadas}</p>
                   </div>
                   <div>
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                       Rejeitadas
                     </p>
                     <p className="text-xl font-bold">{rejeitadas}</p>
@@ -313,10 +315,11 @@ export default function Show({ prazo, submissoes = [], justificativas = [] }) {
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          Versão {submissao.versao} · submetida em {submissao.data_submissao}
+                          Versão {submissao.versao} · submetida em{' '}
+                          {submissao.data_submissao}
                         </p>
                         {submissao.comentario && (
-                          <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                          <p className="text-sm whitespace-pre-wrap text-muted-foreground">
                             {submissao.comentario}
                           </p>
                         )}
@@ -329,7 +332,11 @@ export default function Show({ prazo, submissoes = [], justificativas = [] }) {
                             className="bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
                             asChild
                           >
-                            <a href={submissao.url_prova} target="_blank" rel="noreferrer">
+                            <a
+                              href={submissao.url_prova}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
                               Visualizar prova
                             </a>
                           </Button>
@@ -340,7 +347,11 @@ export default function Show({ prazo, submissoes = [], justificativas = [] }) {
                             className="bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
                             asChild
                           >
-                            <a href={submissao.url_chave} target="_blank" rel="noreferrer">
+                            <a
+                              href={submissao.url_chave}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
                               Visualizar chave
                             </a>
                           </Button>

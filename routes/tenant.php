@@ -53,6 +53,8 @@ use App\Http\Controllers\Tenant\Pap\BancaJuriPapController;
 use App\Http\Controllers\Tenant\Pap\DefesaPapController;
 use App\Http\Controllers\Tenant\Pap\ElementoGrupoPapController;
 use App\Http\Controllers\Tenant\Pap\GrupoPapController;
+use App\Http\Controllers\Tenant\Pap\ListarTemasPapController;
+use App\Http\Controllers\Tenant\Pap\ListarTrabalhosPapController;
 use App\Http\Controllers\Tenant\Pap\TemaPapController;
 use App\Http\Controllers\Tenant\Pap\Trabalho\Coordenacao\AprovarTrabalhoPapController as AprovarTrabalhoPapCoordenacaoController;
 use App\Http\Controllers\Tenant\Pap\Trabalho\Coordenacao\SolicitarCorrecaoTrabalhoPapController as SolicitarCorrecaoTrabalhoPapCoordenacaoController;
@@ -579,6 +581,12 @@ Route::middleware([
             | Grupos PAP
             |--------------------------------------------------------------------------
             */
+
+            Route::get('pap/temas', [ListarTemasPapController::class, 'index'])
+                ->name('pap.temas');
+
+            Route::get('pap/trabalhos', [ListarTrabalhosPapController::class, 'index'])
+                ->name('pap.trabalhos');
 
             Route::get('pap/exportar-lista', ExportarListaGruposPap::class)
                 ->name('grupos-pap.exportar-lista');

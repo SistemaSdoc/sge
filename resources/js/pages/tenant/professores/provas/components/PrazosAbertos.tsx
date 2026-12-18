@@ -94,7 +94,10 @@ export default function PrazosAbertos({ prazos = [] }: PrazosAbertosProps) {
                 <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                   Disciplina
                 </p>
-                <p className="line-clamp-2 font-medium" title={nomesDisciplinas}>
+                <p
+                  className="line-clamp-2 font-medium"
+                  title={nomesDisciplinas}
+                >
                   {nomesDisciplinas || 'Sem disciplina atribuída'}
                 </p>
               </div>

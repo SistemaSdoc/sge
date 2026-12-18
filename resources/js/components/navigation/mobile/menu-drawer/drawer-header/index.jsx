@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { NavUser } from '@/components/nav-user';
+import { NavUser } from '@/components/navigation/shared/nav-user';
 import { Button } from '@/components/ui/button';
 import {
   DrawerClose,

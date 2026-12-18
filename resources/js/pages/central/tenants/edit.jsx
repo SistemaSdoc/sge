@@ -13,6 +13,8 @@ export default function Edit({ can = {}, tenant }) {
     sigla: tenant.sigla,
     domain: tenant.domain,
     tipo: tenant.tipo,
+    provincia: tenant.provincia ?? '',
+    municipio: tenant.municipio ?? '',
     user_nome: tenant.user_nome,
     user_email: tenant.user_email,
   });

@@ -54,7 +54,17 @@ class GrupoPapViewService
 
         if ($this->isTutorInstitution($user)) {
             $this->crossTenantAccessService->vinculosVisiveisNoPap($user)
-                ->each(function (CursoTuteladoShared $shared) use (&$groups, $anoLectivoId, $user, $instituicaoIdFiltro, $cursoIdFiltro, $search, $instituicaoIdPadrao, $isInstituteSecretary, $includeExportDetails): void {
+                ->each(function (CursoTuteladoShared $shared) use (
+                    &$groups,
+                    $anoLectivoId,
+                    $user,
+                    $instituicaoIdFiltro,
+                    $cursoIdFiltro,
+                    $search,
+                    $instituicaoIdPadrao,
+                    $isInstituteSecretary,
+                    $includeExportDetails
+                ): void {
                     $tenant = Tenant::query()->find($shared->tenant_tutelado_id);
 
                     if (! $tenant) {
@@ -284,7 +294,10 @@ class GrupoPapViewService
         }
 
         $this->crossTenantAccessService->vinculosVisiveisNoPap($user)
-            ->each(function (CursoTuteladoShared $shared) use (&$courses, $instituicaoIdFiltro): void {
+            ->each(function (CursoTuteladoShared $shared) use (
+                &$courses,
+                $instituicaoIdFiltro
+            ): void {
                 $tenant = Tenant::query()->find($shared->tenant_tutelado_id);
 
                 if (! $tenant) {
@@ -295,7 +308,10 @@ class GrupoPapViewService
                     return;
                 }
 
-                $remoteCourses = $tenant->run(function () use ($shared, $tenant): SupportCollection {
+                $remoteCourses = $tenant->run(function () use (
+                    $shared,
+                    $tenant
+                ): SupportCollection {
                     return CursoTutelado::query()
                         ->whereKey($shared->curso_tutelado_tutelado_id)
                         ->with('instituicaoCurso.curso:id,nome')
@@ -587,11 +603,16 @@ class GrupoPapViewService
         ?string $nomeCurso,
         ?string $siglaInstituto
     ): SupportCollection {
-        return $grupoPap->historicoAprovacao->map(function ($item) use ($instituicaoTutoraId, $nomeCurso, $siglaInstituto): array {
+        return $grupoPap->historicoAprovacao->map(function ($item) use (
+            $instituicaoTutoraId,
+            $nomeCurso,
+            $siglaInstituto
+        ): array {
             $mostrarNomeDoUtilizador = in_array($item->estado_novo, [
                 TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
                 TemaPapStatus::SUBMETIDO,
             ], true);
+
             $ehTutora = $item->estado_novo !== TemaPapStatus::PENDENTE && (
                 $item->utilizador_externo_tenant_id !== null
                 || ($instituicaoTutoraId !== null && $item->utilizador?->instituicao_id === $instituicaoTutoraId)

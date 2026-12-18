@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Accordion as AccordionPrimitive } from "radix-ui"
-import { MinusIcon, PlusIcon } from "lucide-react"
+import { ChevronDownIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 function Accordion({
@@ -45,13 +45,9 @@ function AccordionTrigger({
         {...props}
       >
         {children}
-        <PlusIcon
+        <ChevronDownIcon
           data-slot="accordion-trigger-icon"
-          className="pointer-events-none shrink-0 text-muted-foreground group-aria-expanded/accordion-trigger:hidden"
-        />
-        <MinusIcon
-          data-slot="accordion-trigger-icon"
-          className="pointer-events-none hidden shrink-0 text-muted-foreground group-aria-expanded/accordion-trigger:inline"
+          className="pointer-events-none shrink-0 text-muted-foreground transition-transform group-aria-expanded/accordion-trigger:rotate-180"
         />
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>

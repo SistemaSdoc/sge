@@ -14,9 +14,9 @@ use App\Notifications\Pauta\DecisaoEdicaoPautaNotification;
 use App\Notifications\Pauta\SolicitacaoEdicaoPautaDirectorNotification;
 use App\Notifications\Pauta\SolicitacaoEdicaoPautaProfessorNotification;
 use App\Notifications\Professor\PrazoLancamentoNotasDefinidoNotification;
+use App\Notifications\Professor\ProfessorActualizadoNotification;
 use App\Notifications\Professor\ProfessorAdicionadoAoCursoNotification;
 use App\Notifications\Professor\ProfessorAtribuidoADisciplinaNotification;
-use App\Notifications\Professor\ProfessorActualizadoNotification;
 use App\Notifications\Professor\ProfessorCriadoNotification;
 use Illuminate\Support\Facades\Notification;
 
@@ -108,7 +108,7 @@ trait NotificaProfessor
         $instituicaoId = $solicitacao->turmaDisciplinaProfessor
             ->turma->cursoClasseTurno->cursoClasse->cursoTutelado->instituicao_tutora_id;
 
-        $directores = User::whereHas('roles', fn($q) => $q->whereIn('name', ['Director', 'Subdirector']))
+        $directores = User::whereHas('roles', fn ($q) => $q->whereIn('name', ['Director', 'Subdirector']))
             ->where('instituicao_id', $instituicaoId)
             ->get();
 

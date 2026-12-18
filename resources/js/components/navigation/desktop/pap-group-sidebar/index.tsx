@@ -1,7 +1,7 @@
 import { index as dashboardIndex } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
 import { index as gruposPapIndex } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
-import { NavMain } from '@/components/nav-main';
-import { NavUser } from '@/components/nav-user';
+import { LegacyNavMain } from '@/components/navigation/shared/nav-main';
+import { NavUser } from '@/components/navigation/shared/nav-user';
 import {
   Sidebar,
   SidebarContent,
@@ -36,6 +36,7 @@ export function obterNavGroups(grupo: PapGroup): NavGroup[] {
 
   return [
     {
+      id: 'pap_grupo',
       label: 'Grupo',
       items: [
         obterItem(
@@ -93,7 +94,7 @@ export function PapGroupSidebar({ grupo }: { grupo: PapGroup }) {
       </SidebarHeader>
 
       <SidebarContent>
-        <NavMain groups={obterNavGroups(grupo)} />
+        <LegacyNavMain groups={obterNavGroups(grupo)} />
       </SidebarContent>
 
       <SidebarFooter>

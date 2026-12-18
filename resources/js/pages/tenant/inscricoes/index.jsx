@@ -73,7 +73,8 @@ export default function Index() {
     });
   };
 
-  setMobileHeader({ title: 'Inscrições', backUrl: mobileHeaderParent().url });
+  setMobileHeader({ title: 'Matrículas', backUrl: mobileHeaderParent().url });
+
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
       <InscricaoTable

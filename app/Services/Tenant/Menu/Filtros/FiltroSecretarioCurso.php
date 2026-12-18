@@ -27,9 +27,9 @@ final class FiltroSecretarioCurso
     /**
      * Filtra os itens e remove os grupos que ficam vazios.
      *
-     * @param  list<array{label: string, items: list<array<string, mixed>>}>  $menuGroups
+     * @param  list<array{id: string, label: string, items: list<array<string, mixed>>}>  $menuGroups
      * @param  User  $user  Utilizador cujas permissões determinam o filtro.
-     * @return list<array{label: string, items: list<array<string, mixed>>}>
+     * @return list<array{id: string, label: string, items: list<array<string, mixed>>}>
      */
     public function apply(array $menuGroups, User $user): array
     {
@@ -42,7 +42,7 @@ final class FiltroSecretarioCurso
         foreach ($menuGroups as $group) {
             $group['items'] = array_values(array_filter(
                 $group['items'],
-                fn (array $item): bool => in_array(
+                fn (array $item): bool => \in_array(
                     $item['key'],
                     self::ALLOWED_ITEM_KEYS,
                     true,

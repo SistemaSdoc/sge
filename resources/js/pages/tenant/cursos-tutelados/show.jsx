@@ -128,7 +128,7 @@ export default function Show({
 
   const mobileHeaderPage = usePage().props;
   setMobileHeader({
-    title: cursoTutelado?.nome ?? 'Curso tutelado',
+    title: cursoTutelado?.curso?.nome ?? 'Curso tutelado',
     backUrl: mobileHeaderDestination.url(
       mobileHeaderPage.params ?? mobileHeaderPage,
     ),

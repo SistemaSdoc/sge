@@ -19,14 +19,14 @@ enum TemaPapStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::RASCUNHO => 'Rascunho',
-            self::SUBMETIDO => 'Em análise — Tutor',
-            self::PENDENTE => 'Em análise — Coordenação',
+            self::RASCUNHO => 'Não submetido',
+            self::SUBMETIDO => 'Em análise pelo Tutor',
+            self::PENDENTE => 'Em análise pela Coordenação',
             self::APROVADO => 'Aprovado',
             self::REPROVADO => 'Reprovado',
             self::MELHORIA_SOLICITADA => 'Correção solicitada',
-            self::MELHORIA_SOLICITADA_TUTOR => 'Correção solicitada — Tutor',
-            self::MELHORIA_SOLICITADA_COORDENACAO => 'Correção solicitada — Coordenação',
+            self::MELHORIA_SOLICITADA_TUTOR => 'Correção solicitada pelo Tutor',
+            self::MELHORIA_SOLICITADA_COORDENACAO => 'Correção solicitada pela Coordenação',
             self::ARQUIVADO => 'Arquivado',
         };
     }

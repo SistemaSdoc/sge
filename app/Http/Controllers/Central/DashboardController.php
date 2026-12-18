@@ -4,27 +4,25 @@ namespace App\Http\Controllers\Central;
 
 use App\Models\Central\User;
 use App\Services\Central\DashboardService;
-use Illuminate\Http\RedirectResponse;
+use App\Services\Central\TenantMetricsService;
 use Illuminate\Routing\Controller;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index(DashboardService $dashboard): Response|RedirectResponse
+    public function index(DashboardService $dashboard, TenantMetricsService $metrics)
     {
-        $user = auth('web')->user();
+        $dados = $dashboard->getData();
 
-        if (
-            $user instanceof User
-            && $user->hasRole('Developer')
-            && ! $user->hasRole('SuperAdmin')
-        ) {
-            return to_route('central.dashboard.development.index');
-        }
+        $dados['total_utilizadores'] = cache()->remember(
+            'central.total_utilizadores',
+            now()->addSeconds(4),
+            fn () => $metrics->totalUtilizadoresEscolas(),
+        );
 
         return Inertia::render('central/dashboard/index', [
-            'dashboard' => $dashboard->getData(),
+            'dashboard' => $dados,
         ]);
     }
 }

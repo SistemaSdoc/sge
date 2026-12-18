@@ -2,20 +2,18 @@
 
 namespace App\Actions\Tenant\User;
 
+use App\Models\Tenant\Aluno;
+use App\Models\Tenant\Candidato;
 use App\Models\Tenant\User;
 use App\Notifications\PasswordAlteradaNotification;
 use App\Services\Tenant\Users\UserRoleProfileService;
-use App\Models\Tenant\Aluno;
-use App\Models\Tenant\Candidato;
-use Illuminate\Support\Arr;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class UpdateUser
 {
-    public function __construct(private readonly UserRoleProfileService $userProfileService)
-    {
-    }
+    public function __construct(private readonly UserRoleProfileService $userProfileService) {}
 
     /**
      * @param  array<string, mixed>  $validated
@@ -39,7 +37,7 @@ class UpdateUser
                 $shouldSyncRoles
                 && $actor->is($user)
                 && $user->isDirector()
-                && !in_array('Director', $roles, true)
+                && ! in_array('Director', $roles, true)
             ) {
                 throw new AuthorizationException('Não pode remover o papel Director da própria conta.');
             }

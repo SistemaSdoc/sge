@@ -15,7 +15,7 @@ import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tena
 import { setMobileHeader } from '@/utils/mobile-header';
 
 import FiltrosSubmissoes from './components/filtros-submissoes';
-import SubmissoesTable from './components/submissoes-table';   // ← troca
+import SubmissoesTable from './components/submissoes-table'; // ← troca
 
 const normalizar = (v) => {
   if (!v || v === 'todos' || v === 'todas') return '';
@@ -53,10 +53,10 @@ export default function Index({
   });
 
   const aplicarFiltros = (novosFiltros) => {
-    router.visit(
-      '/dashboard/diretor/prazos' + buildQuery(novosFiltros),
-      { preserveScroll: true, preserveState: true },
-    );
+    router.visit('/dashboard/diretor/prazos' + buildQuery(novosFiltros), {
+      preserveScroll: true,
+      preserveState: true,
+    });
   };
 
   const handlePageChange = (page) => {
@@ -75,12 +75,13 @@ export default function Index({
   };
 
   setMobileHeader({
-    title: 'Gestão de Prazos de Provas',
+    title: 'Propostas de Provas',
     backUrl: mobileHeaderParent().url,
   });
+
   return (
     <>
-      <Head title="Submissões de Provas" />
+      <Head title="Propostas de Provas" />
 
       <div className="mx-auto w-full max-w-7xl space-y-4 p-4 sm:p-6">
         <Card className="gap-0! overflow-visible pb-0">
@@ -108,8 +109,8 @@ export default function Index({
 
               <CardDescription>
                 Consulte e acompanhe as provas submetidas pelos professores.
-                Para verificar quem ainda não submeteu, abra um prazo e
-                consulte o respetivo estado.
+                Para verificar quem ainda não submeteu, abra um prazo e consulte
+                o respetivo estado.
               </CardDescription>
             </div>
           </CardHeader>

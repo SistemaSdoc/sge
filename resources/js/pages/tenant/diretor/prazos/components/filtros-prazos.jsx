@@ -6,11 +6,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-export default function FiltrosPrazos({
-  filtros,
-  periodos = [],
-  onChange,
-}) {
+export default function FiltrosPrazos({ filtros, periodos = [], onChange }) {
   const handleChange = (field, value) => {
     const normalizado = value === 'todos' || value === 'todas' ? '' : value;
     onChange({ ...filtros, [field]: normalizado });
@@ -54,7 +50,6 @@ export default function FiltrosPrazos({
             ))}
           </SelectContent>
         </Select>
-
       </div>
     </div>
   );

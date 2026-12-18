@@ -6,10 +6,13 @@ import { setMobileHeader } from '@/utils/mobile-header';
 export default function Index() {
   const { documentos, classes } = usePage().props;
 
-  setMobileHeader({ title: 'Documentos', backUrl: mobileHeaderParent().url });
+  setMobileHeader({
+    title: 'Documentos Escolares',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
-      <Head title="Documentos" />
+      <Head title="Documentos Escolares" />
 
       <DocumentoTable documentos={documentos ?? []} classes={classes ?? []} />
     </div>

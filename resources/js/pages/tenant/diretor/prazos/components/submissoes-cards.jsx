@@ -49,7 +49,11 @@ export default function SubmissoesCards({
               {totais.aprovadas === 1 ? '' : 's'}
             </Badge>
           )}
-          <Button variant="outline" onClick={onViewPrazos} className="w-full md:w-auto">
+          <Button
+            variant="outline"
+            onClick={onViewPrazos}
+            className="w-full md:w-auto"
+          >
             Ver prazos
           </Button>
           <Button onClick={onCreate} className="w-full md:w-auto">
@@ -93,7 +97,7 @@ export default function SubmissoesCards({
                   {/* Linha 1: título + estado */}
                   <div className="flex min-w-0 items-start justify-between gap-2">
                     <h3
-                      className="truncate text-sm font-semibold leading-tight"
+                      className="truncate text-sm leading-tight font-semibold"
                       title={sub.prazo_titulo}
                     >
                       {sub.prazo_titulo}
@@ -126,10 +130,7 @@ export default function SubmissoesCards({
       </CardContent>
 
       {pagination && pagination.total > 0 && (
-        <TablePagination
-          pagination={pagination}
-          onPageChange={onPageChange}
-        />
+        <TablePagination pagination={pagination} onPageChange={onPageChange} />
       )}
     </Card>
   );

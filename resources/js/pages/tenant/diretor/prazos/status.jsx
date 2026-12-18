@@ -350,7 +350,9 @@ export default function Status({ prazo, professores = [] }) {
                   <TableHeader>
                     <TableRow className="bg-muted/72">
                       <TableHead className="min-w-48 px-4">Professor</TableHead>
-                      <TableHead className="min-w-40 px-4">Disciplina</TableHead>
+                      <TableHead className="min-w-40 px-4">
+                        Disciplina
+                      </TableHead>
                       <TableHead className="min-w-28 px-4">Classe</TableHead>
                       <TableHead className="min-w-32 px-4">Turma</TableHead>
                       <TableHead className="min-w-36 px-4">Submetido</TableHead>

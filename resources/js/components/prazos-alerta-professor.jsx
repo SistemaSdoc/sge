@@ -1,4 +1,3 @@
-
 import { Link } from '@inertiajs/react';
 import { index as professorProvas } from '@/routes/tenant/dashboard/professor/provas';
 import { Button } from '@/components/ui/button';
@@ -9,9 +8,7 @@ export function PrazosAlertaProfessor({ prazos = [] }) {
   const totalPendentes = prazos.length;
   const totalExpirados = prazos.filter((p) => p.expirado).length;
 
-  const temPrazoUrgente = prazos.some(
-    (p) => p.urgente && !p.expirado
-  );
+  const temPrazoUrgente = prazos.some((p) => p.urgente && !p.expirado);
 
   return (
     <div className="flex flex-col gap-3 border bg-card p-4 text-card-foreground shadow-sm sm:flex-row sm:items-center sm:justify-between">
@@ -53,15 +50,8 @@ export function PrazosAlertaProfessor({ prazos = [] }) {
       </div>
 
       {/* Lado direito: botão */}
-      <Button
-        variant="outline"
-        size="sm"
-        className="shrink-0"
-        asChild
-      >
-        <Link href={professorProvas.url()}>
-          Ver página de provas
-        </Link>
+      <Button variant="outline" size="sm" className="shrink-0" asChild>
+        <Link href={professorProvas.url()}>Ver página de provas</Link>
       </Button>
     </div>
   );

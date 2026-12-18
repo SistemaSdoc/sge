@@ -8,7 +8,9 @@ import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const devHost = env.VITE_DEV_HOST || 'localhost';
+  const appDomain = env.APP_DOMAIN || 'localhost';
+  const escapedAppDomain = appDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const appDomainPattern = `(?:[a-z0-9-]+\\.)*${escapedAppDomain}`;
 
   return {
     plugins: [
@@ -33,10 +35,17 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     server: {
-      host: 'sge.localhost',
+      host: appDomain,
       port: 5173,
+      allowedHosts: [appDomain, `.${appDomain}`],
+      cors: {
+        origin: new RegExp(
+          `^https?:\\/\\/(?:localhost|${appDomainPattern})(?::\\d+)?$`,
+          'i',
+        ),
+      },
       hmr: {
-        host: 'sge.localhost',
+        host: appDomain,
         port: 5173,
       },
     },

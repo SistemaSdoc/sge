@@ -295,10 +295,7 @@ function RelatorioPrazosExpirados({ dados }) {
         />
         <Indicador titulo="Total de atribuições" valor={total} />
         <Indicador titulo="Atribuições submetidas" valor={submeteram} />
-        <Indicador
-          titulo="Atribuições não submetidas"
-          valor={naoSubmeteram}
-        />
+        <Indicador titulo="Atribuições não submetidas" valor={naoSubmeteram} />
         <Indicador titulo="Com justificação" valor={justificaram} />
         <Indicador
           titulo="Taxa de submissão"
@@ -498,7 +495,7 @@ export default function Show({ notificacao }) {
 
         {/* ─── Título + mensagem ───────────────────────── */}
         <div className="space-y-2 border-b pb-4">
-          <h1 className="text-xl font-semibold leading-snug break-words">
+          <h1 className="text-xl leading-snug font-semibold break-words">
             {titulo}
           </h1>
           {mensagem && (
@@ -519,7 +516,7 @@ export default function Show({ notificacao }) {
           />
         ) : (
           <div className="space-y-4">
-           <GridCampos dados={dados} />
+            <GridCampos dados={dados} />
 
             {/* Ações de tutela */}
             {podeDecidir && (
@@ -532,9 +529,7 @@ export default function Show({ notificacao }) {
                     router.post(aprovarTutela(notificacao.id).url);
                   }}
                 >
-                  {isTrocaTutela
-                    ? 'Aprovar troca de tutela'
-                    : 'Aprovar tutela'}
+                  {isTrocaTutela ? 'Aprovar troca de tutela' : 'Aprovar tutela'}
                 </Button>
                 <Button
                   type="button"
@@ -545,9 +540,7 @@ export default function Show({ notificacao }) {
                     router.post(rejeitarTutela(notificacao.id).url);
                   }}
                 >
-                  {isTrocaTutela
-                    ? 'Rejeitar troca'
-                    : 'Rejeitar solicitação'}
+                  {isTrocaTutela ? 'Rejeitar troca' : 'Rejeitar solicitação'}
                 </Button>
               </div>
             )}

@@ -151,7 +151,7 @@ export default function PrazosEncerrados({
                       <p className="text-[11px] font-medium text-muted-foreground">
                         Parecer do diretor:
                       </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground italic [overflow-wrap:anywhere]">
+                      <p className="mt-0.5 text-xs [overflow-wrap:anywhere] text-muted-foreground italic">
                         "{prazo.submissao.parecer_diretor}"
                       </p>
                     </div>

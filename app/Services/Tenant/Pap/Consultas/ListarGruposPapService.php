@@ -33,6 +33,7 @@ class ListarGruposPapService
         ?string $cursoIdFiltro = null,
         ?string $search = null,
         bool $incluirDetalhesExportacao = false,
+        bool $incluirDetalhesPap = false,
     ): Collection {
         $isCourseSecretary = $user->hasRole('Secretario do Curso');
         $isInstituteSecretary = $isCourseSecretary && $this->isTutorInstitution($user);
@@ -46,6 +47,8 @@ class ListarGruposPapService
             $cursoIdFiltro,
             $search,
             $incluirDetalhesExportacao,
+            null,
+            $incluirDetalhesPap,
         );
 
         if ($this->isTutorInstitution($user)) {
@@ -60,6 +63,7 @@ class ListarGruposPapService
                     $instituicaoIdPadrao,
                     $isInstituteSecretary,
                     $incluirDetalhesExportacao,
+                    $incluirDetalhesPap,
                 ): void {
                     $tenant = Tenant::query()->find($shared->tenant_tutelado_id);
 
@@ -88,6 +92,8 @@ class ListarGruposPapService
                             $cursoIdFiltro,
                             $search,
                             $incluirDetalhesExportacao,
+                            null,
+                            $incluirDetalhesPap,
                         )
                     );
 
@@ -137,6 +143,7 @@ class ListarGruposPapService
         ?string $search = null,
         bool $incluirDetalhesExportacao = false,
         ?string $turmaId = null,
+        bool $incluirDetalhesPap = false,
     ): Collection {
         $instituicaoId = $sharedId === null
             ? ($instituicaoIdFiltro ?? $user->instituicaoFiltro())
@@ -212,7 +219,12 @@ class ListarGruposPapService
             'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.curso:id,nome',
             'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao:id,nome',
             'elementos.aluno.inscricao.candidato:id,nome',
+            'elementos.aluno.user',
         ];
+
+        if ($incluirDetalhesPap) {
+            $relations[] = 'trabalhoPap.versaoAtual';
+        }
 
         if ($incluirDetalhesExportacao) {
             $relations = [
@@ -224,6 +236,10 @@ class ListarGruposPapService
                 'elementos.aluno.inscricao.candidato:id,nome,bi,email,numero_estudante,telefone',
                 'elementos.aluno.user:id,nome,bi,email,telefone',
             ];
+
+            if ($incluirDetalhesPap) {
+                $relations[] = 'trabalhoPap.versaoAtual';
+            }
         }
 
         return $query->with($relations)->latest()->get();

@@ -54,8 +54,10 @@ class HandleInertiaRequests extends Middleware
                     'id' => $user->id,
                     'nome' => $user->nome,
                     'email' => $user->email,
-                    'avatar' => $user->avatar_url,
+                    'avatar' => $user->avatar,
                 ] : null,
+                'isMinisterio' => $guard === 'web'
+                    && (bool) $request->user('web')?->hasRole('ministerio'),
             ],
             'papStatuses' => fn () => [
                 'tema' => TemaPapStatus::options(),
@@ -65,7 +67,8 @@ class HandleInertiaRequests extends Middleware
             'sidebar' => fn () => $isTenant
                 ? app(TenantSidebarMenu::class)->build()
                 : app(CentralSidebarMenu::class)->build(),
-            'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'sidebarOpen' => ! $request->hasCookie('sidebar_state')
+                || $request->cookie('sidebar_state') === 'true',
         ];
     }
 }

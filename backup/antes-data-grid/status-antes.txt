@@ -1,0 +1,98 @@
+ M .env.example
+ M app/Actions/Tenant/CalendarioProva/CreateCalendarioProva.php
+ M app/Http/Controllers/Tenant/CalendarioProvaController.php
+ M app/Http/Controllers/Tenant/NotasTwoFactorController.php
+ M app/Http/Requests/Tenant/CalendarioProva/CalendarioProvaRequest.php
+ M app/Http/Requests/Tenant/CalendarioProva/StoreCalendarioProvaRequest.php
+ M app/Http/Requests/Tenant/CalendarioProva/UpdateCalendarioProvaRequest.php
+ M app/Services/Central/Menu/MenuGroup.php
+ M app/Services/Central/Menu/README.md
+ M app/Services/Central/Menu/SidebarMenuService.php
+ M app/Services/Tenant/GrupoPap/GrupoPapNavigationService.php
+ M app/Services/Tenant/Menu/CatalogoMenuInstituicao.php
+ M app/Services/Tenant/Menu/Filtros/AtribuidorPrioridadesMenuMovel.php
+ M app/Services/Tenant/Menu/Filtros/FiltroSecretarioCurso.php
+ M app/Services/Tenant/Menu/GrupoMenu.php
+ M app/Services/Tenant/Menu/Grupos/GrupoMenuAvaliacao.php
+ M app/Services/Tenant/Menu/Grupos/GrupoMenuComunicacao.php
+ D app/Services/Tenant/Menu/Grupos/GrupoMenuDiarioAulas.php
+ D app/Services/Tenant/Menu/Grupos/GrupoMenuGestaoColegios.php
+ D app/Services/Tenant/Menu/Grupos/GrupoMenuGestaoUtilizadores.php
+ D app/Services/Tenant/Menu/Grupos/GrupoMenuMatriculas.php
+ D app/Services/Tenant/Menu/Grupos/GrupoMenuPagamentos.php
+ D app/Services/Tenant/Menu/Grupos/GrupoMenuPlataforma.php
+ D app/Services/Tenant/Menu/Grupos/GrupoMenuRelatorios.php
+ M app/Services/Tenant/Menu/ServicoMenuLateral.php
+ M app/Services/Tenant/Pap/Consultas/ListarGruposPapService.php
+ M package-lock.json
+ M package.json
+ M resources/css/app.css
+ M resources/js/components/breadcrumbs.tsx
+ D resources/js/components/nav-footer.tsx
+ D resources/js/components/nav-main.tsx
+ D resources/js/components/nav-user.tsx
+ M resources/js/components/navigation/desktop/app-sidebar-header/index.tsx
+ M resources/js/components/navigation/desktop/app-sidebar/index.tsx
+ M resources/js/components/navigation/desktop/pap-group-sidebar/index.tsx
+ M resources/js/components/navigation/mobile/menu-drawer/drawer-header/index.jsx
+ M resources/js/components/prazos-alerta-professor.jsx
+ M resources/js/components/ui/breadcrumb.tsx
+ M resources/js/components/ui/button.tsx
+ M resources/js/components/ui/command.tsx
+ M resources/js/components/ui/dialog.tsx
+ M resources/js/components/ui/input-group.tsx
+ M resources/js/components/ui/input.tsx
+ M resources/js/components/ui/sidebar.tsx
+ M resources/js/components/ui/textarea.tsx
+ M resources/js/components/ui/tooltip.tsx
+ M resources/js/layouts/app/index.tsx
+ M resources/js/lib/icon-registry.ts
+ M resources/js/pages/central/tenants/create.jsx
+ M resources/js/pages/tenant/calendario-provas/create.jsx
+ M resources/js/pages/tenant/calendario-provas/edit.jsx
+ M resources/js/pages/tenant/calendario-provas/index.jsx
+ M resources/js/pages/tenant/calendario-provas/show.jsx
+ M resources/js/pages/tenant/calendarios-anuais/index.jsx
+ M resources/js/pages/tenant/colegio/index.jsx
+ M resources/js/pages/tenant/cursos-tutelados/classes/show.jsx
+ M resources/js/pages/tenant/cursos-tutelados/classes/turnos/turmas/show.jsx
+ M resources/js/pages/tenant/cursos-tutelados/index.jsx
+ M resources/js/pages/tenant/cursos-tutelados/show.jsx
+ M resources/js/pages/tenant/dashboards/professor/index.jsx
+ M resources/js/pages/tenant/diretor/prazos/index.jsx
+ M resources/js/pages/tenant/documentos/index.jsx
+ M resources/js/pages/tenant/inscricoes/index.jsx
+ M resources/js/pages/tenant/itens-pagaveis/index.jsx
+ M resources/js/pages/tenant/pap/index.jsx
+ M resources/js/pages/tenant/roles/index.jsx
+ M resources/js/types/navigation.ts
+ M resources/js/utils/mobile-header.ts
+ M routes/tenant.php
+ M tests/Unit/Tenant/Menu/ServicoMenuLateralTest.php
+ M vite.config.ts
+?? app/Http/Controllers/Tenant/Pap/FilaPapController.php
+?? app/Services/Tenant/Menu/Grupos/GrupoMenuAcademico.php
+?? app/Services/Tenant/Menu/Grupos/GrupoMenuDocumentosFinancas.php
+?? app/Services/Tenant/Menu/Grupos/GrupoMenuInicio.php
+?? app/Services/Tenant/Menu/Grupos/GrupoMenuInstituicao.php
+?? app/Services/Tenant/Menu/Grupos/GrupoMenuPap.php
+?? app/Services/Tenant/Menu/Grupos/GrupoMenuPessoas.php
+?? app/Services/Tenant/Pap/Consultas/ListarItensFilaPapService.php
+?? backup/
+?? docs/analise-importacao-historico-backend.md
+?? docs/analise-preenchimento-historico-alunos.md
+?? docs/diagnostico-sidebar.md
+?? docs/inventario-paginas-tenant.md
+?? resources/js/components/navigation/command-palette/
+?? resources/js/components/navigation/desktop/app-sidebar-header/header-leading.tsx
+?? resources/js/components/navigation/desktop/app-sidebar-header/notifications-button.tsx
+?? resources/js/components/navigation/desktop/app-sidebar-header/user-menu.tsx
+?? resources/js/components/navigation/desktop/app-sidebar/footer/
+?? resources/js/components/navigation/desktop/app-sidebar/nav-main/
+?? resources/js/components/navigation/shared/
+?? resources/js/hooks/use-command-palette-shortcut.ts
+?? resources/js/pages/tenant/pap/filas/
+?? resources/js/stores/nav-group-store.ts
+?? resources/js/types/command-palette/
+?? tests/Feature/Tenant/Pap/FilaPapControllerTest.php
+?? vite.config.ts.bak

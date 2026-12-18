@@ -9,6 +9,7 @@ import {
   FileText,
   GraduationCap,
   LayoutGrid,
+  LayoutDashboard,
   ShieldCheck,
   Users,
   UserSquareIcon,
@@ -43,6 +44,8 @@ import {
   ChartLine,
   ChartPie,
   LibraryBig,
+  Settings2,
+  HelpCircle,
 } from 'lucide-react';
 
 import type { LucideIcon } from 'lucide-react';
@@ -58,6 +61,7 @@ export const iconRegistry: Record<string, LucideIcon> = {
   FileText,
   GraduationCap,
   LayoutGrid,
+  LayoutDashboard,
   ShieldCheck,
   Users,
   LayoutList,
@@ -90,7 +94,9 @@ export const iconRegistry: Record<string, LucideIcon> = {
   ChartLine,
   ChartPie,
   LibraryBig,
+  Settings2,
   UserSquareIcon,
+  HelpCircle,
 };
 
 export function resolveIcon(name: string): LucideIcon {

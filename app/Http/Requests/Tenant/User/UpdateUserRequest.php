@@ -56,26 +56,26 @@ class UpdateUserRequest extends FormRequest
             $actor = $this->user('tenant');
             $target = $this->route('user');
             $hasRoleErrors = collect($validator->errors()->keys())
-                ->contains(fn(string $key): bool => $key === 'roles' || str_starts_with($key, 'roles.'));
+                ->contains(fn (string $key): bool => $key === 'roles' || str_starts_with($key, 'roles.'));
 
             if (
-                !$actor instanceof User
-                || !$target instanceof User
-                || !$actor->is($target)
-                || !$target->isDirector()
-                || !$this->exists('roles')
+                ! $actor instanceof User
+                || ! $target instanceof User
+                || ! $actor->is($target)
+                || ! $target->isDirector()
+                || ! $this->exists('roles')
                 || $hasRoleErrors
             ) {
                 return;
             }
 
             $requestedRoles = collect($this->input('roles'))
-                ->filter(fn($role): bool => is_string($role))
+                ->filter(fn ($role): bool => is_string($role))
                 ->sort()
                 ->values()
                 ->all();
 
-            if (!in_array('Director', $requestedRoles, true)) {
+            if (! in_array('Director', $requestedRoles, true)) {
                 $validator->errors()->add(
                     'roles',
                     'Não pode remover o papel Director da própria conta.'

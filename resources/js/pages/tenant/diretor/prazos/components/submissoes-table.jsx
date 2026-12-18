@@ -188,7 +188,8 @@ export default function SubmissoesTable({
                         <TableCell className="px-4 font-medium">
                           {sub.disciplinas?.length
                             ? sub.disciplinas.join(', ')
-                            : sub.disciplina?.nome || 'Disciplina não identificada'}
+                            : sub.disciplina?.nome ||
+                              'Disciplina não identificada'}
                         </TableCell>
                         <TableCell className="px-4">
                           {sub.classe?.nome || '—'}
@@ -226,7 +227,7 @@ export default function SubmissoesTable({
                               <Button
                                 size="sm"
                                 onClick={() => router.visit(sub.urls.ver_prazo)}
-                                className="h-8 px-3 font-semibold shadow-sm bg-primary text-primary-foreground hover:bg-primary/90"
+                                className="h-8 bg-primary px-3 font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
                               >
                                 Visualizar
                               </Button>
@@ -273,7 +274,6 @@ export default function SubmissoesTable({
                                 {aprovada ? 'Avaliada' : 'Rejeitada'}
                               </Badge>
                             )}
-
                           </div>
                         </TableCell>
                       </TableRow>

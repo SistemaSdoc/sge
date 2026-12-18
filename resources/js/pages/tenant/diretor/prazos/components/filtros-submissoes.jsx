@@ -1,4 +1,3 @@
-
 import {
   Select,
   SelectContent,
@@ -14,8 +13,7 @@ export default function FiltrosSubmissoes({
   onChange,
 }) {
   const handleChange = (field, value) => {
-    const normalizado =
-      value === 'todos' || value === 'todas' ? '' : value;
+    const normalizado = value === 'todos' || value === 'todas' ? '' : value;
 
     onChange({
       ...filtros,
@@ -50,9 +48,7 @@ export default function FiltrosSubmissoes({
         {/* Disciplina */}
         <Select
           value={filtros.disciplina_id || 'todas'}
-          onValueChange={(value) =>
-            handleChange('disciplina_id', value)
-          }
+          onValueChange={(value) => handleChange('disciplina_id', value)}
         >
           <SelectTrigger className="w-full sm:w-52">
             <SelectValue placeholder="Disciplina" />
@@ -62,10 +58,7 @@ export default function FiltrosSubmissoes({
             <SelectItem value="todas">Todas as disciplinas</SelectItem>
 
             {disciplinas.map((disciplina) => (
-              <SelectItem
-                key={disciplina.id}
-                value={String(disciplina.id)}
-              >
+              <SelectItem key={disciplina.id} value={String(disciplina.id)}>
                 {disciplina.nome}
               </SelectItem>
             ))}
@@ -75,9 +68,7 @@ export default function FiltrosSubmissoes({
         {/* Classe */}
         <Select
           value={filtros.classe_id || 'todas'}
-          onValueChange={(value) =>
-            handleChange('classe_id', value)
-          }
+          onValueChange={(value) => handleChange('classe_id', value)}
         >
           <SelectTrigger className="w-full sm:w-48">
             <SelectValue placeholder="Classe" />
@@ -87,10 +78,7 @@ export default function FiltrosSubmissoes({
             <SelectItem value="todas">Todas as classes</SelectItem>
 
             {classes.map((classe) => (
-              <SelectItem
-                key={classe.id}
-                value={String(classe.id)}
-              >
+              <SelectItem key={classe.id} value={String(classe.id)}>
                 {classe.nome}
               </SelectItem>
             ))}

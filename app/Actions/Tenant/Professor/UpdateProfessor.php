@@ -62,7 +62,7 @@ class UpdateProfessor
         $resultado = [];
 
         foreach ($model->getDirty() as $campo => $novo) {
-            if (!isset(self::ROTULOS[$campo])) {
+            if (! isset(self::ROTULOS[$campo])) {
                 continue;
             }
 

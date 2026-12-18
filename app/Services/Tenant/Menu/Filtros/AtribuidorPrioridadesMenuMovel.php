@@ -80,9 +80,9 @@ final class AtribuidorPrioridadesMenuMovel
      * O SuperAdmin e os perfis sem prioridades configuradas mantêm os grupos
      * sem metadados móveis.
      *
-     * @param  list<array{label: string, items: list<array<string, mixed>>}>  $menuGroups
+     * @param  list<array{id: string, label: string, items: list<array<string, mixed>>}>  $menuGroups
      * @param  User  $user  Utilizador cujo perfil determina as prioridades.
-     * @return list<array{label: string, items: list<array<string, mixed>>}>
+     * @return list<array{id: string, label: string, items: list<array<string, mixed>>}>
      */
     public function apply(array $menuGroups, User $user): array
     {

@@ -18,7 +18,7 @@ final class ServicoMenuLateral
      * Recebe os serviços necessários para montar o menu tenant.
      *
      * @param  GrupoPapNavigationService  $grupoPapNavigationService  Resolve destinos PAP por utilizador.
-     * @param  CatalogoMenuInstituicao  $catalogoMenuInstituicao  Constrói os grupos funcionais.
+     * @param  CatalogoMenuInstituicao  $catalogoMenuInstituicao  Constrói os grupos finais do menu.
      * @param  FiltroSecretarioCurso  $filtroSecretarioCurso  Restringe o menu do Secretário do Curso.
      * @param  AtribuidorPrioridadesMenuMovel  $atribuidorPrioridadesMenuMovel  Acrescenta prioridades móveis por perfil.
      */
@@ -32,11 +32,11 @@ final class ServicoMenuLateral
     /**
      * Constrói o menu visível do utilizador autenticado no tenant.
      *
-     * A ordem do processamento é intencional: primeiro aplicam-se as regras de
-     * visibilidade dos Gates, depois a restrição do Secretário do Curso e, por
-     * fim, os metadados de prioridade mobile.
+     * Os grupos e a ordem dos itens são definidos directamente pelos construtores
+     * do catálogo. Depois da serialização, aplicam-se os filtros por perfil e os
+     * metadados de prioridade mobile.
      *
-     * @return list<array{label: string, items: list<array<string, mixed>>}>
+     * @return list<array{id: string, label: string, items: list<array<string, mixed>>}>
      */
     public function build(): array
     {
@@ -58,7 +58,6 @@ final class ServicoMenuLateral
                 $this->catalogoMenuInstituicao->build($contexto),
             ),
         ));
-
         $menuGroups = $this->filtroSecretarioCurso->apply($menuGroups, $user);
 
         return $this->atribuidorPrioridadesMenuMovel->apply($menuGroups, $user);
