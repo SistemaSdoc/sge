@@ -3,6 +3,7 @@
 namespace App\Actions\Tenant\Pap\Grupo;
 
 use App\Models\Tenant\GrupoPap;
+use App\Services\Tenant\Pap\DistribuicaoTutorPapService;
 use App\Services\Tenant\Pap\Tema\TemaPapUnicidadeService;
 use Illuminate\Support\Facades\DB;
 
@@ -11,7 +12,10 @@ class UpdateGrupoPap
     /**
      * Recebe o serviço que valida a unicidade do tema e do estudo de caso.
      */
-    public function __construct(private readonly TemaPapUnicidadeService $temaPapUnicidadeService) {}
+    public function __construct(
+        private readonly TemaPapUnicidadeService $temaPapUnicidadeService,
+        private readonly DistribuicaoTutorPapService $distribuicaoTutorPapService,
+    ) {}
 
     /**
      * Actualiza os dados e os elementos de um grupo PAP.
@@ -42,6 +46,26 @@ class UpdateGrupoPap
                     $cursoClasseTurnoId,
                     (string) $grupoPap->getKey(),
                 );
+            }
+
+            if (
+                array_key_exists('professor_tutor_id', $dados)
+                && filled($dados['professor_tutor_id'])
+                && (string) $dados['professor_tutor_id'] !== (string) $grupoPap->professor_tutor_id
+            ) {
+                $grupoPap->loadMissing('turma.cursoClasseTurno.cursoClasse.cursoTutelado');
+
+                $turma = $grupoPap->turma;
+                $cursoTutelado = $turma?->cursoClasseTurno?->cursoClasse?->cursoTutelado;
+
+                if ($turma && $cursoTutelado) {
+                    $this->distribuicaoTutorPapService->validarAtribuicao(
+                        $cursoTutelado,
+                        $turma,
+                        (string) $dados['professor_tutor_id'],
+                        $grupoPap,
+                    );
+                }
             }
 
             $grupoPap->update(array_intersect_key($dados, array_flip([

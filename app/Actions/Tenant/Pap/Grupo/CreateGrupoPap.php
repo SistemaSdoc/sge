@@ -4,6 +4,7 @@ namespace App\Actions\Tenant\Pap\Grupo;
 
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Turma;
+use App\Services\Tenant\Pap\DistribuicaoTutorPapService;
 use App\Services\Tenant\Pap\Tema\TemaPapUnicidadeService;
 use Illuminate\Support\Facades\DB;
 
@@ -12,7 +13,10 @@ class CreateGrupoPap
     /**
      * Recebe o serviço que valida a unicidade do tema e do estudo de caso.
      */
-    public function __construct(private readonly TemaPapUnicidadeService $temaPapUnicidadeService) {}
+    public function __construct(
+        private readonly TemaPapUnicidadeService $temaPapUnicidadeService,
+        private readonly DistribuicaoTutorPapService $distribuicaoTutorPapService,
+    ) {}
 
     /**
      * Cria um grupo PAP e regista os seus elementos.
@@ -22,6 +26,19 @@ class CreateGrupoPap
     public function handle(Turma $turma, array $dados): GrupoPap
     {
         return DB::transaction(function () use ($turma, $dados): GrupoPap {
+
+            $turma->loadMissing('cursoClasseTurno.cursoClasse.cursoTutelado');
+
+            $cursoTutelado = $turma->cursoClasseTurno?->cursoClasse?->cursoTutelado;
+
+            if (filled($dados['professor_tutor_id'] ?? null) && $cursoTutelado) {
+                $this->distribuicaoTutorPapService->validarAtribuicao(
+                    $cursoTutelado,
+                    $turma,
+                    (string) $dados['professor_tutor_id'],
+                );
+            }
+
             $turma->loadMissing('cursoClasseTurno.cursoClasse');
             $cursoTuteladoId = (string) $turma->cursoClasseTurno?->cursoClasse?->curso_tutelado_id;
             $cursoClasseTurnoId = (string) $turma->curso_classe_turno_id;

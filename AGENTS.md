@@ -13,7 +13,7 @@ Before relying on a package's API, confirm its installed version:
 
 ## Skills Activation
 
-This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain — don't wait until you're stuck.
 
 ## Conventions
 
@@ -200,9 +200,5 @@ Use Wayfinder to generate TypeScript functions for Laravel routes. Import from `
 - For broad docs, all-feature tasks, or missing-feature audits, use the skill's `references/package.md` feature matrix before answering.
 - For large datasets, prefer `FromQuery` with queued exports or `WithChunkReading` and `WithBatchInserts` for imports.
 - Test spreadsheet behavior with `Excel::fake()` when asserting dispatch/download/store/import intent, and inspect generated files only when cell contents, formatting, sheets, or writer behavior must be proven.
-
-## Project context memory
-
-For PAP theme review and correction work, read [docs/pap-theme-review-context.md](docs/pap-theme-review-context.md) first. It records the current tutor correction flow, coordinator gap, next objective, and the user's preference not to run a frontend build without explicit approval.
 
 </laravel-boost-guidelines>

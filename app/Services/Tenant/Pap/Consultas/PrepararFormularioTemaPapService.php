@@ -5,26 +5,32 @@ namespace App\Services\Tenant\Pap\Consultas;
 use App\Models\Central\AnoLectivo;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
+use App\Models\Tenant\CursoTutelado;
+use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\Turma;
+use App\Services\Tenant\Pap\DistribuicaoTutorPapService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 class PrepararFormularioTemaPapService
 {
+    public function __construct(
+        private readonly DistribuicaoTutorPapService $distribuicaoTutorPapService,
+    ) {}
+
     /**
      * Lista os professores disponíveis para definir uma proposta de tema.
      *
      * @return Collection<int, Professor>
      */
-    public function professoresParaTema(string $cursoTuteladoId): Collection
-    {
-        return Professor::query()
-            ->whereHas('cursosTutelados', fn ($query) => $query
-                ->where('curso_tutelado_id', $cursoTuteladoId)
-                ->where('opap', true))
-            ->with('user:id,nome')
-            ->get();
+    public function professoresParaTema(
+        CursoTutelado $cursoTutelado,
+        Turma $turma,
+        GrupoPap $grupoPap,
+    ): Collection {
+        return $this->distribuicaoTutorPapService
+            ->professoresDisponiveis($cursoTutelado, $turma, $grupoPap);
     }
 
     /**

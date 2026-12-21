@@ -10,11 +10,16 @@ use App\Models\Tenant\ElementoGrupoPap;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\Turma;
+use App\Services\Tenant\Pap\DistribuicaoTutorPapService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Collection as SupportCollection;
 
 class PrepararFormularioGrupoPapService
 {
+    public function __construct(
+        private readonly DistribuicaoTutorPapService $distribuicaoTutorPapService,
+    ) {}
+
     /**
      * Lista as classes de 13.º ano do curso tutelado.
      */
@@ -114,12 +119,9 @@ class PrepararFormularioGrupoPapService
     public function opcoesCriacao(CursoTutelado $cursoTutelado, Turma $turma): array
     {
         return [
-            'professores' => Professor::query()
-                ->whereHas('cursosTutelados', fn ($query) => $query
-                    ->where('curso_tutelado_id', $cursoTutelado->getKey())
-                    ->where('tipo', 'principal'))
-                ->with('user:id,nome')
-                ->get(),
+            'professores' => $this->distribuicaoTutorPapService
+                ->professoresDisponiveis($cursoTutelado, $turma),
+
             'alunos' => $this->alunosDisponiveis($turma),
         ];
     }
@@ -134,16 +136,26 @@ class PrepararFormularioGrupoPapService
         Turma $turma,
         GrupoPap $grupoPap,
     ): array {
-        return [
-            'professores' => Professor::query()
-                ->where(function ($query) use ($cursoTutelado, $grupoPap): void {
-                    $query->whereHas('cursosTutelados', fn ($courseQuery) => $courseQuery
-                        ->where('curso_tutelado_id', $cursoTutelado->getKey())
-                        ->where('opap', true))
-                        ->orWhereKey($grupoPap->professor_tutor_id);
-                })
+        $professores = $this->distribuicaoTutorPapService
+            ->professoresDisponiveis($cursoTutelado, $turma, $grupoPap);
+
+        if (
+            $grupoPap->professor_tutor_id !== null
+            && ! $professores->contains(
+                fn (Professor $professor): bool => (string) $professor->getKey() === (string) $grupoPap->professor_tutor_id
+            )
+        ) {
+            $professorActual = Professor::withTrashed()
                 ->with('user:id,nome')
-                ->get(),
+                ->find($grupoPap->professor_tutor_id);
+
+            if ($professorActual) {
+                $professores->prepend($professorActual);
+            }
+        }
+
+        return [
+            'professores' => $professores,
             'alunos' => $turma->alunos()
                 ->where(function ($query) use ($grupoPap): void {
                     $query->whereDoesntHave('grupoPap')

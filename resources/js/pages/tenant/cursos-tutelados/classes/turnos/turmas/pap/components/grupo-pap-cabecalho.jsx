@@ -25,6 +25,9 @@ export function GrupoPapCabecalho({ grupoPap, can, onDefinirTema }) {
         <p className="text-sm text-muted-foreground">
           Estudo de caso: {grupoPap?.estudo_caso || 'Não definido'}
         </p>
+        <p className="text-sm text-muted-foreground">
+          Tutor: {grupoPap?.professor?.nome || 'Não atribuído'}
+        </p>
       </div>
 
       {podeDefinirTema && (

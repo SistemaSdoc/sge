@@ -101,7 +101,7 @@ class TemaPapController extends Controller
         $anoLectivoId = $turma->ano_lectivo_id;
 
         $professores = $this->prepararFormularioTemaPapService
-            ->professoresParaTema((string) $cursoTutelado->getKey());
+            ->professoresParaTema($cursoTutelado, $turma, $grupoPap);
 
         $titulosUsados = $this->temaPapUnicidadeService->titulosUsadosNoTurno(
             (string) $cursoTuteladoDoGrupo->getKey(),
