@@ -6,17 +6,23 @@ import {
 import { setMobileHeader } from '@/utils/mobile-header';
 import { TenantForm } from './components/tenant-form';
 
-export default function Edit({ can = {}, tenant }) {
+export default function Edit({
+  can = {},
+  tenant,
+  provincias = [],
+  municipiosPorProvincia = {},
+}) {
   setMobileHeader({ title: 'Editar Instituição', backUrl: index().url });
+
   const { put, data, setData, processing, errors } = useForm({
-    nome: tenant.nome,
-    sigla: tenant.sigla,
-    domain: tenant.domain,
-    tipo: tenant.tipo,
+    nome: tenant.nome ?? '',
+    sigla: tenant.sigla ?? '',
+    domain: tenant.domain ?? '',
+    tipo: tenant.tipo ?? '',
     provincia: tenant.provincia ?? '',
     municipio: tenant.municipio ?? '',
-    user_nome: tenant.user_nome,
-    user_email: tenant.user_email,
+    user_nome: tenant.user_nome ?? '',
+    user_email: tenant.user_email ?? '',
   });
 
   return (
@@ -34,6 +40,8 @@ export default function Edit({ can = {}, tenant }) {
         e.preventDefault();
         put(update(tenant.id).url);
       }}
+      provincias={provincias}
+      municipiosPorProvincia={municipiosPorProvincia}
     />
   );
 }

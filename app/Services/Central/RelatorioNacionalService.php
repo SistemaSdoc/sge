@@ -10,14 +10,20 @@ use App\Models\Central\Tenant;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\TurmaAluno;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class RelatorioNacionalService
 {
     private const SEM_LOCAL = 'Não definido';
 
+    // Tempo em segundos que os dados consolidados ficam na cache
     private const VALIDADE_SEGUNDOS = 600;
+
+    private const CHAVE_CACHE = 'relatorio-nacional';
 
     public function gerar(array $filtros): array
     {
@@ -32,8 +38,8 @@ class RelatorioNacionalService
 
         return [
             'totais' => [
-                'publicas' => $inst->where('publica', true)->count(),
-                'privadas' => $inst->where('publica', false)->count(),
+                'colegios' => $inst->where('tipo', 'colegio')->count(),
+                'institutos' => $inst->where('tipo', 'instituto')->count(),
                 'alunos' => $inst->sum(fn ($t) => $doAno($t)['total']),
                 'professores' => $inst->sum('professores'),
             ],
@@ -54,10 +60,10 @@ class RelatorioNacionalService
                 ->groupBy(fn ($t) => ($porProvincia ? $t['provincia'] : $t['municipio']) ?: self::SEM_LOCAL)
                 ->map(fn ($g, $nome) => [
                     'nome' => $nome,
-                    'publicas' => $g->where('publica', true)->sum(fn ($t) => $doAno($t)['total']),
-                    'privadas' => $g->where('publica', false)->sum(fn ($t) => $doAno($t)['total']),
+                    'colegios' => $g->where('tipo', 'colegio')->sum(fn ($t) => $doAno($t)['total']),
+                    'institutos' => $g->where('tipo', 'instituto')->sum(fn ($t) => $doAno($t)['total']),
                 ])
-                ->sortByDesc(fn ($p) => $p['publicas'] + $p['privadas'])
+                ->sortByDesc(fn ($p) => $p['colegios'] + $p['institutos'])
                 ->values(),
             'classes' => $this->classes($inst, $anoNome),
             'reportaram' => $inst->where('lido', true)->count(),
@@ -91,8 +97,8 @@ class RelatorioNacionalService
                 ->all(),
             'tipos' => [
                 ['value' => 'todos', 'label' => 'Todos'],
-                ['value' => 'publica', 'label' => 'Públicas'],
-                ['value' => 'privada', 'label' => 'Privadas'],
+                ['value' => 'colegio', 'label' => 'Colégios'],
+                ['value' => 'instituto', 'label' => 'Institutos'],
             ],
         ];
     }
@@ -123,7 +129,7 @@ class RelatorioNacionalService
             ->when($f['municipio'] !== 'todos', fn ($c) => $c->filter(
                 fn ($t) => $this->local($t['municipio']) === $f['municipio']
             ))
-            ->when($f['tipo'] !== 'todos', fn ($c) => $c->where('publica', $f['tipo'] === 'publica'))
+            ->when($f['tipo'] !== 'todos', fn ($c) => $c->where('tipo', $f['tipo']))
             ->values();
     }
 
@@ -151,29 +157,22 @@ class RelatorioNacionalService
     }
 
     /**
-     * Devolve os dados de todos os tenants. Guarda o resultado num ficheiro JSON
-     * durante 10 minutos. Usa base_path() para não ser afectado pelo contexto do tenant.
+     * Dados consolidados de todos os tenants, guardados na cache partilhada do Laravel.
+     * Só guarda se pelo menos um tenant tiver sido lido, para não fixar uma leitura vazia.
      */
     private function base(): array
     {
-        $pasta = base_path('storage/app');
-        $caminho = $pasta.'/relatorio-nacional.json';
+        $guardado = Cache::get(self::CHAVE_CACHE);
 
-        if (is_file($caminho) && (time() - filemtime($caminho)) < self::VALIDADE_SEGUNDOS) {
-            $guardado = json_decode((string) file_get_contents($caminho), true);
-
-            if (is_array($guardado) && isset($guardado['tenants'], $guardado['gerado_em'])) {
-                return $guardado;
-            }
+        if (is_array($guardado) && collect($guardado['tenants'] ?? [])->contains('lido', true)) {
+            return $guardado;
         }
 
         $dados = $this->lerTodos();
 
-        if (! is_dir($pasta)) {
-            mkdir($pasta, 0775, true);
+        if (collect($dados['tenants'])->contains('lido', true)) {
+            Cache::put(self::CHAVE_CACHE, $dados, self::VALIDADE_SEGUNDOS);
         }
-
-        file_put_contents($caminho, json_encode($dados, JSON_UNESCAPED_UNICODE));
 
         return $dados;
     }
@@ -181,14 +180,17 @@ class RelatorioNacionalService
     /** Lê todos os tenants. Corre sem cache. */
     private function lerTodos(): array
     {
+        // Os anos lectivos estão só na base central: lê-se o mapa id => nome antes de entrar em cada tenant
+        $nomesAnos = AnoLectivo::pluck('nome', 'id')->all();
+
         $tenants = Tenant::query()
             ->whereIn('status', [TenantStatus::ACTIVE, TenantStatus::TRIAL, TenantStatus::SUSPENDED])
             ->get()
-            ->map(function (Tenant $tenant): array {
+            ->map(function (Tenant $tenant) use ($nomesAnos): array {
                 $linha = [
-                    'provincia' => $tenant->provincia,
-                    'municipio' => $tenant->municipio,
-                    'publica' => $tenant->natureza === 'publica',
+                    'provincia' => null,
+                    'municipio' => null,
+                    'tipo' => null,
                     'lido' => false,
                     'professores' => 0,
                     'anos' => [],
@@ -196,7 +198,11 @@ class RelatorioNacionalService
                 ];
 
                 try {
-                    return $tenant->run(fn () => array_merge($linha, $this->lerTenant(), ['lido' => true]));
+                    return $tenant->run(fn () => array_merge(
+                        $linha,
+                        $this->lerTenant($nomesAnos),
+                        ['lido' => true],
+                    ));
                 } catch (Throwable $exception) {
                     Log::warning('Relatório nacional: não foi possível ler o tenant.', [
                         'tenant_id' => $tenant->getTenantKey(),
@@ -212,43 +218,57 @@ class RelatorioNacionalService
         return ['tenants' => $tenants, 'gerado_em' => now()->format('d/m/Y H:i')];
     }
 
-    /** Corre dentro do contexto do tenant. Os anos são identificados pelo nome. */
-    private function lerTenant(): array
+    /** Corre dentro do contexto do tenant. Agrupa pelo ano_lectivo_id e converte para o nome. */
+    private function lerTenant(array $nomesAnos): array
     {
+        $instituicao = DB::table('instituicoes')->whereNull('deleted_at')->first();
+        $temMunicipio = Schema::hasColumn('instituicoes', 'municipio');
+
         $anos = [];
 
         $this->turmaAlunoBase()
-            ->join('ano_lectivos', 'ano_lectivos.id', '=', 'turma_aluno.ano_lectivo_id')
             ->leftJoin('inscricoes', 'inscricoes.id', '=', 'alunos.inscricao_id')
             ->leftJoin('candidatos', 'candidatos.id', '=', 'inscricoes.candidato_id')
-            ->selectRaw('ano_lectivos.nome as ano_nome, UPPER(LEFT(candidatos.genero, 1)) as sexo, COUNT(DISTINCT turma_aluno.aluno_id) as total')
-            ->groupBy('ano_nome', 'sexo')
+            ->selectRaw('turma_aluno.ano_lectivo_id as ano_id, UPPER(LEFT(candidatos.genero, 1)) as sexo, COUNT(DISTINCT turma_aluno.aluno_id) as total')
+            ->groupBy('ano_id', 'sexo')
             ->get()
-            ->each(function ($r) use (&$anos) {
-                $anos[$r->ano_nome] ??= ['total' => 0, 'F' => 0, 'M' => 0];
-                $anos[$r->ano_nome]['total'] += $r->total;
+            ->each(function ($r) use (&$anos, $nomesAnos) {
+                $nome = $nomesAnos[$r->ano_id] ?? null;
+
+                if ($nome === null) {
+                    return;
+                }
+
+                $anos[$nome] ??= ['total' => 0, 'F' => 0, 'M' => 0];
+                $anos[$nome]['total'] += $r->total;
 
                 if (in_array($r->sexo, ['F', 'M'], true)) {
-                    $anos[$r->ano_nome][$r->sexo] += $r->total;
+                    $anos[$nome][$r->sexo] += $r->total;
                 }
             });
 
         $classes = [];
 
         $this->turmaAlunoBase()
-            ->join('ano_lectivos', 'ano_lectivos.id', '=', 'turma_aluno.ano_lectivo_id')
             ->join('turmas', 'turmas.id', '=', 'turma_aluno.turma_id')
             ->join('curso_classe_turno', 'curso_classe_turno.id', '=', 'turmas.curso_classe_turno_id')
             ->join('curso_classe', 'curso_classe.id', '=', 'curso_classe_turno.curso_classe_id')
             ->join('classes', 'classes.id', '=', 'curso_classe.classe_id')
-            ->selectRaw('ano_lectivos.nome as ano_nome, classes.nome as classe, COUNT(DISTINCT turma_aluno.aluno_id) as total')
-            ->groupBy('ano_nome', 'classe')
+            ->selectRaw('turma_aluno.ano_lectivo_id as ano_id, classes.nome as classe, COUNT(DISTINCT turma_aluno.aluno_id) as total')
+            ->groupBy('ano_id', 'classe')
             ->get()
-            ->each(function ($r) use (&$classes) {
-                $classes[$r->ano_nome][$r->classe] = $r->total;
+            ->each(function ($r) use (&$classes, $nomesAnos) {
+                $nome = $nomesAnos[$r->ano_id] ?? null;
+
+                if ($nome !== null) {
+                    $classes[$nome][$r->classe] = $r->total;
+                }
             });
 
         return [
+            'tipo' => $instituicao?->tipo,
+            'provincia' => $instituicao?->provincia,
+            'municipio' => $temMunicipio ? $instituicao?->municipio : null,
             'professores' => Professor::count(),
             'anos' => $anos,
             'classes' => $classes,

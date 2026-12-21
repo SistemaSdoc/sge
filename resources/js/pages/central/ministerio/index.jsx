@@ -146,13 +146,13 @@ function Rosca({ titulo, descricao, centro, itens }) {
 function exportarExcel({ totais, provincias, classes, evolucao }) {
   const linhas = [
     ['Indicador', 'Valor'],
-    ['Instituições públicas', totais.publicas],
-    ['Instituições privadas', totais.privadas],
+    ['Colégios', totais.colegios],
+    ['Institutos', totais.institutos],
     ['Total de alunos', totais.alunos],
     ['Total de professores', totais.professores],
     [],
-    ['Província', 'Alunos em públicas', 'Alunos em privadas'],
-    ...provincias.map((p) => [p.nome, p.publicas, p.privadas]),
+    ['Província', 'Alunos em colégios', 'Alunos em institutos'],
+    ...provincias.map((p) => [p.nome, p.colegios, p.institutos]),
     [],
     ['Classe', 'Alunos'],
     ...classes.map((c) => [c.classe, c.alunos]),
@@ -183,8 +183,11 @@ export default function RelatorioNacional({ dados, filtros, opcoes }) {
     actualizado_em,
     ilustrativo,
   } = dados;
-  const instituicoes = totais.publicas + totais.privadas;
-  const maximo = Math.max(1, ...provincias.map((p) => p.publicas + p.privadas));
+  const instituicoes = totais.colegios + totais.institutos;
+  const maximo = Math.max(
+    1,
+    ...provincias.map((p) => p.colegios + p.institutos),
+  );
 
   const filtrar = (chave, valor) =>
     router.get(
@@ -195,8 +198,8 @@ export default function RelatorioNacional({ dados, filtros, opcoes }) {
 
   const indicadores = [
     ['Instituições', instituicoes, Building2],
-    ['Escolas públicas', totais.publicas, School],
-    ['Escolas privadas', totais.privadas, Building2],
+    ['Colégios', totais.colegios, School],
+    ['Institutos', totais.institutos, Building2],
     ['Total de alunos', totais.alunos, GraduationCap],
     ['Total de professores', totais.professores, Users],
   ];
@@ -216,8 +219,7 @@ export default function RelatorioNacional({ dados, filtros, opcoes }) {
                 Relatório Estatístico Nacional
               </h1>
               <p className="text-xs text-muted-foreground">
-                República de Angola · Ministério da Educação · dados
-                consolidados de todas as instituições
+                República de Angola · Ministério da Educação 
               </p>
             </div>
           </div>
@@ -279,12 +281,12 @@ export default function RelatorioNacional({ dados, filtros, opcoes }) {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Rosca
-            titulo="Instituições por natureza"
-            descricao="Públicas e privadas"
+            titulo="Instituições por tipo"
+            descricao="Colégios e institutos"
             centro={instituicoes}
             itens={[
-              { nome: 'Públicas', valor: totais.publicas, cor: COR.azulEscuro },
-              { nome: 'Privadas', valor: totais.privadas, cor: COR.laranja },
+              { nome: 'Colégios', valor: totais.colegios, cor: COR.azulEscuro },
+              { nome: 'Institutos', valor: totais.institutos, cor: COR.laranja },
             ]}
           />
           <Rosca
@@ -300,33 +302,28 @@ export default function RelatorioNacional({ dados, filtros, opcoes }) {
               },
             ]}
           />
-          <Painel
-            titulo="Evolução de alunos"
-            descricao="Em milhares, por ano lectivo"
-          >
+          <Painel titulo="Evolução de alunos" descricao="Total de alunos por ano lectivo">
             <ResponsiveContainer width="100%" height={200}>
               <LineChart
-                data={evolucao.map((e) => ({
-                  ...e,
-                  mil: Math.round(e.alunos / 1000),
-                }))}
+                data={evolucao}
                 margin={{ top: 24, left: 20, right: 20 }}
               >
                 <XAxis dataKey="ano" tickLine={false} tick={tick} />
                 <YAxis hide domain={[0, 'dataMax']} />
                 <Line
-                  dataKey="mil"
+                  dataKey="alunos"
                   stroke={COR.azul}
                   strokeWidth={2}
                   dot={{ r: 4, fill: COR.azul }}
                   isAnimationActive={false}
                 >
                   <LabelList
-                    dataKey="mil"
+                    dataKey="alunos"
                     position="top"
                     offset={10}
                     fontSize={12}
                     fontWeight={700}
+                    formatter={(v) => fmt(v)}
                   />
                 </Line>
               </LineChart>
@@ -335,10 +332,10 @@ export default function RelatorioNacional({ dados, filtros, opcoes }) {
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Painel titulo="Alunos por província" descricao="Público e privado">
+          <Painel titulo="Alunos por província" descricao="Colégios e institutos">
             <div className="flex flex-col gap-3">
               {provincias.map((p) => {
-                const total = p.publicas + p.privadas;
+                const total = p.colegios + p.institutos;
                 return (
                   <div key={p.nome}>
                     <div className="mb-1 flex justify-between text-sm">
@@ -352,46 +349,43 @@ export default function RelatorioNacional({ dados, filtros, opcoes }) {
                       style={{ width: `${(total / maximo) * 100}%` }}
                     >
                       <div
-                        style={{ flex: p.publicas, background: COR.azulEscuro }}
+                        style={{ flex: p.colegios, background: COR.azulEscuro }}
                       />
                       <div
-                        style={{ flex: p.privadas, background: COR.laranja }}
+                        style={{ flex: p.institutos, background: COR.laranja }}
                       />
                     </div>
                   </div>
                 );
               })}
               <div className="flex gap-4">
-                <Legenda cor={COR.azulEscuro}>Públicas</Legenda>
-                <Legenda cor={COR.laranja}>Privadas</Legenda>
+                <Legenda cor={COR.azulEscuro}>Colégios</Legenda>
+                <Legenda cor={COR.laranja}>Institutos</Legenda>
               </div>
             </div>
           </Painel>
 
-          <Painel titulo="Alunos por classe" descricao="Em milhares">
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart
-                data={classes.map((c) => ({ ...c, mil: c.alunos / 1000 }))}
-                margin={{ top: 24 }}
-              >
-                <XAxis dataKey="classe" tickLine={false} tick={tick} />
-                <Bar
-                  dataKey="mil"
-                  fill={COR.azulEscuro}
-                  maxBarSize={36}
-                  isAnimationActive={false}
-                >
-                  <LabelList
-                    dataKey="mil"
-                    position="top"
-                    fontSize={12}
-                    fontWeight={600}
-                    formatter={(v) => v.toFixed(1).replace('.', ',')}
-                  />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </Painel>
+          <Painel titulo="Alunos por classe" descricao="Número de alunos por classe">
+  <ResponsiveContainer width="100%" height={300}>
+    <BarChart data={classes} margin={{ top: 24 }}>
+      <XAxis dataKey="classe" tickLine={false} tick={tick} />
+      <Bar
+        dataKey="alunos"
+        fill={COR.azulEscuro}
+        maxBarSize={36}
+        isAnimationActive={false}
+      >
+        <LabelList
+          dataKey="alunos"
+          position="top"
+          fontSize={12}
+          fontWeight={600}
+          formatter={(v) => fmt(v)}
+        />
+      </Bar>
+    </BarChart>
+  </ResponsiveContainer>
+</Painel>
         </div>
 
         <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">

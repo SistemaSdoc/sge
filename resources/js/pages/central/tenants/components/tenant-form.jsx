@@ -31,6 +31,18 @@ import {
 import { Spinner } from '@/components/spinner';
 import { ArrowUpLeft } from 'lucide-react';
 
+/**
+ * Devolve o URL da aplicação central. Se VITE_APP_URL faltar ou for inválida,
+ * usa a origem do navegador, para que o formulário nunca deixe a página em branco.
+ */
+function obterUrlCentral() {
+  try {
+    return new URL(import.meta.env.VITE_APP_URL || window.location.origin);
+  } catch {
+    return new URL(window.location.origin);
+  }
+}
+
 export function TenantForm({
   title,
   description,
@@ -46,7 +58,7 @@ export function TenantForm({
   can = {},
 }) {
   const canSubmit = Boolean(can.create ?? true);
-  const centralAppUrl = new URL(import.meta.env.VITE_APP_URL);
+  const centralAppUrl = obterUrlCentral();
 
   const tipoOptions = [
     { value: 'colegio', label: 'Colégio' },

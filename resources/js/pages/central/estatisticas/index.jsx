@@ -75,8 +75,8 @@ const SGE = {
 };
 
 const COR = {
-  publicas: SGE.azulEscuro,
-  privadas: SGE.laranja,
+  colegios: SGE.azulEscuro,
+  institutos: SGE.laranja,
   rapazes: SGE.azulEscuro,
   raparigas: SGE.azul,
   aprovados: SGE.verde,
@@ -351,7 +351,7 @@ export default function Estatisticas({ totais, por_ano = [] }) {
                 }`}
               />
               {ligado
-                ? `Em tempo real · actualizado às ${atualizadoEm.toLocaleTimeString('pt-PT')}`
+                ? ` Actualizado às ${atualizadoEm.toLocaleTimeString('pt-PT')}`
                 : 'Sem ligação · a mostrar últimos dados'}
             </div>
 
@@ -366,7 +366,7 @@ export default function Estatisticas({ totais, por_ano = [] }) {
                   className="w-32 bg-card text-foreground focus-visible:border-foreground/30 focus-visible:ring-0"
                   aria-label="Ano lectivo"
                 >
-                  <SelectValue placeholder="Sem anos" />
+                  <SelectValue placeholder="Sem ano em curso" />
                 </SelectTrigger>
                 <SelectContent position="popper" align="end">
                   {por_ano.map((a) => (
@@ -383,14 +383,14 @@ export default function Estatisticas({ totais, por_ano = [] }) {
         {/* KPIs */}
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
           <StatCard
-            icon={School}
-            label="Escolas públicas"
-            valor={fmt(totais.instituicoes_publicas)}
+            icon={Building2}
+            label="Colégios"
+            valor={fmt(totais.colegios)}
           />
           <StatCard
-            icon={Building2}
-            label="Escolas privadas"
-            valor={fmt(totais.instituicoes_privadas)}
+            icon={School}
+            label="Institutos"
+            valor={fmt(totais.institutos)}
           />
           <StatCard
             icon={Users}
@@ -421,20 +421,20 @@ export default function Estatisticas({ totais, por_ano = [] }) {
         {/* Linha 1 de gráficos */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Painel
-            titulo="Escolas públicas e privadas"
+            titulo="Colégios e institutos"
             descricao="Total de instituições registadas"
           >
             <Rosca
               dados={[
                 {
-                  name: 'Públicas',
-                  value: totais.instituicoes_publicas,
-                  cor: COR.publicas,
+                  name: 'Colégios',
+                  value: totais.colegios,
+                  cor: COR.colegios,
                 },
                 {
-                  name: 'Privadas',
-                  value: totais.instituicoes_privadas,
-                  cor: COR.privadas,
+                  name: 'Institutos',
+                  value: totais.institutos,
+                  cor: COR.institutos,
                 },
               ]}
             />

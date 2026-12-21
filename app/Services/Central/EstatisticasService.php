@@ -8,6 +8,7 @@ use App\Models\Central\Tenant;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\TurmaAluno;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
@@ -34,12 +35,19 @@ class EstatisticasService
             ->get()
             ->each(function (Tenant $tenant) use (&$instituicoes, &$porAno) {
                 try {
-                    $tenant->run(function () use ($tenant, &$instituicoes, &$porAno) {
-                        $publica = $tenant->natureza === 'publica';
+                    $dados = $tenant->run(function () use ($tenant, &$porAno) {
+                        // tipo da instituição: 'instituto' ou 'colegio'
+                        $tipo = DB::table('instituicoes')
+                            ->whereNull('deleted_at')
+                            ->value('tipo');
 
-                        $instituicoes[] = $this->estatisticasDoTenant($tenant, $publica);
-                        $this->somarPorAno($porAno, $publica);
+                        $this->somarPorAno($porAno);
+
+                        return $this->estatisticasDoTenant($tenant)
+                            + ['tipo' => $tipo ?? 'sem_tipo'];
                     });
+
+                    $instituicoes[] = $dados;
                 } catch (Throwable $exception) {
                     Log::warning('Estatísticas: não foi possível ler o tenant.', [
                         'tenant_id' => $tenant->getTenantKey(),
@@ -56,21 +64,17 @@ class EstatisticasService
         ])->values();
 
         $desistentes = $col->sum('desistentes');
-        $alunosPublicas = $col->where('publica', true)->sum('total');
 
         return [
             'instituicoes' => $col,
             'por_ano' => $this->montarAnos($porAno, $nomesAnos),
             'totais' => [
                 'instituicoes' => $col->count(),
-                'instituicoes_publicas' => $col->where('publica', true)->count(),
-                'instituicoes_privadas' => $col->where('publica', false)->count(),
-                'alunos_publicas' => $alunosPublicas,
-                'alunos_privadas' => $totalGeral - $alunosPublicas,
+                'colegios' => $col->where('tipo', 'colegio')->count(),
+                'institutos' => $col->where('tipo', 'instituto')->count(),
                 'total' => $totalGeral,
                 'raparigas' => $col->sum('raparigas'),
                 'rapazes' => $col->sum('rapazes'),
-                'sem_genero' => $col->sum('sem_genero'),
                 'desistentes' => $desistentes,
                 'reprovados' => $col->sum('reprovados'),
                 'taxa_desistencia' => ($totalGeral + $desistentes) > 0
@@ -81,22 +85,19 @@ class EstatisticasService
     }
 
     /** Corre dentro do contexto do tenant. */
-    private function estatisticasDoTenant(Tenant $tenant, bool $publica): array
+    private function estatisticasDoTenant(Tenant $tenant): array
     {
         $activos = fn () => Aluno::query()->where(
             fn ($q) => $q->whereNull('alunos.situacao')
                 ->orWhereNotIn('alunos.situacao', self::SITUACOES_DESISTENTE)
         );
 
+        // contagem por género (candidatos.genero = 'F' ou 'M')
         $porGenero = fn (string $letra) => $activos()
             ->join('inscricoes', 'inscricoes.id', '=', 'alunos.inscricao_id')
             ->join('candidatos', 'candidatos.id', '=', 'inscricoes.candidato_id')
-            ->whereRaw('UPPER(LEFT(candidatos.genero, 1)) = ?', [$letra])
+            ->where('candidatos.genero', $letra)
             ->count();
-
-        $total = $activos()->count();
-        $raparigas = $porGenero('F');
-        $rapazes = $porGenero('M');
 
         $reprovados = $this->temResultado()
             ? $this->turmaAlunoBase()
@@ -108,33 +109,27 @@ class EstatisticasService
         return [
             'id' => (string) $tenant->getTenantKey(),
             'nome' => $tenant->instituicao_nome ?? (string) $tenant->getTenantKey(),
-            'publica' => $publica,
-            'raparigas' => $raparigas,
-            'rapazes' => $rapazes,
-            'sem_genero' => max(0, $total - $raparigas - $rapazes),
+            'raparigas' => $porGenero('F'),
+            'rapazes' => $porGenero('M'),
             'desistentes' => Aluno::whereIn('situacao', self::SITUACOES_DESISTENTE)->count(),
             'reprovados' => $reprovados,
-            'total' => $total,
+            'total' => $activos()->count(),
         ];
     }
 
     /** Corre dentro do contexto do tenant. Soma, por ano lectivo, os dados deste tenant. */
-    private function somarPorAno(array &$porAno, bool $publica): void
+    private function somarPorAno(array &$porAno): void
     {
-        // Matriculados por género (e em escolas públicas)
+        // Matriculados por género (só F e M; sem género não é contado)
         $this->turmaAlunoBase()
-            ->leftJoin('inscricoes', 'inscricoes.id', '=', 'alunos.inscricao_id')
-            ->leftJoin('candidatos', 'candidatos.id', '=', 'inscricoes.candidato_id')
-            ->selectRaw('turma_aluno.ano_lectivo_id as ano_id, UPPER(LEFT(candidatos.genero, 1)) as sexo, COUNT(DISTINCT turma_aluno.aluno_id) as total')
-            ->groupBy('ano_id', 'sexo')
+            ->join('inscricoes', 'inscricoes.id', '=', 'alunos.inscricao_id')
+            ->join('candidatos', 'candidatos.id', '=', 'inscricoes.candidato_id')
+            ->whereIn('candidatos.genero', ['F', 'M'])
+            ->selectRaw('turma_aluno.ano_lectivo_id as ano_id, candidatos.genero as genero, COUNT(DISTINCT turma_aluno.aluno_id) as total')
+            ->groupBy('ano_id', 'genero')
             ->get()
-            ->each(function ($r) use (&$porAno, $publica) {
-                $campo = in_array($r->sexo, ['F', 'M'], true) ? $r->sexo : 'sem';
-                $porAno[$r->ano_id][$campo] = ($porAno[$r->ano_id][$campo] ?? 0) + $r->total;
-
-                if ($publica) {
-                    $porAno[$r->ano_id]['publicas'] = ($porAno[$r->ano_id]['publicas'] ?? 0) + $r->total;
-                }
+            ->each(function ($r) use (&$porAno) {
+                $porAno[$r->ano_id][$r->genero] = ($porAno[$r->ano_id][$r->genero] ?? 0) + $r->total;
             });
 
         // Aprovados e reprovados (só se a coluna existir neste tenant)
@@ -191,12 +186,10 @@ class EstatisticasService
                 'nome' => $nomesAnos[$id] ?? null,
                 'raparigas' => $v['F'] ?? 0,
                 'rapazes' => $v['M'] ?? 0,
-                'sem_genero' => $v['sem'] ?? 0,
-                'total' => ($v['F'] ?? 0) + ($v['M'] ?? 0) + ($v['sem'] ?? 0),
+                'total' => ($v['F'] ?? 0) + ($v['M'] ?? 0),
                 'aprovados' => $v['aprovados'] ?? 0,
                 'reprovados' => $v['reprovados'] ?? 0,
                 'desistentes' => $v['desistentes'] ?? 0,
-                'publicas' => $v['publicas'] ?? 0,
             ])
             ->sortBy(fn ($a) => ($a['nome'] ?? 'zzzz').$a['id'])
             ->values()

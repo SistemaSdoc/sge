@@ -6,7 +6,11 @@ import {
 import { setMobileHeader } from '@/utils/mobile-header';
 import { TenantForm } from './components/tenant-form';
 
-export default function Create({ can = {} }) {
+export default function Create({
+  can = {},
+  provincias = [],
+  municipiosPorProvincia = {},
+}) {
   setMobileHeader({
     title: 'Adicionar nova instituição',
     backUrl: index().url,
