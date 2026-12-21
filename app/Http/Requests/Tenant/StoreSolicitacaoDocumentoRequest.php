@@ -2,13 +2,17 @@
 
 namespace App\Http\Requests\Tenant;
 
+use App\Models\Central\TipoDocumento;
 use App\Models\Tenant\AnoLectivo;
+use App\Models\Tenant\SolicitacaoDocumento;
 use App\Services\Tenant\ElegibilidadeDocumentoService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreSolicitacaoDocumentoRequest extends FormRequest
 {
+    private ?array $cachedTiposPermitidos = null;
+
     public function authorize(): bool
     {
         return true;
@@ -48,13 +52,6 @@ class StoreSolicitacaoDocumentoRequest extends FormRequest
                 return;
             }
 
-            $bloqueioDuplicado = $this->bloqueioDuplicado($aluno, $tipo);
-            if ($bloqueioDuplicado) {
-                $validator->errors()->add('tipo_documento', $bloqueioDuplicado['mensagem']);
-
-                return;
-            }
-
             if ($tipo === 'declaracao_com_notas') {
                 $classeId = $this->input('classe_id');
 
@@ -75,9 +72,10 @@ class StoreSolicitacaoDocumentoRequest extends FormRequest
 
             if ($tipo === 'certificado') {
                 $elegibilidade = new ElegibilidadeDocumentoService;
+                $motivoBloqueio = $elegibilidade->motivoBloqueioCertificado($aluno);
 
-                if (! $elegibilidade->podeSolicitarCertificado($aluno)) {
-                    $validator->errors()->add('tipo_documento', 'Este aluno não é elegível para solicitar certificado.');
+                if ($motivoBloqueio !== null) {
+                    $validator->errors()->add('tipo_documento', $motivoBloqueio);
                 }
             }
         });
@@ -99,39 +97,10 @@ class StoreSolicitacaoDocumentoRequest extends FormRequest
 
     protected function tiposPermitidos(): array
     {
-        $tipos = collect(config('documentos.types_base', []))
-            ->pluck('value')
-            ->filter()
-            ->values()
+        return $this->cachedTiposPermitidos ??= TipoDocumento::query()
+            ->where('ativo', true)
+            ->whereIn('codigo', SolicitacaoDocumento::TIPOS_SUPORTADOS)
+            ->pluck('codigo')
             ->all();
-
-        $certificado = config('documentos.certificado.value');
-
-        if ($certificado) {
-            $tipos[] = $certificado;
-        }
-
-        return $tipos;
-    }
-
-    protected function bloqueioDuplicado($aluno, ?string $tipo): ?array
-    {
-        if (! $tipo || ! $aluno) {
-            return null;
-        }
-
-        $emCurso = $aluno->solicitacoesDocumentos()
-            ->where('tipo_documento', $tipo)
-            ->whereNotIn('status', ['entregue', 'rejeitado'])
-            ->exists();
-
-        if ($emCurso) {
-            return [
-                'motivo' => 'em_curso',
-                'mensagem' => 'Já tem uma solicitação deste tipo de documento em curso. Aguarde a conclusão do processo (levantamento ou rejeição) antes de solicitar novamente.',
-            ];
-        }
-
-        return null;
     }
 }

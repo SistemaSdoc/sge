@@ -15,7 +15,7 @@ function Campo({ rotulo, children, className = '' }) {
   );
 }
 
-// Modal único de um pedido de documento (instituto, colégio e aluno).
+// Modal único de um pedido de documento (instituto, colégio, tutela e aluno).
 // Estrutura fixa: cabeçalho, caixa de estado, dados do pedido, acções.
 // O que muda de perfil para perfil entra por props:
 //   estado    badge do estado            nota     frase curta sobre o estado
@@ -33,7 +33,9 @@ export default function PedidoDialog({
   passos = null,
   aviso = null,
   instituicao,
+  instituicaoLabel = 'Instituição',
   curso,
+  mostrarCursoVazio = false,
   extras = [],
   titulo = null,
   descricao = null,
@@ -42,7 +44,8 @@ export default function PedidoDialog({
   children,
 }) {
   const cursoDetalhe =
-    pedido?.curso_nome?.trim() || (curso === '—' ? null : curso);
+    pedido?.curso_nome?.trim() ||
+    (curso === '—' && !mostrarCursoVazio ? null : curso);
 
   return (
     <Dialog
@@ -90,9 +93,11 @@ export default function PedidoDialog({
             )}
 
             {instituicao !== undefined && (
-              <Campo rotulo="Instituição">{instituicao}</Campo>
+              <Campo rotulo={instituicaoLabel}>{instituicao}</Campo>
             )}
-            {cursoDetalhe && <Campo rotulo="Curso">{cursoDetalhe}</Campo>}
+            {(cursoDetalhe || mostrarCursoVazio) && (
+              <Campo rotulo="Curso">{cursoDetalhe ?? '—'}</Campo>
+            )}
 
             <Campo rotulo="Pedido em">{pedido.created_at ?? '—'}</Campo>
 

@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\ItemPagavel\StoreItemPagavelRequest;
 use App\Http\Requests\Tenant\ItemPagavel\UpdateItemPagavelRequest;
+use App\Models\Central\TipoDocumento;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\Documento;
 use App\Models\Tenant\ItemPagavel;
+use App\Services\Tenant\DocumentoPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -94,6 +96,7 @@ class ItemPagavelController extends Controller
                     'id' => $cc->id,
                     'nome' => $cc->cursoTutelado->instituicaoCurso->curso->nome.' — '.$cc->classe->nome,
                 ]),
+            'tiposDocumento' => $this->tiposDocumento(),
             'instituicaoTipo' => auth()->user()->instituicao?->tipo, // 'colegio' ou 'instituto'
         ]);
     }
@@ -155,6 +158,7 @@ class ItemPagavelController extends Controller
                 'ativo' => (bool) $itemPagavel->ativo,
             ],
             'cursosClasse' => $cursosClasse,
+            'tiposDocumento' => $this->tiposDocumento(),
             'instituicaoTipo' => auth()->user()->instituicao?->tipo,
         ]);
     }
@@ -201,5 +205,20 @@ class ItemPagavelController extends Controller
         $itemPagavel->delete();
 
         return redirect()->route('tenant.dashboard.itens-pagaveis.index')->with('success', 'Item pagável removido com sucesso.');
+    }
+
+    private function tiposDocumento(): array
+    {
+        return TipoDocumento::query()
+            ->where('ativo', true)
+            ->whereIn('codigo', DocumentoPdfService::TIPOS_SUPORTADOS)
+            ->orderBy('nome')
+            ->get(['codigo', 'nome', 'categoria'])
+            ->map(fn ($tipo): array => [
+                'value' => $tipo->codigo,
+                'label' => $tipo->nome,
+                'categoria' => $tipo->categoria,
+            ])
+            ->all();
     }
 }

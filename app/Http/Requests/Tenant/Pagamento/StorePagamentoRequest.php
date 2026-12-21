@@ -5,6 +5,7 @@ namespace App\Http\Requests\Tenant\Pagamento;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\ItemPagavel;
 use App\Models\Tenant\PagamentoItem;
+use App\Models\Tenant\SolicitacaoDocumento;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -24,6 +25,8 @@ class StorePagamentoRequest extends FormRequest
             'metodo' => ['required', Rule::in(['dinheiro', 'transferencia', 'multicaixa', 'outro'])],
             'referencia' => ['nullable', 'string', 'max:100'],
             'observacoes' => ['nullable', 'string', 'max:500'],
+            'voltar_para_pedidos_documentos' => ['sometimes', 'boolean'],
+            'solicitacao_documento_id' => ['nullable', 'uuid', 'exists:solicitacoes_documentos,id'],
 
             'itens' => ['required', 'array', 'min:1'],
             'itens.*.item_pagavel_id' => ['required', 'uuid', 'exists:itens_pagaveis,id'],
@@ -46,6 +49,29 @@ class StorePagamentoRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
+            if ($this->filled('solicitacao_documento_id')) {
+                $solicitacaoDocumentoValida = SolicitacaoDocumento::query()
+                    ->whereKey($this->input('solicitacao_documento_id'))
+                    ->where('aluno_id', $this->input('aluno_id'))
+                    ->where('instituicao_origem_id', $this->user('tenant')?->instituicao_id)
+                    ->whereNotIn('status', [
+                        SolicitacaoDocumento::STATUS_REJEITADO,
+                        SolicitacaoDocumento::STATUS_ENTREGUE,
+                    ])
+                    ->where(function ($query): void {
+                        $query->whereNull('estado_pagamento')
+                            ->orWhere('estado_pagamento', '!=', 'pago');
+                    })
+                    ->exists();
+
+                if (! $solicitacaoDocumentoValida) {
+                    $validator->errors()->add(
+                        'solicitacao_documento_id',
+                        'O pedido de documento não está pendente para este aluno e instituição.'
+                    );
+                }
+            }
+
             foreach ($this->input('itens', []) as $index => $linha) {
                 $item = ItemPagavel::find($linha['item_pagavel_id'] ?? null);
 

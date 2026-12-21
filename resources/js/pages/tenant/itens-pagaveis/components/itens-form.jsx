@@ -31,12 +31,6 @@ const FREQUENCIAS = [
   { label: 'Único', value: 'unico' },
 ];
 
-const SUBTIPO_LABELS = {
-  declaracao_sem_notas: 'Declaração Sem Notas',
-  declaracao_com_notas: 'Declaração Com Notas',
-  certificado: 'Certificado',
-};
-
 export function ItensForm({
   title,
   submitLabel = 'Guardar',
@@ -45,6 +39,7 @@ export function ItensForm({
   errors,
   processing,
   cursosClasse = [],
+  tiposDocumento = [],
   submitFn,
   instituicaoTipo = 'colegio',
 }) {
@@ -151,20 +146,23 @@ export function ItensForm({
                       value={data.subtipo ?? ''}
                       onValueChange={(val) => {
                         setData('subtipo', val);
-                        if (!data.nome) setData('nome', SUBTIPO_LABELS[val]);
+                        const tipoDocumento = tiposDocumento.find(
+                          (tipo) => tipo.value === val,
+                        );
+                        if (!data.nome && tipoDocumento) {
+                          setData('nome', tipoDocumento.label);
+                        }
                       }}
                     >
                       <SelectTrigger id="subtipo" className="w-full min-w-0">
                         <SelectValue placeholder="Seleccione o subtipo..." />
                       </SelectTrigger>
                       <SelectContent>
-                        {Object.entries(SUBTIPO_LABELS).map(
-                          ([value, label]) => (
-                            <SelectItem key={value} value={value}>
-                              {label}
-                            </SelectItem>
-                          ),
-                        )}
+                        {tiposDocumento.map((tipo) => (
+                          <SelectItem key={tipo.value} value={tipo.value}>
+                            {tipo.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     {errors?.subtipo && (

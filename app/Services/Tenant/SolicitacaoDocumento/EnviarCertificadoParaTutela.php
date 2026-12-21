@@ -14,15 +14,26 @@ use Illuminate\Validation\ValidationException;
 
 class EnviarCertificadoParaTutela
 {
-    public function handle(SolicitacaoDocumento $solicitacao, bool $required = true): bool
-    {
+    public function handle(
+        SolicitacaoDocumento $solicitacao,
+        bool $required = true,
+        bool $allowPending = false,
+        bool $exigirAprovadoEPago = true,
+    ): bool {
         if (! $solicitacao->emitidoPelaTutela()) {
             throw ValidationException::withMessages([
                 'solicitacao' => 'Só é possível encaminhar documentos emitidos pela tutela.',
             ]);
         }
 
-        if (! $solicitacao->prontoParaTratamento()) {
+        $prontoParaTratamento = $solicitacao->prontoParaTratamento();
+        $pedidoDiretoSolicitado = $allowPending
+            && $solicitacao->origem_solicitacao === 'colegio'
+            && $solicitacao->pagamento_dispensado;
+        $espelhoDiretoPendente = ! $prontoParaTratamento
+            && ($pedidoDiretoSolicitado || ! $exigirAprovadoEPago);
+
+        if ($exigirAprovadoEPago && ! $prontoParaTratamento && ! $pedidoDiretoSolicitado) {
             throw ValidationException::withMessages([
                 'solicitacao' => 'O documento só pode ser encaminhado depois de aprovado e pago no colégio.',
             ]);
@@ -36,6 +47,14 @@ class EnviarCertificadoParaTutela
             ]);
         }
 
+        $estadoPagamento = $solicitacao->estado_pagamento ?? 'pendente';
+        $statusPedidoTutor = $espelhoDiretoPendente
+            ? SolicitacaoDocumento::STATUS_PENDENTE
+            : ($prontoParaTratamento
+            ? SolicitacaoDocumento::STATUS_PAGO
+            : $solicitacao->status);
+        $estadoPagamentoTutor = $espelhoDiretoPendente ? 'pendente' : $estadoPagamento;
+
         if (
             $solicitacao->data_encaminhamento
             && $solicitacao->solicitacao_tutora_id
@@ -44,28 +63,56 @@ class EnviarCertificadoParaTutela
             $tenantTutorId = (string) $solicitacao->tenant_tutor_id;
             $tenantTutor = Tenant::query()->findOrFail($tenantTutorId);
 
-            $tenantTutor->runSafely(function () use ($solicitacao, $tenantOrigemId): void {
-                DB::connection('tenant')->transaction(function () use ($solicitacao, $tenantOrigemId): void {
+            $tenantTutor->runSafely(function () use (
+                $solicitacao,
+                $tenantOrigemId,
+                $estadoPagamentoTutor,
+                $statusPedidoTutor,
+                $espelhoDiretoPendente,
+            ): void {
+                DB::connection('tenant')->transaction(function () use (
+                    $solicitacao,
+                    $tenantOrigemId,
+                    $estadoPagamentoTutor,
+                    $statusPedidoTutor,
+                    $espelhoDiretoPendente,
+                ): void {
                     $pedidoTutora = SolicitacaoDocumento::query()
                         ->where('tenant_origem_id', $tenantOrigemId)
                         ->where('solicitacao_origem_id', $solicitacao->getKey())
                         ->lockForUpdate()
                         ->firstOrFail();
                     $atributos = [
-                        // O id da classe pertence à base de dados do colégio; no instituto não existe (FK).
-                        // A emissão lê a classe no pedido original, no tenant de origem (solicitacao_origem_id).
                         'classe_id' => null,
                         'tipo_documento' => $solicitacao->tipo_documento,
-                        'estado_pagamento' => 'pago',
-                        'data_aprovacao' => $solicitacao->data_aprovacao,
-                        'data_pagamento_confirmado' => $solicitacao->data_pagamento_confirmado,
                     ];
 
-                    if (! in_array($pedidoTutora->status, [
-                        SolicitacaoDocumento::STATUS_ENTREGUE,
-                        SolicitacaoDocumento::STATUS_REJEITADO,
-                    ], true)) {
-                        $atributos['status'] = SolicitacaoDocumento::STATUS_PAGO;
+                    $pedidoDireto = $pedidoTutora->pedidoDirectoDoColegio();
+
+                    if ($espelhoDiretoPendente && ! $pedidoDireto) {
+                        $atributos += [
+                            'origem_solicitacao' => 'colegio',
+                            'pagamento_dispensado' => true,
+                            'estado_pagamento' => 'pendente',
+                            'data_aprovacao' => null,
+                            'data_pagamento_confirmado' => null,
+                            'status' => SolicitacaoDocumento::STATUS_PENDENTE,
+                        ];
+                    } elseif (! $pedidoDireto) {
+                        $atributos += [
+                            'origem_solicitacao' => $solicitacao->origem_solicitacao,
+                            'pagamento_dispensado' => $solicitacao->pagamento_dispensado,
+                            'estado_pagamento' => $estadoPagamentoTutor,
+                            'data_aprovacao' => $solicitacao->data_aprovacao,
+                            'data_pagamento_confirmado' => $solicitacao->data_pagamento_confirmado,
+                        ];
+
+                        if (! in_array($pedidoTutora->status, [
+                            SolicitacaoDocumento::STATUS_ENTREGUE,
+                            SolicitacaoDocumento::STATUS_REJEITADO,
+                        ], true)) {
+                            $atributos['status'] = $statusPedidoTutor;
+                        }
                     }
 
                     $pedidoTutora->forceFill($atributos)->save();
@@ -108,13 +155,19 @@ class EnviarCertificadoParaTutela
             $shared,
             $tenantOrigemId,
             $solicitacao,
-            $tenantTutorId
+            $tenantTutorId,
+            $estadoPagamentoTutor,
+            $statusPedidoTutor,
+            $espelhoDiretoPendente,
         ): array {
             return DB::connection('tenant')->transaction(function () use (
                 $shared,
                 $tenantOrigemId,
                 $solicitacao,
-                $tenantTutorId
+                $tenantTutorId,
+                $estadoPagamentoTutor,
+                $statusPedidoTutor,
+                $espelhoDiretoPendente,
             ): array {
                 $cursoTutor = CursoTutelado::query()
                     ->where('tipo_tutela', 'propria')
@@ -144,7 +197,6 @@ class EnviarCertificadoParaTutela
                         'aluno_id' => null,
                         'curso_id' => $solicitacao->curso_id,
                         'turma_id' => null,
-                        // O id da classe pertence à base de dados do colégio; no instituto não existe (FK).
                         'classe_id' => null,
                         'ano_lectivo_id' => $solicitacao->ano_lectivo_id,
                         'instituicao_origem_id' => null,
@@ -160,12 +212,14 @@ class EnviarCertificadoParaTutela
                         'instituicao_origem_nome_snapshot' => $solicitacao->instituicaoOrigem?->nome,
                         'numero_processo_origem' => $solicitacao->numero_processo,
                         'tipo_documento' => $solicitacao->tipo_documento,
+                        'origem_solicitacao' => $espelhoDiretoPendente ? 'colegio' : $solicitacao->origem_solicitacao,
+                        'pagamento_dispensado' => $espelhoDiretoPendente || $solicitacao->pagamento_dispensado,
                         'motivo' => $solicitacao->motivo,
                         'observacoes' => $solicitacao->observacoes,
-                        'status' => SolicitacaoDocumento::STATUS_PAGO,
-                        'estado_pagamento' => 'pago',
-                        'data_aprovacao' => $solicitacao->data_aprovacao,
-                        'data_pagamento_confirmado' => $solicitacao->data_pagamento_confirmado,
+                        'status' => $statusPedidoTutor,
+                        'estado_pagamento' => $estadoPagamentoTutor,
+                        'data_aprovacao' => $espelhoDiretoPendente ? null : $solicitacao->data_aprovacao,
+                        'data_pagamento_confirmado' => $espelhoDiretoPendente ? null : $solicitacao->data_pagamento_confirmado,
                         'estado_tutela' => 'solicitado',
                         'data_solicitacao' => $solicitacao->data_solicitacao,
                         'data_encaminhamento' => now(),
@@ -177,20 +231,40 @@ class EnviarCertificadoParaTutela
                         'tutela',
                     );
                 } elseif ($pedidoTutora->estado_tutela === 'devolvido') {
-                    $pedidoTutora->forceFill([
+                    $atributos = [
                         'classe_id' => null,
                         'tipo_documento' => $solicitacao->tipo_documento,
-                        'status' => SolicitacaoDocumento::STATUS_PAGO,
-                        'estado_pagamento' => 'pago',
-                        'data_aprovacao' => $solicitacao->data_aprovacao,
-                        'data_pagamento_confirmado' => $solicitacao->data_pagamento_confirmado,
                         'estado_tutela' => 'solicitado',
                         'motivo_devolucao_tutela' => null,
                         'numero_registro_tutora' => null,
                         'data_emissao' => null,
                         'data_pronto' => null,
                         'data_encaminhamento' => now(),
-                    ])->save();
+                    ];
+
+                    if ($pedidoTutora->pedidoDirectoDoColegio() || $espelhoDiretoPendente) {
+                        if (! $pedidoTutora->pedidoDirectoDoColegio()) {
+                            $atributos += [
+                                'origem_solicitacao' => 'colegio',
+                                'pagamento_dispensado' => true,
+                                'status' => SolicitacaoDocumento::STATUS_PENDENTE,
+                                'estado_pagamento' => 'pendente',
+                                'data_aprovacao' => null,
+                                'data_pagamento_confirmado' => null,
+                            ];
+                        }
+                    } else {
+                        $atributos += [
+                            'origem_solicitacao' => $solicitacao->origem_solicitacao,
+                            'pagamento_dispensado' => $solicitacao->pagamento_dispensado,
+                            'status' => $statusPedidoTutor,
+                            'estado_pagamento' => $estadoPagamentoTutor,
+                            'data_aprovacao' => $solicitacao->data_aprovacao,
+                            'data_pagamento_confirmado' => $solicitacao->data_pagamento_confirmado,
+                        ];
+                    }
+
+                    $pedidoTutora->forceFill($atributos)->save();
 
                     $pedidoTutora->notificarStatus(
                         'Documento reenviado',

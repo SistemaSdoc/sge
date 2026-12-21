@@ -27,6 +27,9 @@ export default function RequestHistoryDrawer({
   items = null,
   topAction = false,
   historyQuery = null,
+  triggerLabel = 'Histórico de Solicitações',
+  triggerSize = 'sm',
+  triggerTextClassName = 'text-sm font-medium',
 }) {
   const page = usePage();
   const props = page.props || {};
@@ -175,22 +178,22 @@ export default function RequestHistoryDrawer({
         <Button
           type="button"
           variant={triggerVariant}
-          size="sm"
-          aria-label="Histórico de Solicitações"
-          title="Clique para ver histórico de solicitações"
+          size={triggerSize}
+          aria-label={triggerLabel}
+          title={triggerLabel}
           // Mobile: botão com largura total (as páginas empilham o cabeçalho). A partir de sm: largura natural.
           className={
             topAction
-              ? 'w-auto gap-2 text-sm font-medium'
+              ? `group/button w-auto gap-2 ${triggerTextClassName}`
               : `w-full gap-2 px-6 text-sm font-medium sm:w-auto ${triggerClassName}`
           }
         >
           {triggerIcon &&
             React.createElement(triggerIcon, { className: 'size-4' })}
-          <span>Histórico de Solicitações</span>
+          <span>{triggerLabel}</span>
           {topAction && (
             <ArrowUpRight
-              className="size-4 text-primary transition-colors group-hover/button:text-muted-foreground"
+              className="size-4 shrink-0 text-primary transition-colors group-hover/button:text-muted-foreground"
               data-icon="inline-end"
               aria-hidden="true"
             />

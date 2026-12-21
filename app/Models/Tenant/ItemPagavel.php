@@ -49,12 +49,9 @@ class ItemPagavel extends Model
 
     public function consultaSolicitacaoDocumentoPendente(string $alunoId, string $instituicaoId): Builder
     {
-        $tipoDocumento = $this->tipo === 'documento' ? match ($this->documento?->subtipo) {
-            'certificado' => 'certificado',
-            'declaracao_sem_notas' => 'declaracao',
-            'declaracao_com_notas' => 'declaracao_com_notas',
-            default => null,
-        } : null;
+        $tipoDocumento = $this->tipo === 'documento'
+            ? $this->documento?->subtipo
+            : null;
 
         return SolicitacaoDocumento::query()
             ->where('aluno_id', $alunoId)

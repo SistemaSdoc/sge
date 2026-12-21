@@ -44,7 +44,7 @@ class SincronizarEstadoCertificado implements ShouldQueue
                 'motivo_devolucao_tutela' => $solicitacao->motivo_devolucao_tutela,
                 'numero_registro_tutora' => $solicitacao->numero_registro_tutora,
                 'data_emissao' => $solicitacao->data_emissao?->toDateTimeString(),
-                'data_levantamento' => $solicitacao->data_levantamento?->toDateTimeString(),
+                'data_pronto' => $solicitacao->data_pronto?->toDateTimeString(),
             ];
         });
 
@@ -56,12 +56,7 @@ class SincronizarEstadoCertificado implements ShouldQueue
                 ->firstOrFail();
             $estadoAnterior = $solicitacao->estado_tutela;
 
-            $atributos = $estado;
-            if ($estado['estado_tutela'] === 'entregue') {
-                $atributos['status'] = SolicitacaoDocumento::STATUS_ENTREGUE;
-            }
-
-            $solicitacao->forceFill($atributos)->save();
+            $solicitacao->forceFill($estado)->save();
 
             if ($estadoAnterior === $solicitacao->estado_tutela) {
                 return;

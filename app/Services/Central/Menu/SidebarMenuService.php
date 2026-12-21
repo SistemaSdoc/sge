@@ -6,6 +6,7 @@ use App\Http\Controllers\Central\AnoLectivoController;
 use App\Http\Controllers\Central\CursoController;
 use App\Http\Controllers\Central\DisciplinaController;
 use App\Http\Controllers\Central\TenantController;
+use App\Http\Controllers\Central\TipoDocumentoController;
 use App\Http\Controllers\Central\UserController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -58,6 +59,14 @@ final class SidebarMenuService
                     title: 'Disciplinas',
                     href: action([DisciplinaController::class, 'index']),
                     icon: 'BookOpen',
+                    can: true,
+                ),
+
+                new MenuItem(
+                    key: 'tipos-documentos',
+                    title: 'Tipos de Documentos',
+                    href: action([TipoDocumentoController::class, 'index']),
+                    icon: 'Files',
                     can: true,
                 ),
 

@@ -2,8 +2,10 @@
 
 namespace App\Models\Tenant;
 
+use App\Models\Central\TipoDocumento;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Documento extends Model
 {
@@ -21,13 +23,18 @@ class Documento extends Model
         'ativo' => 'boolean',
     ];
 
-    public function itemPagavel()
+    public function itemPagavel(): BelongsTo
     {
         return $this->belongsTo(ItemPagavel::class);
     }
 
-    public function instituicao()
+    public function instituicao(): BelongsTo
     {
         return $this->belongsTo(Instituicao::class);
+    }
+
+    public function tipoDocumento(): BelongsTo
+    {
+        return $this->belongsTo(TipoDocumento::class, 'subtipo', 'codigo');
     }
 }

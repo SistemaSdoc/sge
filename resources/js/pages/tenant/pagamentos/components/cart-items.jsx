@@ -14,10 +14,14 @@ import { cn } from '@/lib/utils';
 
 export function CartItem({
   item,
+  ano,
+  mesesDaDivida = [],
+  modoDivida = false,
   selected,
   selectedMonths,
   paidMonths,
   disabled = false,
+  temDividasPendentes = false,
   onToggle,
   onMonthsChange,
   valorDoMes,
@@ -66,7 +70,10 @@ export function CartItem({
 
       <ItemContent>
         <ItemTitle>
-          <label htmlFor={`fee-${item.id}`} className="cursor-pointer">
+          <label
+            htmlFor={`fee-${item.id}`}
+            className="cursor-pointer"
+          >
             {item.nome}
           </label>
         </ItemTitle>
@@ -75,6 +82,12 @@ export function CartItem({
           <Badge variant="default" className="p-1 text-[10px]">
             {frequencyLabel(item.frequencia)}
           </Badge>
+
+          {modoDivida && (
+            <Badge variant="outline" className="p-1 text-[10px]">
+              {ano}
+            </Badge>
+          )}
 
           {alreadyPaid && (
             <Badge variant="outline" className="p-1 text-[10px]">
@@ -89,6 +102,14 @@ export function CartItem({
                 Sem pedido pendente
               </Badge>
             )}
+
+          {isDocument &&
+            temDividasPendentes &&
+            item.tem_solicitacao_documento_pendente && (
+            <Badge variant="outline" className="border-amber-500/40 bg-amber-50 p-1 text-[10px] text-amber-900">
+Dívidas + emolumento disponíveis juntas
+            </Badge>
+          )}
 
           {isMonthly && item.multa_dias_tolerancia && item.multa_valor && (
             <Badge variant="outline" className="gap-1 p-1 text-[10px]">
@@ -132,7 +153,9 @@ export function CartItem({
                 <ToggleGroupItem
                   key={month}
                   value={String(month)}
-                  disabled={isPaid}
+                  disabled={
+                    isPaid || (modoDivida && !mesesDaDivida.includes(month))
+                  }
                   className={cn(
                     'min-w-11',
                     isPaid && 'line-through',

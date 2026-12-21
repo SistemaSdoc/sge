@@ -20,6 +20,10 @@ Route::get('solicitacoes-documentos/colegio', [SolicitacaoDocumentoController::c
     ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
     ->name('solicitacoes-documentos.colegio.index');
 
+Route::post('solicitacoes-documentos/colegio/solicitar-tutela', [SolicitacaoDocumentoController::class, 'solicitarCertificadoTutela'])
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
+    ->name('solicitacoes-documentos.colegio.solicitar-tutela');
+
 Route::post('solicitacoes-documentos/{solicitacao}/enviar-para-tutela', [SolicitacaoDocumentoController::class, 'enviarParaTutela'])
     ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
     ->name('solicitacoes-documentos.enviar-para-tutela');
@@ -40,6 +44,14 @@ Route::get('solicitacoes-documentos/emissao', [SolicitacaoDocumentoController::c
     ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
     ->name('solicitacoes-documentos.emissao.index');
 
+Route::get('solicitacoes-documentos/imprimir', [SolicitacaoDocumentoController::class, 'imprimirEmitidos'])
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
+    ->name('solicitacoes-documentos.imprimir');
+
+Route::post('solicitacoes-documentos/emitir-selecionados', [SolicitacaoDocumentoController::class, 'emitirSelecionados'])
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
+    ->name('solicitacoes-documentos.emitir-selecionados');
+
 Route::post('solicitacoes-documentos/{solicitacao}/emitir', [SolicitacaoDocumentoController::class, 'emitir'])
     ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
     ->name('solicitacoes-documentos.emitir');
@@ -55,6 +67,10 @@ Route::post('solicitacoes-documentos/{solicitacao}/devolver-tutela', [Solicitaca
 Route::post('solicitacoes-documentos/{solicitacao}/receber-no-colegio', [SolicitacaoDocumentoController::class, 'confirmarRecebimentoNoColegio'])
     ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
     ->name('solicitacoes-documentos.receber-no-colegio');
+
+Route::post('solicitacoes-documentos/{solicitacao}/entregar-ao-colegio', [SolicitacaoDocumentoController::class, 'confirmarEntregaAoColegio'])
+    ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')
+    ->name('solicitacoes-documentos.entregar-ao-colegio');
 
 Route::post('solicitacoes-documentos/{solicitacao}/disponibilizar-para-levantamento', [SolicitacaoDocumentoController::class, 'disponibilizarParaLevantamento'])
     ->middleware('role:SuperAdmin|Director|Subdirector|Secretaria,tenant')

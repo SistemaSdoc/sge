@@ -1,6 +1,6 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Download, LayersIcon, Send } from 'lucide-react';
-import { useState } from 'react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+import { Printer } from 'lucide-react';
 
 import { create as pagamentoCreate } from '@/actions/App/Http/Controllers/Tenant/PagamentoController';
 import {
@@ -9,23 +9,17 @@ import {
   emitir,
   encaminharCertificados,
   enviarParaTutela,
+  imprimirEmitidos,
   marcarComoLevantado,
   processarDecisao,
 } from '@/actions/App/Http/Controllers/Tenant/SolicitacaoDocumentoController';
 import AlertError from '@/components/alert-error';
-import { EmptyState } from '@/components/empty-state';
-import RequestHistoryDrawer from '@/components/RequestHistoryDrawer';
 import DocumentosHeader from '@/components/solicitacoes-documentos/header';
+import PedidoDialog from '@/components/solicitacoes-documentos/pedido-dialog';
 import SolicitacaoStatusSteps from '@/components/solicitacoes-documentos/status-steps';
-import { TableSearch } from '@/components/table-search';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { imprimirPdf } from '@/lib/imprimir-pdf';
 import {
   Dialog,
   DialogContent,
@@ -40,20 +34,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { useDialog } from '@/hooks/use-dialog';
 import {
   resolveSolicitacaoStatus,
-  solicitacaoDocumentoStatusClassNames,
+  resolveSolicitacaoStatusColegio,
   solicitacaoDocumentoStatusLabels,
 } from '@/utils/solicitacao-documento-status';
+import { BotaoAccao } from './components/botao-accao';
+import { EstadoBadge } from './components/estado-badge';
+import { ColegioSolicitacoesTable } from './components/solicitacoes-table';
 
 const POR_PAGINA = 10;
 
@@ -63,6 +52,9 @@ const TIPOS_EMITIDOS_PELA_TUTELA = ['certificado', 'declaracao_com_notas'];
 
 // Ordem do percurso de um pedido (usada para ordenar o select de estados).
 const ORDEM_ESTADOS = [
+  'aguarda_pagamento',
+  'aguarda_aprovacao',
+  'em_processamento',
   'pendente',
   'aprovado',
   'pago',
@@ -92,93 +84,34 @@ const mensagensDe = (err, fallback) => {
   return mensagens.length ? mensagens : [fallback];
 };
 
-// "aprovado" passa a significar "aguarda pagamento": só depois de pago se trata o pedido.
 const rotuloEstado = (status) =>
-  status === 'aprovado'
-    ? 'Aguarda pagamento'
-    : (solicitacaoDocumentoStatusLabels[status] ?? status);
-
-const nomeResponsavel = (solicitacao) =>
-  solicitacao.pagamento_pendente
-    ? 'Aguarda pagamento'
-    : solicitacao.responsavel_instituicao_id ===
-        solicitacao.instituicao_tutora_id
-      ? 'Aguarda a instituição tutora'
-      : 'Aguarda a secretaria do colégio';
-
-// ─── Pequenos componentes ────────────────────────────────────────────────────
-function EstadoBadge({ status }) {
-  return (
-    <Badge
-      className={`shrink-0 border-transparent px-2 font-normal ${
-        solicitacaoDocumentoStatusClassNames[status] ??
-        'bg-slate-100 text-slate-700'
-      }`}
-    >
-      {rotuloEstado(status)}
-    </Badge>
-  );
-}
-
-function Campo({ rotulo, children, className = '' }) {
-  return (
-    <div className={className}>
-      <p className="text-xs text-muted-foreground">{rotulo}</p>
-      <div className="mt-0.5 text-sm wrap-break-word">{children}</div>
-    </div>
-  );
-}
-
-function BotaoAccao({ accao, completo = false, aoClicar }) {
-  const tamanho = completo ? 'sm' : 'xs';
-  const classe = completo ? '' : 'text-[10px]';
-  const rotulo = completo ? accao.label : (accao.curto ?? accao.label);
-
-  if (accao.href) {
-    return (
-      <Button
-        asChild
-        size={tamanho}
-        variant={accao.variante ?? 'outline'}
-        className={classe}
-      >
-        <Link href={accao.href}>{rotulo}</Link>
-      </Button>
-    );
-  }
-
-  return (
-    <Button
-      type="button"
-      size={tamanho}
-      variant={accao.variante ?? 'outline'}
-      className={classe}
-      onClick={() => {
-        aoClicar?.();
-        accao.executar();
-      }}
-    >
-      {rotulo}
-    </Button>
-  );
-}
+  solicitacaoDocumentoStatusLabels[status] ?? status;
 
 // ─── Página ──────────────────────────────────────────────────────────────────
 export default function ColegioSolicitacoesDocumentosPage() {
   const {
     solicitacoes = [],
-    ver = null,
+    anos_lectivos: anosLectivos = [],
+    url_novo_pedido,
     navegacao_documentos = [],
   } = usePage().props;
   const { confirm } = useDialog();
+  usePoll(10000, { only: ['solicitacoes'] });
 
   const [errors, setErrors] = useState([]);
   const [pedidoDetalhe, setPedidoDetalhe] = useState(null);
+  const [impressaoAberta, setImpressaoAberta] = useState(false);
+  const [impressaoSelecionados, setImpressaoSelecionados] = useState([]);
   const [pagina, setPagina] = useState(1);
+  const [ordemPedidos, setOrdemPedidos] = useState(() =>
+    solicitacoes.map((solicitacao) => solicitacao.id),
+  );
   const [filtros, setFiltros] = useState({
     pesquisa: '',
     tipo: 'todos',
     estado: 'todos',
+    anoLectivo: 'todos',
+    dataPedido: '',
   });
 
   const atualizarFiltros = (alteracao) => {
@@ -187,6 +120,23 @@ export default function ColegioSolicitacoesDocumentosPage() {
   };
 
   const fecharDetalhe = () => setPedidoDetalhe(null);
+
+  useEffect(() => {
+    const idsRecebidos = solicitacoes.map((solicitacao) => solicitacao.id);
+
+    setOrdemPedidos((ordemActual) => {
+      const idsAnteriores = new Set(ordemActual);
+      const idsRecebidosSet = new Set(idsRecebidos);
+      const novosIds = idsRecebidos.filter((id) => !idsAnteriores.has(id));
+      const idsMantidos = ordemActual.filter((id) => idsRecebidosSet.has(id));
+
+      if (novosIds.length === 0 && idsMantidos.length === ordemActual.length) {
+        return ordemActual;
+      }
+
+      return [...novosIds, ...idsMantidos];
+    });
+  }, [solicitacoes]);
 
   // ─── Acções ────────────────────────────────────────────────────────────────
   function postar(url, dados, fallback) {
@@ -204,16 +154,16 @@ export default function ColegioSolicitacoesDocumentosPage() {
     (solicitacao) =>
       emitidoPelaTutela(solicitacao) &&
       solicitacao.tutela_externa &&
-      ['pronto_tutela', 'devolvido'].includes(
-        resolveSolicitacaoStatus(solicitacao),
-      ),
+      solicitacao.aprovado &&
+      solicitacao.pago &&
+      (!solicitacao.estado_tutela || solicitacao.estado_tutela === 'devolvido'),
   );
 
   function handleEnviarTodos() {
     confirm({
-      title: 'Solicitar emissão de todos os documentos',
-      description: `Serão enviados ${pendentesParaTutela.length} pedidos (certificados e declarações com notas) aprovados e pagos à instituição tutora.`,
-      confirmLabel: 'Solicitar emissão',
+      title: 'Enviar aprovados e pagos à tutela',
+      description: `Serão enviados ${pendentesParaTutela.length} pedidos aprovados e pagos à tutela.`,
+      confirmLabel: 'Enviar aprovados e pagos à tutela',
       confirmFn: () =>
         postar(
           encaminharCertificados().url,
@@ -224,10 +174,12 @@ export default function ColegioSolicitacoesDocumentosPage() {
   }
 
   // Lista, por ordem de prioridade, o que o colégio pode fazer neste pedido.
+  // Na tabela aparece só a primeira; o resto fica no modal de detalhes.
   function accoesDe(solicitacao) {
     const status = resolveSolicitacaoStatus(solicitacao);
+    const statusAluno = solicitacao.status_aluno ?? status;
 
-    if (status === 'rejeitado') {
+    if (statusAluno === 'rejeitado') {
       return [];
     }
 
@@ -239,18 +191,25 @@ export default function ColegioSolicitacoesDocumentosPage() {
     );
     const accoes = [];
 
-    if (['pendente', 'pago'].includes(status) && solicitacao.can_decidir) {
-      accoes.push({
-        chave: 'aprovar',
-        label: 'Aprovar',
-        variante: 'default',
-        executar: () =>
-          postar(
-            processarDecisao(solicitacao.id).url,
-            { decisao: 'aprovado' },
-            'Ocorreu um erro ao processar a decisão.',
-          ),
-      });
+    if (
+      !solicitacao.aprovado &&
+      statusAluno !== 'entregue' &&
+      solicitacao.can_decidir
+    ) {
+      if (solicitacao.can_aprovar) {
+        accoes.push({
+          chave: 'aprovar',
+          label: 'Aprovar',
+          variante: 'default',
+          executar: () =>
+            postar(
+              processarDecisao(solicitacao.id).url,
+              { decisao: 'aprovado' },
+              'Ocorreu um erro ao processar a decisão.',
+            ),
+        });
+      }
+
       accoes.push({
         chave: 'rejeitar',
         label: 'Rejeitar',
@@ -267,15 +226,16 @@ export default function ColegioSolicitacoesDocumentosPage() {
     if (
       pelaTutela &&
       solicitacao.tutela_externa &&
-      ['pronto_tutela', 'devolvido'].includes(status)
+      (!solicitacao.estado_tutela || solicitacao.estado_tutela === 'devolvido') &&
+      solicitacao.status !== 'rejeitado'
     ) {
       accoes.push({
         chave: 'enviar',
         label:
-          status === 'devolvido'
+          solicitacao.estado_tutela === 'devolvido'
             ? 'Reencaminhar à instituição tutora'
-            : 'Solicitar emissão à instituição tutora',
-        curto: status === 'devolvido' ? 'Reencaminhar' : 'Pedir à tutela',
+            : 'Enviar à tutela',
+        curto: 'Enviar à tutela',
         variante: 'default',
         executar: () =>
           postar(
@@ -305,6 +265,10 @@ export default function ColegioSolicitacoesDocumentosPage() {
         chave: 'avisar',
         label: 'Avisar aluno para levantamento',
         curto: 'Avisar aluno',
+        disabled: !(solicitacao.aprovado && solicitacao.pago),
+        title: !(solicitacao.aprovado && solicitacao.pago)
+          ? 'Falta aprovar e registar o pagamento'
+          : undefined,
         executar: () =>
           postar(
             disponibilizarParaLevantamento(solicitacao.id).url,
@@ -342,8 +306,14 @@ export default function ColegioSolicitacoesDocumentosPage() {
       });
     }
 
+    const documentoDisponivel = pelaTutela
+      ? solicitacao.estado_tutela === 'disponivel'
+      : status === 'pronto';
+
     if (
-      ['disponivel', 'pronto'].includes(status) &&
+      documentoDisponivel &&
+      solicitacao.aprovado &&
+      solicitacao.pago &&
       !solicitacao.data_levantamento &&
       isResponsible
     ) {
@@ -367,8 +337,8 @@ export default function ColegioSolicitacoesDocumentosPage() {
     }
 
     if (
-      status === 'aprovado' &&
-      solicitacao.estado_pagamento !== 'pago' &&
+      ['aguarda_pagamento', 'aguarda_aprovacao'].includes(statusAluno) &&
+      !solicitacao.pago &&
       Boolean(solicitacao.aluno_id)
     ) {
       accoes.push({
@@ -376,24 +346,67 @@ export default function ColegioSolicitacoesDocumentosPage() {
         label: 'Registar pagamento',
         variante: 'secondary',
         href: pagamentoCreate.url({
-          query: { aluno_id: solicitacao.aluno_id },
+          query: {
+            aluno_id: solicitacao.aluno_id,
+            solicitacao_documento_id: solicitacao.id,
+            retorno: 'pedidos-documentos',
+          },
         }),
       });
     }
 
-    return accoes;
+    return accoes.sort(
+      (a, b) => Number(b.chave === 'pagamento') - Number(a.chave === 'pagamento'),
+    );
+  }
+
+  function abrirImpressao(pedido = null) {
+    setImpressaoSelecionados(
+      pedido
+        ? [pedido.id]
+        : documentosProntosImpressao.map((documento) => documento.id),
+    );
+    setImpressaoAberta(true);
+  }
+
+  async function imprimirSelecionados() {
+    const parametros = new URLSearchParams();
+    impressaoSelecionados.forEach((id) => parametros.append('ids[]', id));
+
+    try {
+      await imprimirPdf(`${imprimirEmitidos().url}?${parametros}`);
+    } catch (erro) {
+      alert(erro instanceof Error ? erro.message : 'Não foi possível imprimir.');
+    }
   }
 
   // ─── Dados da tabela ───────────────────────────────────────────────────────
   const comAccao = (solicitacao) => accoesDe(solicitacao).length > 0;
+  const posicaoPorId = new Map(ordemPedidos.map((id, index) => [id, index]));
 
-  const pedidos = [...solicitacoes].sort(
-    (a, b) =>
-      Number(comAccao(b)) - Number(comAccao(a)) || timestamp(b) - timestamp(a),
-  );
+  const pedidos = [...solicitacoes].sort((a, b) => {
+    const posicaoA = posicaoPorId.get(a.id);
+    const posicaoB = posicaoPorId.get(b.id);
+
+    if (posicaoA !== undefined && posicaoB !== undefined) {
+      return posicaoA - posicaoB;
+    }
+
+    if (posicaoA === undefined && posicaoB !== undefined) {
+      return -1;
+    }
+
+    if (posicaoA !== undefined && posicaoB === undefined) {
+      return 1;
+    }
+
+    return (
+      timestamp(b) - timestamp(a) || String(b.id).localeCompare(String(a.id))
+    );
+  });
 
   const contagem = pedidos.reduce((acc, pedido) => {
-    const status = resolveSolicitacaoStatus(pedido);
+    const status = resolveSolicitacaoStatusColegio(pedido);
     acc[status] = (acc[status] ?? 0) + 1;
 
     return acc;
@@ -416,10 +429,20 @@ export default function ColegioSolicitacoesDocumentosPage() {
       return false;
     }
 
+    const statusColegio = resolveSolicitacaoStatusColegio(pedido);
+
+    if (filtros.estado !== 'todos' && statusColegio !== filtros.estado) {
+      return false;
+    }
+
     if (
-      filtros.estado !== 'todos' &&
-      resolveSolicitacaoStatus(pedido) !== filtros.estado
+      filtros.anoLectivo !== 'todos' &&
+      String(pedido.ano_lectivo_id ?? '') !== filtros.anoLectivo
     ) {
+      return false;
+    }
+
+    if (filtros.dataPedido && pedido.data_pedido !== filtros.dataPedido) {
       return false;
     }
 
@@ -438,13 +461,21 @@ export default function ColegioSolicitacoesDocumentosPage() {
   });
 
   const filtrosAtivos =
-    filtros.tipo !== 'todos' || filtros.estado !== 'todos' || Boolean(termo);
+    filtros.tipo !== 'todos' ||
+    filtros.estado !== 'todos' ||
+    filtros.anoLectivo !== 'todos' ||
+    Boolean(filtros.dataPedido) ||
+    Boolean(termo);
 
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
   const paginaActual = Math.min(pagina, totalPaginas);
   const visiveis = filtrados.slice(
     (paginaActual - 1) * POR_PAGINA,
     paginaActual * POR_PAGINA,
+  );
+
+  const documentosProntosImpressao = visiveis.filter(
+    (pedido) => pedido.pode_imprimir && pedido.pdf_url,
   );
 
   const totalComAccao = pedidos.filter(comAccao).length;
@@ -455,10 +486,16 @@ export default function ColegioSolicitacoesDocumentosPage() {
         ? 'Tens 1 pedido à espera de uma acção tua.'
         : `Tens ${totalComAccao} pedidos à espera de uma acção tua.`;
 
-  const statusDetalhe = pedidoDetalhe
-    ? resolveSolicitacaoStatus(pedidoDetalhe)
+  const pedidoDetalheActual = pedidoDetalhe
+    ? (solicitacoes.find((pedido) => pedido.id === pedidoDetalhe.id) ??
+      pedidoDetalhe)
     : null;
-  const accoesDetalhe = pedidoDetalhe ? accoesDe(pedidoDetalhe) : [];
+  const statusDetalhe = pedidoDetalheActual
+    ? resolveSolicitacaoStatusColegio(pedidoDetalheActual)
+    : null;
+  const accoesDetalhe = pedidoDetalheActual
+    ? accoesDe(pedidoDetalheActual)
+    : [];
 
   const notaEstado = (solicitacao, status) => {
     if (status === 'solicitado_tutela') {
@@ -478,18 +515,34 @@ export default function ColegioSolicitacoesDocumentosPage() {
     <div className="mx-auto w-full max-w-7xl space-y-4 p-4 md:p-6">
       <Head title="Pedidos de documentos" />
 
+      {/* Um só botão no topo: o histórico passou para o filtro de estado. */}
       <DocumentosHeader
         title="Pedidos de documentos"
         description={descricaoPagina}
         links={navegacao_documentos}
         action={
-          <RequestHistoryDrawer
-            viewType="received"
-            items={ver === 'historico' ? solicitacoes : undefined}
-            topAction
-          />
+          <Button asChild size="sm">
+            <Link href={url_novo_pedido}>Novo pedido à tutela</Link>
+          </Button>
         }
       >
+        <Select
+          value={filtros.anoLectivo}
+          onValueChange={(anoLectivo) => atualizarFiltros({ anoLectivo })}
+        >
+          <SelectTrigger className="w-full sm:w-48" aria-label="Ano lectivo">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os anos lectivos</SelectItem>
+            {anosLectivos.map((ano) => (
+              <SelectItem key={ano.id} value={String(ano.id)}>
+                {ano.nome}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
         <Select
           value={filtros.tipo}
           onValueChange={(tipo) => atualizarFiltros({ tipo })}
@@ -511,16 +564,15 @@ export default function ColegioSolicitacoesDocumentosPage() {
         <Select
           value={filtros.estado}
           onValueChange={(estado) => atualizarFiltros({ estado })}
-          disabled={estados.length <= 1}
         >
           <SelectTrigger className="w-full sm:w-56" aria-label="Estado">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="todos">Todos os estados</SelectItem>
+            <SelectItem value="todos">Todos</SelectItem>
             {estados.map((estado) => (
               <SelectItem key={estado} value={estado}>
-                {rotuloEstado(estado)} ({contagem[estado]})
+                {rotuloEstado(estado)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -529,288 +581,150 @@ export default function ColegioSolicitacoesDocumentosPage() {
 
       {errors.length > 0 && <AlertError errors={errors} title="Erro" />}
 
-      <Card className="gap-0">
-        <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-1">
-            <CardTitle>Pedidos ({filtrados.length})</CardTitle>
-            <CardDescription>
-              Acompanhe cada pedido, desde o aluno até ao levantamento.
-            </CardDescription>
-          </div>
+      <ColegioSolicitacoesTable
+        solicitacoes={pedidos}
+        filtradas={filtrados}
+        visiveis={visiveis}
+        pendentesParaTutela={pendentesParaTutela.length}
+        filtrosAtivos={filtrosAtivos}
+        pesquisa={filtros.pesquisa}
+        paginaActual={paginaActual}
+        totalPaginas={totalPaginas}
+        rotuloEstado={rotuloEstado}
+        accoesDe={accoesDe}
+        onEnviarTodos={handleEnviarTodos}
+        onPesquisaChange={(pesquisa) => atualizarFiltros({ pesquisa })}
+        onPesquisaSubmit={() =>
+          atualizarFiltros({ pesquisa: filtros.pesquisa.trim() })
+        }
+        dataPedido={filtros.dataPedido}
+        onDataPedidoChange={(dataPedido) => atualizarFiltros({ dataPedido })}
+        onPageChange={setPagina}
+        onVerDetalhes={setPedidoDetalhe}
+        onAbrirImpressao={abrirImpressao}
+      />
 
-          {pendentesParaTutela.length > 0 && (
-            <Button type="button" size="sm" onClick={handleEnviarTodos}>
-              <Send className="size-4" />
-              {`Solicitar emissão de todos (${pendentesParaTutela.length})`}
-            </Button>
-          )}
-        </CardHeader>
+      {documentosProntosImpressao.length > 0 && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="fixed right-6 bottom-6 z-40 shadow-lg"
+          onClick={() => abrirImpressao()}
+        >
+          <Printer className="size-4" />
+          Imprimir prontos ({documentosProntosImpressao.length})
+        </Button>
+      )}
 
-        <TableSearch
-          value={filtros.pesquisa}
-          onChange={(pesquisa) => atualizarFiltros({ pesquisa })}
-          onSubmit={() =>
-            atualizarFiltros({ pesquisa: filtros.pesquisa.trim() })
-          }
-        />
+      <Dialog open={impressaoAberta} onOpenChange={setImpressaoAberta}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Imprimir documentos prontos</DialogTitle>
+            <DialogDescription>
+              Selecione os documentos que pretende imprimir.
+            </DialogDescription>
+          </DialogHeader>
 
-        {filtrados.length === 0 ? (
-          <EmptyState
-            variant="table"
-            icon={LayersIcon}
-            title={
-              pedidos.length === 0
-                ? 'Nenhum pedido de documento'
-                : 'Nenhum pedido encontrado'
-            }
-            description={
-              filtrosAtivos
-                ? 'Tente ajustar a pesquisa ou os filtros.'
-                : 'Quando um aluno pedir um documento, aparece aqui.'
-            }
-          />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-muted/72">
-                <TableHead className="px-4">Aluno</TableHead>
-                <TableHead>Documento</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead>Pedido em</TableHead>
-                <TableHead className="px-4 text-right">Acções</TableHead>
-              </TableRow>
-            </TableHeader>
-
-            <TableBody>
-              {visiveis.map((pedido) => {
-                const status = resolveSolicitacaoStatus(pedido);
-                const accoes = accoesDe(pedido);
-                const semResponsavel =
-                  status === 'aprovado' &&
-                  !pedido.pagamento_pendente &&
-                  !(
-                    pedido.can_marcar_pago ||
-                    pedido.can_marcar_pronto ||
-                    pedido.can_marcar_levantado
-                  );
-
-                return (
-                  <TableRow
-                    key={pedido.id}
-                    className="hover:cursor-pointer"
-                    onClick={() => setPedidoDetalhe(pedido)}
-                  >
-                    <TableCell className="max-w-60 px-4">
-                      <p className="truncate font-medium">
-                        {pedido.aluno ?? 'Aluno'}
-                      </p>
-                    </TableCell>
-
-                    <TableCell>
-                      <p className="font-medium">{pedido.tipo_label}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {pedido.numero_processo ?? 'Processo a gerar'}
-                      </p>
-                    </TableCell>
-
-                    <TableCell>
-                      <EstadoBadge status={status} />
-                      {semResponsavel && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {nomeResponsavel(pedido)}
-                        </p>
-                      )}
-                    </TableCell>
-
-                    <TableCell className="text-muted-foreground">
-                      {pedido.created_at ?? '—'}
-                    </TableCell>
-
-                    <TableCell className="px-4 text-right">
-                      <div
-                        className="flex flex-wrap justify-end gap-1"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          className="text-[10px]"
-                          onClick={() => setPedidoDetalhe(pedido)}
-                        >
-                          Ver detalhes
-                        </Button>
-                        {pedido.pdf_url && (
-                          <Button
-                            asChild
-                            size="xs"
-                            variant="outline"
-                            className="gap-1 text-[10px]"
-                          >
-                            <a
-                              href={pedido.pdf_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              download
-                              aria-label="Descarregar certificado emitido"
-                              title="Descarregar documento emitido"
-                            >
-                              <Download className="size-3" />
-                              PDF
-                            </a>
-                          </Button>
-                        )}
-                        {accoes.slice(0, 2).map((accao) => (
-                          <BotaoAccao key={accao.chave} accao={accao} />
-                        ))}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-
-        <div className="flex items-center justify-between border-t px-4 py-3 text-sm text-muted-foreground">
-          <span>
-            Página{' '}
-            <span className="font-medium text-orange-500">{paginaActual}</span>{' '}
-            de{' '}
-            <span className="font-medium text-orange-500">{totalPaginas}</span>
-          </span>
-
-          <div className="flex gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={paginaActual <= 1}
-              onClick={() => setPagina(paginaActual - 1)}
-            >
-              Anterior
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={paginaActual >= totalPaginas}
-              onClick={() => setPagina(paginaActual + 1)}
-            >
-              Próxima
-            </Button>
-          </div>
-        </div>
-      </Card>
-
-      {/* ─── Detalhes do pedido ─────────────────────────────────────────── */}
-      <Dialog
-        open={Boolean(pedidoDetalhe)}
-        onOpenChange={(aberto) => {
-          if (!aberto) {
-            fecharDetalhe();
-          }
-        }}
-      >
-        {pedidoDetalhe && (
-          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>{pedidoDetalhe.tipo_label}</DialogTitle>
-              <DialogDescription>
-                Pedido de {pedidoDetalhe.aluno ?? 'aluno'} · processo{' '}
-                {pedidoDetalhe.numero_processo ?? 'a gerar'}
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3 border bg-muted/30 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <EstadoBadge status={statusDetalhe} />
-                {notaEstado(pedidoDetalhe, statusDetalhe) && (
-                  <span className="text-xs text-muted-foreground">
-                    {notaEstado(pedidoDetalhe, statusDetalhe)}
-                  </span>
-                )}
-              </div>
-
-              {statusDetalhe !== 'rejeitado' && (
-                <SolicitacaoStatusSteps
-                  status={statusDetalhe}
-                  solicitacao={pedidoDetalhe}
-                  className="mt-2"
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {documentosProntosImpressao.map((pedido) => (
+              <label key={pedido.id} className="flex items-start gap-3 border p-3">
+                <Checkbox
+                  checked={impressaoSelecionados.includes(pedido.id)}
+                  onCheckedChange={(checked) =>
+                    setImpressaoSelecionados((atuais) =>
+                      checked
+                        ? [...new Set([...atuais, pedido.id])]
+                        : atuais.filter((id) => id !== pedido.id),
+                    )
+                  }
                 />
-              )}
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Campo rotulo="Aluno">
-                <span className="font-medium">
-                  {pedidoDetalhe.aluno ?? 'Aluno'}
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{pedido.aluno}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {pedido.tipo_label} · Processo {pedido.numero_processo ?? 'a gerar'}
+                  </span>
                 </span>
-              </Campo>
-              <Campo rotulo="Pedido em">
-                {pedidoDetalhe.created_at ?? '—'}
-              </Campo>
-              {pedidoDetalhe.numero_registro_tutora && (
-                <Campo rotulo="Nº de registo">
-                  {pedidoDetalhe.numero_registro_tutora}
-                </Campo>
-              )}
-              {pedidoDetalhe.encaminhado_para_tutela && (
-                <Campo rotulo="Encaminhado à tutela em">
-                  {pedidoDetalhe.encaminhado_em}
-                </Campo>
-              )}
-              {pedidoDetalhe.data_levantamento && (
-                <Campo rotulo="Levantado em">
-                  {pedidoDetalhe.data_levantamento}
-                </Campo>
-              )}
-              <Campo rotulo="Motivo" className="sm:col-span-2">
-                {pedidoDetalhe.motivo ?? '—'}
-              </Campo>
-              {pedidoDetalhe.observacoes && (
-                <Campo rotulo="Observações" className="sm:col-span-2">
-                  {pedidoDetalhe.observacoes}
-                </Campo>
-              )}
-              {statusDetalhe === 'devolvido' &&
-                pedidoDetalhe.motivo_devolucao_tutela && (
-                  <Campo rotulo="Motivo da devolução" className="sm:col-span-2">
-                    <span className="text-orange-700">
-                      {pedidoDetalhe.motivo_devolucao_tutela}
-                    </span>
-                  </Campo>
-                )}
-            </div>
+              </label>
+            ))}
+          </div>
 
-            {(accoesDetalhe.length > 0 || pedidoDetalhe.pdf_url) && (
-              <div className="flex flex-wrap gap-2">
-                {accoesDetalhe.map((accao) => (
-                  <BotaoAccao
-                    key={accao.chave}
-                    accao={accao}
-                    completo
-                    aoClicar={fecharDetalhe}
-                  />
-                ))}
-
-                {pedidoDetalhe.pdf_url && (
-                  <Button asChild size="sm" variant="outline" className="gap-1">
-                    <a
-                      href={pedidoDetalhe.pdf_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <Download className="size-3.5" />
-                      Descarregar PDF emitido
-                    </a>
-                  </Button>
-                )}
-              </div>
-            )}
-          </DialogContent>
-        )}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setImpressaoAberta(false)}>Cancelar</Button>
+            <Button
+              disabled={impressaoSelecionados.length === 0}
+              onClick={() => {
+                imprimirSelecionados();
+                setImpressaoAberta(false);
+              }}
+            >
+              <Printer className="size-4" />
+              Imprimir seleccionados ({impressaoSelecionados.length})
+            </Button>
+          </div>
+        </DialogContent>
       </Dialog>
+
+      {pedidoDetalheActual && (
+        <PedidoDialog
+          pedido={pedidoDetalheActual}
+          onClose={fecharDetalhe}
+          estado={
+            <EstadoBadge status={statusDetalhe} rotuloEstado={rotuloEstado} />
+          }
+          nota={notaEstado(pedidoDetalheActual, statusDetalhe)}
+          passos={
+            statusDetalhe !== 'rejeitado' ? (
+              <SolicitacaoStatusSteps
+                status={statusDetalhe}
+                solicitacao={pedidoDetalheActual}
+                className="mt-2"
+              />
+            ) : null
+          }
+          className="sm:max-w-2xl"
+          extras={[
+            {
+              rotulo: 'Nº de registo',
+              valor: pedidoDetalheActual.numero_registro_tutora,
+            },
+            {
+              rotulo: 'Encaminhado à tutela em',
+              valor: pedidoDetalheActual.encaminhado_para_tutela
+                ? pedidoDetalheActual.encaminhado_em
+                : null,
+            },
+            {
+              rotulo: 'Levantado em',
+              valor: pedidoDetalheActual.data_levantamento,
+            },
+            {
+              rotulo: 'Motivo da devolução',
+              valor:
+                statusDetalhe === 'devolvido' &&
+                pedidoDetalheActual.motivo_devolucao_tutela ? (
+                  <span className="text-orange-700">
+                    {pedidoDetalheActual.motivo_devolucao_tutela}
+                  </span>
+                ) : null,
+              largo: true,
+            },
+          ]}
+        >
+          {accoesDetalhe.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {accoesDetalhe.map((accao) => (
+                <BotaoAccao
+                  key={accao.chave}
+                  accao={accao}
+                  completo
+                  aoClicar={fecharDetalhe}
+                />
+              ))}
+            </div>
+          )}
+        </PedidoDialog>
+      )}
     </div>
   );
 }

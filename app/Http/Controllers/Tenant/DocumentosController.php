@@ -327,6 +327,7 @@ class DocumentosController extends Controller
 
         $efeito = $request->input('efeito');
         $tipoDocumento = match ($documento->subtipo) {
+            'declaracao' => 'declaracao',
             'declaracao_sem_notas' => 'declaracao',
             default => $documento->subtipo,
         };
@@ -341,6 +342,7 @@ class DocumentosController extends Controller
 
         $prefixoFicheiro = match ($documento->subtipo) {
             'certificado' => 'Certificado',
+            'declaracao' => 'Declaracao_Sem_Notas',
             'declaracao_sem_notas' => 'Declaracao_Sem_Notas',
             'declaracao_com_notas' => 'Declaracao_Com_Notas',
             default => 'Documento',

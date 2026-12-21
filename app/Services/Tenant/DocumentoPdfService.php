@@ -13,6 +13,8 @@ use Symfony\Component\Process\Process;
 
 class DocumentoPdfService
 {
+    public const TIPOS_SUPORTADOS = ['certificado', 'declaracao', 'declaracao_com_notas'];
+
     public function __construct(
         private readonly DeclaracaoSemNotaService $declaracaoSemNotaService,
         private readonly DeclaracaoComNotaService $declaracaoComNotaService,
@@ -94,23 +96,6 @@ class DocumentoPdfService
         ?array $instituicaoEmissora,
         ?string $urlVerificacao,
     ): string {
-        $classe = $turma->cursoClasseTurno->cursoClasse->classe;
-
-        if (! $classe->emite_certificado) {
-            throw ValidationException::withMessages([
-                'documento' => 'Esta classe não está configurada para emissão de certificados.',
-            ]);
-        }
-
-        $dados = $this->certificadoService->calcular($aluno, $turma);
-        $disciplinas = array_merge([], ...array_values($dados['notas']));
-
-        if ($disciplinas === []) {
-            throw ValidationException::withMessages([
-                'documento' => 'O aluno não tem notas lançadas para gerar o certificado.',
-            ]);
-        }
-
         return $this->certificadoService->gerarPdf(
             $aluno,
             $turma,
@@ -180,6 +165,7 @@ class DocumentoPdfService
     private function converterDocxParaPdf(string $docx): string
     {
         $temporaryDirectory = sys_get_temp_dir().'/sge-documentos-'.Str::uuid();
+        $perfil = sys_get_temp_dir().'/lo-profile-'.Str::uuid();
 
         try {
             if (! mkdir($temporaryDirectory, 0700) && ! is_dir($temporaryDirectory)) {
@@ -187,16 +173,16 @@ class DocumentoPdfService
             }
 
             $pdf = $temporaryDirectory.'/'.pathinfo($docx, PATHINFO_FILENAME).'.pdf';
+
             $process = new Process([
                 '/usr/bin/soffice',
+                '-env:UserInstallation=file://'.$perfil,
                 '--headless',
-                '--convert-to',
-                'pdf',
-                '--outdir',
-                $temporaryDirectory,
+                '--convert-to', 'pdf',
+                '--outdir', $temporaryDirectory,
                 $docx,
-            ]);
-            $process->setTimeout(30);
+            ], null, ['HOME' => sys_get_temp_dir()]);
+            $process->setTimeout(90);
             $process->mustRun();
 
             if (! File::exists($pdf)) {
@@ -211,6 +197,8 @@ class DocumentoPdfService
 
             return $conteudo;
         } finally {
+            File::deleteDirectory($perfil);
+
             if (File::exists($docx) && ! File::delete($docx)) {
                 Log::warning('Não foi possível remover o DOCX temporário após a emissão.');
             }

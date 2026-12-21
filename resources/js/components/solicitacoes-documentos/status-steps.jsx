@@ -1,18 +1,29 @@
 import { Check } from 'lucide-react';
 import { solicitacaoDocumentoStatusLabels } from '@/utils/solicitacao-documento-status';
 
-const statusSteps = ['pendente', 'aprovado', 'pago', 'pronto', 'entregue'];
 const studentSteps = [
-  'pendente',
-  'aprovado',
-  'em_preparacao',
+  'aguarda_pagamento',
+  'aguarda_aprovacao',
+  'em_processamento',
   'pronto',
   'entregue',
 ];
+const statusSteps = studentSteps;
+const compactStatusLabels = {
+  aguarda_pagamento: 'Pagamento',
+  aguarda_aprovacao: 'Aprovação',
+  em_processamento: 'Preparação',
+  pronto_tutela: 'Tutela',
+  solicitado_tutela: 'Solicitado',
+  emitido: 'Emitido',
+  recebido_colegio: 'Recebido',
+  disponivel: 'Disponível',
+  pronto: 'Disponível',
+  entregue: 'Entregue',
+};
 const tutelaSteps = [
-  'pendente',
-  'aprovado',
-  'pago',
+  'aguarda_pagamento',
+  'aguarda_aprovacao',
   'pronto_tutela',
   'solicitado_tutela',
   'emitido',
@@ -20,6 +31,48 @@ const tutelaSteps = [
   'disponivel',
   'entregue',
 ];
+
+const stepEvents = {
+  aguarda_pagamento: [['solicitacao', 'pendente']],
+  aguarda_aprovacao: [['pagamento', 'pago']],
+  em_processamento: [['solicitacao', 'aprovado']],
+  pronto: [
+    ['emissao', 'pronto'],
+    ['emissao', 'emitido'],
+    ['tutela', 'disponivel'],
+  ],
+  pronto_tutela: [['pagamento', 'pago'], ['solicitacao', 'aprovado']],
+  solicitado_tutela: [['tutela', 'solicitado']],
+  emitido: [['tutela', 'emitido']],
+  recebido_colegio: [['tutela', 'recebido_colegio']],
+  disponivel: [['tutela', 'disponivel']],
+  entregue: [['levantamento', 'entregue']],
+};
+
+const legacyStepDates = {
+  aguarda_pagamento: 'created_at',
+  aguarda_aprovacao: 'data_pagamento_confirmado',
+  em_processamento: 'data_aprovacao',
+  pronto: 'data_pronto',
+  pronto_tutela: 'data_aprovacao',
+  solicitado_tutela: 'encaminhado_em',
+  emitido: 'data_emissao',
+  recebido_colegio: 'data_recebimento_colegio',
+  disponivel: 'data_pronto',
+  entregue: 'data_levantamento',
+};
+
+function dateForStep(step, solicitacao) {
+  const candidates = stepEvents[step] ?? [];
+  const events = solicitacao?.eventos ?? [];
+  const event = [...events].reverse().find((item) =>
+    candidates.some(
+      ([flow, state]) => item.fluxo === flow && item.estado === state,
+    ),
+  );
+
+  return event?.ocorrido_em ?? solicitacao?.[legacyStepDates[step]] ?? null;
+}
 
 export default function SolicitacaoStatusSteps({
   status,
@@ -49,6 +102,8 @@ export default function SolicitacaoStatusSteps({
       pendente: status !== 'pendente' || foiAprovado || foiPago,
       aprovado: foiAprovado,
       pago: foiPago,
+      aguarda_pagamento: foiPago || foiAprovado,
+      aguarda_aprovacao: foiAprovado,
       pronto_tutela: foiAprovado && foiPago,
       solicitado_tutela: [
         'solicitado',
@@ -74,19 +129,14 @@ export default function SolicitacaoStatusSteps({
   return (
     <ol
       aria-label="Etapas da solicitação"
-      className={`grid grid-cols-2 gap-3 ${
-        isStudent
-          ? 'sm:grid-cols-3'
-          : isTutela
-            ? 'sm:grid-cols-3 lg:grid-cols-5'
-            : 'sm:grid-cols-5'
-      } ${className}`}
+      className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${className}`}
     >
       {steps.map((step, index) => {
         const isComplete = isTutela
           ? completeTutelaStep(step)
           : index < currentStepIndex;
         const isCurrent = index === currentStepIndex;
+        const eventDate = dateForStep(step, solicitacao);
 
         return (
           <li
@@ -106,16 +156,25 @@ export default function SolicitacaoStatusSteps({
             >
               {isComplete ? <Check className="size-3.5" /> : index + 1}
             </span>
-            <span
-              className={`min-w-0 text-xs break-words ${
-                isCurrent
-                  ? 'font-semibold text-foreground'
-                  : isComplete
-                    ? 'text-foreground'
-                    : 'text-muted-foreground'
-              }`}
-            >
-              {solicitacaoDocumentoStatusLabels[step]}
+            <span className="min-w-0">
+              <span
+                aria-label={solicitacaoDocumentoStatusLabels[step]}
+                title={solicitacaoDocumentoStatusLabels[step]}
+                className={`block whitespace-nowrap text-xs ${
+                  isCurrent
+                    ? 'font-semibold text-foreground'
+                    : isComplete
+                      ? 'text-foreground'
+                      : 'text-muted-foreground'
+                }`}
+              >
+                {compactStatusLabels[step] ?? solicitacaoDocumentoStatusLabels[step]}
+              </span>
+              {eventDate && (
+                <span className="block whitespace-nowrap text-[10px] text-muted-foreground">
+                  {eventDate}
+                </span>
+              )}
             </span>
           </li>
         );

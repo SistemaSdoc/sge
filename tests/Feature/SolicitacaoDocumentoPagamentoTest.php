@@ -2,7 +2,6 @@
 
 use App\Actions\Tenant\Pagamento\GerarRecibo;
 use App\Models\Tenant\Aluno;
-use App\Models\Tenant\AnoLectivo;
 use App\Models\Tenant\Candidato;
 use App\Models\Tenant\Classe;
 use App\Models\Tenant\Curso;
@@ -27,9 +26,17 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 
-beforeEach(fn () => prepareSolicitacaoDocumentoTestTenant($this));
+beforeEach(function () {
+    /** @var \Tests\TestCase $test */
+    $test = $this;
+    prepareSolicitacaoDocumentoTestTenant($test);
+});
 
-afterEach(fn () => cleanupSolicitacaoDocumentoTestTenant($this));
+afterEach(function () {
+    /** @var \Tests\TestCase $test */
+    $test = $this;
+    cleanupSolicitacaoDocumentoTestTenant($test);
+});
 
 it('secretaria can mark a solicitacao as paid and student receives notification', function () {
     $colegio = Instituicao::create([
@@ -54,8 +61,21 @@ it('secretaria can mark a solicitacao as paid and student receives notification'
     $cursoClasse = CursoClasse::create(['curso_tutelado_id' => $cursoTutelado->id, 'classe_id' => $classe->id, 'nivel_ensino_id' => $nivel->id]);
     $turno = Turno::create(['nome' => 'Manhã']);
     $cursoClasseTurno = CursoClasseTurno::create(['turno_id' => $turno->id, 'curso_classe_id' => $cursoClasse->id]);
-    $anoLectivo = AnoLectivo::create(['nome' => '2025/2026', 'data_inicio' => now()->subYear(), 'data_fim' => now(), 'activo' => true, 'estado' => 'em_curso']);
-    $candidato = Candidato::create(['nome' => 'Cand', 'bi' => '000', 'numero_estudante' => Str::uuid(), 'telefone' => '000', 'email' => 'cand@example.com']);
+    $anoLectivo = createSolicitacaoDocumentoTestAnoLectivo();
+    $candidato = Candidato::create([
+        'nome' => 'Cand',
+        'bi' => '000',
+        'numero_estudante' => Str::uuid(),
+        'telefone' => '000',
+        'email' => 'cand@example.com',
+        'genero' => 'M',
+        'nacionalidade' => 'Angolana',
+        'naturalidade' => 'Luanda',
+        'filiacao' => 'Filiação de teste',
+        'data_nascimento' => '2000-01-01',
+        'municipio' => 'Luanda',
+        'morada' => 'Morada de teste',
+    ]);
     $inscricao = Inscricao::create(['curso_classe_turno_id' => $cursoClasseTurno->id, 'candidato_id' => $candidato->id, 'ano_lectivo_id' => $anoLectivo->id, 'status' => 'aprovado']);
 
     $aluno = Aluno::create([
@@ -123,8 +143,7 @@ it('institute can manually confirm payment for its own certificate request', fun
         'instituicao_emissora_id' => $instituto->id,
         'tipo_documento' => 'certificado',
         'motivo' => 'Pedido próprio do instituto',
-        'status' => 'aprovado',
-        'data_aprovacao' => now(),
+        'status' => 'pendente',
         'estado_pagamento' => 'pendente',
     ]);
 
@@ -226,19 +245,20 @@ it('allows a previously paid document fee to be used for a new request', functio
         'turno_id' => $turno->id,
         'curso_classe_id' => $cursoClasse->id,
     ]);
-    $anoLectivo = AnoLectivo::create([
-        'nome' => '2025/2026',
-        'data_inicio' => now()->subYear(),
-        'data_fim' => now(),
-        'activo' => true,
-        'estado' => 'em_curso',
-    ]);
+    $anoLectivo = createSolicitacaoDocumentoTestAnoLectivo();
     $candidato = Candidato::create([
         'nome' => 'Aluno Certificado',
         'bi' => '123456789AA001',
         'numero_estudante' => Str::uuid(),
         'telefone' => '999000111',
         'email' => 'candidato-certificado@example.com',
+        'genero' => 'M',
+        'nacionalidade' => 'Angolana',
+        'naturalidade' => 'Luanda',
+        'filiacao' => 'Filiação de teste',
+        'data_nascimento' => '2000-01-01',
+        'municipio' => 'Luanda',
+        'morada' => 'Morada de teste',
     ]);
     $inscricao = Inscricao::create([
         'curso_classe_turno_id' => $cursoClasseTurno->id,
@@ -257,6 +277,14 @@ it('allows a previously paid document fee to be used for a new request', functio
         'tipo' => 'documento',
         'valor' => 5000,
         'frequencia' => 'unico',
+        'ativo' => true,
+    ]);
+    $itemPropina = ItemPagavel::create([
+        'instituicao_id' => $colegio->id,
+        'nome' => 'Propina mensal',
+        'tipo' => 'financeiro',
+        'valor' => 10000,
+        'frequencia' => 'mensal',
         'ativo' => true,
     ]);
     Documento::create([
@@ -282,30 +310,91 @@ it('allows a previously paid document fee to be used for a new request', functio
     $secretaria->assignRole(Role::findOrCreate('Secretaria', 'tenant'));
     Notification::fake();
     $recibo = Mockery::mock(GerarRecibo::class);
-    $recibo->shouldReceive('handle')->twice()->andReturn('recibos/teste.pdf');
+    $recibo->shouldReceive('handle')->times(2)->andReturn('recibos/teste.pdf');
     app()->instance(GerarRecibo::class, $recibo);
 
+    $pendenciaMensal = fn (int $mes): array => [
+        'item_pagavel_id' => $itemPropina->id,
+        'nome' => $itemPropina->nome,
+        'frequencia' => 'mensal',
+        'mes' => $mes,
+        'ano' => now()->year,
+        'valor_base' => 10000,
+        'multa' => 1000,
+        'valor' => 11000,
+    ];
+    $pendenciasIniciais = [$pendenciaMensal(1), $pendenciaMensal(2)];
+
     $verificador = Mockery::mock(VerificadorPropinaService::class);
-    $verificador->shouldReceive('pendenciasDoAluno')->times(3)->andReturn([]);
+    $verificador->shouldReceive('pendenciasDoAluno')->twice()->andReturn($pendenciasIniciais, []);
+    $verificador->shouldReceive('valorComMulta')
+        ->twice()
+        ->with(
+            Mockery::on(fn (ItemPagavel $item) => $item->is($itemPropina)),
+            Mockery::type('int'),
+            now()->year,
+        )
+        ->andReturn(['valor_base' => 10000.0, 'multa' => 1000.0, 'valor' => 11000.0]);
     app()->instance(VerificadorPropinaService::class, $verificador);
 
     $notificador = Mockery::mock(PropinaNotificacaoService::class);
-    $notificador->shouldReceive('resolverSePropinaEmDia')->twice();
+    $notificador->shouldReceive('resolverSePropinaEmDia')->times(2);
     app()->instance(PropinaNotificacaoService::class, $notificador);
 
     $this->actingAs($secretaria, 'tenant')
-        ->post(route('tenant.dashboard.pagamentos.store'), [
+        ->get(route('tenant.dashboard.pagamentos.create', [
             'aluno_id' => $aluno->id,
-            'data_pagamento' => now()->toDateString(),
-            'metodo' => 'dinheiro',
-            'itens' => [[
+            'solicitacao_documento_id' => $solicitacao->id,
+            'retorno' => 'pedidos-documentos',
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/pagamentos/create')
+            ->where('itemPagavelInicialId', $itemPagavel->id)
+            ->where('solicitacaoDocumentoInicialId', $solicitacao->id)
+            ->where('temDividasPendentes', true)
+            ->where('pendenciasAluno.0.item_pagavel_id', $itemPropina->id)
+            ->where('pendenciasAluno.0.mes', 1)
+            ->where('pendenciasAluno.0.ano', now()->year)
+            ->has('pendenciasAluno', 2));
+
+    $dadosPagamento = [
+        'aluno_id' => $aluno->id,
+        'data_pagamento' => now()->toDateString(),
+        'metodo' => 'dinheiro',
+        'voltar_para_pedidos_documentos' => true,
+        'solicitacao_documento_id' => $solicitacao->id,
+        'itens' => [
+            [
+                'item_pagavel_id' => $itemPropina->id,
+                'ano' => now()->year,
+                'meses' => [1, 2],
+            ],
+            [
                 'item_pagavel_id' => $itemPagavel->id,
                 'ano' => now()->year,
-            ]],
-        ])
-        ->assertRedirect(route('tenant.dashboard.pagamentos.index'));
+            ],
+        ],
+    ];
 
-    $pagamentoId = DB::table('pagamentos')->value('id');
+    $this->actingAs($secretaria, 'tenant')
+        ->post(route('tenant.dashboard.pagamentos.store'), $dadosPagamento)
+        ->assertRedirect(route('tenant.dashboard.solicitacoes-documentos.colegio.index'));
+
+    $this->assertDatabaseHas('pagamento_itens', [
+        'item_pagavel_id' => $itemPropina->id,
+        'mes' => 1,
+        'valor' => 11000,
+    ]);
+    $this->assertDatabaseHas('pagamento_itens', [
+        'item_pagavel_id' => $itemPropina->id,
+        'mes' => 2,
+        'valor' => 11000,
+    ]);
+
+    $pagamentoId = DB::table('pagamento_itens')
+        ->where('solicitacao_documento_id', $solicitacao->id)
+        ->value('pagamento_id');
 
     $this->assertDatabaseHas('pagamento_itens', [
         'pagamento_id' => $pagamentoId,
@@ -323,7 +412,7 @@ it('allows a previously paid document fee to be used for a new request', functio
         'decisao' => 'aprovado',
     ])->assertRedirect();
 
-    expect($solicitacao->fresh()->fluxo_status)->toBe('pronto_tutela');
+    expect($solicitacao->fresh()->fluxo_status)->toBe('pago');
 
     $solicitacao->forceFill([
         'status' => SolicitacaoDocumento::STATUS_ENTREGUE,
@@ -341,10 +430,19 @@ it('allows a previously paid document fee to be used for a new request', functio
         'estado_pagamento' => 'pendente',
     ]);
 
-    $this->get(route('tenant.dashboard.pagamentos.create', ['aluno_id' => $aluno->id]))
+    $this->get(route('tenant.dashboard.pagamentos.create', [
+        'aluno_id' => $aluno->id,
+        'solicitacao_documento_id' => $segundaSolicitacao->id,
+        'retorno' => 'pedidos-documentos',
+    ]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('tenant/pagamentos/create')
+            ->where('alunoInicialId', $aluno->id)
+            ->where('itemPagavelInicialId', $itemPagavel->id)
+            ->where('solicitacaoDocumentoInicialId', $segundaSolicitacao->id)
+            ->where('temDividasPendentes', false)
+            ->where('voltarParaPedidosDocumento', true)
             ->where('itensPagaveis.0.tipo', 'documento')
             ->where('itensPagaveis.0.tem_solicitacao_documento_pendente', true)
             ->where('paidRecord.'.$itemPagavel->id, [0]));
@@ -353,11 +451,13 @@ it('allows a previously paid document fee to be used for a new request', functio
         'aluno_id' => $aluno->id,
         'data_pagamento' => now()->toDateString(),
         'metodo' => 'dinheiro',
+        'voltar_para_pedidos_documentos' => true,
+        'solicitacao_documento_id' => $segundaSolicitacao->id,
         'itens' => [[
             'item_pagavel_id' => $itemPagavel->id,
             'ano' => now()->year,
         ]],
-    ])->assertRedirect(route('tenant.dashboard.pagamentos.index'));
+    ])->assertRedirect(route('tenant.dashboard.solicitacoes-documentos.colegio.index'));
 
     $this->assertDatabaseHas('pagamento_itens', [
         'item_pagavel_id' => $itemPagavel->id,
@@ -388,8 +488,21 @@ it('blocks creating a second active request for the same document type', functio
     $cursoClasse = CursoClasse::create(['curso_tutelado_id' => $cursoTutelado->id, 'classe_id' => $classe->id, 'nivel_ensino_id' => $nivel->id]);
     $turno = Turno::create(['nome' => 'Manhã']);
     $cursoClasseTurno = CursoClasseTurno::create(['turno_id' => $turno->id, 'curso_classe_id' => $cursoClasse->id]);
-    $anoLectivo = AnoLectivo::create(['nome' => '2025/2026', 'data_inicio' => now()->subYear(), 'data_fim' => now(), 'activo' => true, 'estado' => 'em_curso']);
-    $candidato = Candidato::create(['nome' => 'Cand Dup', 'bi' => '999', 'numero_estudante' => Str::uuid(), 'telefone' => '999', 'email' => 'cand-dup@example.com']);
+    $anoLectivo = createSolicitacaoDocumentoTestAnoLectivo();
+    $candidato = Candidato::create([
+        'nome' => 'Cand Dup',
+        'bi' => '999',
+        'numero_estudante' => Str::uuid(),
+        'telefone' => '999',
+        'email' => 'cand-dup@example.com',
+        'genero' => 'M',
+        'nacionalidade' => 'Angolana',
+        'naturalidade' => 'Luanda',
+        'filiacao' => 'Filiação de teste',
+        'data_nascimento' => '2000-01-01',
+        'municipio' => 'Luanda',
+        'morada' => 'Morada de teste',
+    ]);
     $inscricao = Inscricao::create(['curso_classe_turno_id' => $cursoClasseTurno->id, 'candidato_id' => $candidato->id, 'ano_lectivo_id' => $anoLectivo->id, 'status' => 'aprovado']);
 
     $aluno = Aluno::create([
@@ -418,6 +531,7 @@ it('blocks creating a second active request for the same document type', functio
             'observacoes' => 'Pedido duplicado',
         ]);
 
-    $response->assertSessionHasErrors(['tipo_documento']);
+    $response->assertRedirect(route('tenant.dashboard.solicitacoes-documentos.index'))
+        ->assertSessionHas('info', 'Este pedido já foi registado. Consulte a lista dos seus pedidos.');
     expect($aluno->solicitacoesDocumentos()->where('tipo_documento', 'declaracao')->whereNotIn('status', ['entregue', 'rejeitado'])->count())->toBe(1);
 });

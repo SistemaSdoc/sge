@@ -48,9 +48,9 @@ export function DocumentoTable({ documentos, classes = [] }) {
     <>
       <Card className="gap-0 pb-0">
         <CardHeader className="border-b">
-          <CardTitle>Outros documentos</CardTitle>
+          <CardTitle>Declarações</CardTitle>
           <CardDescription>
-            Declarações e outros documentos disponíveis para emissão
+            Consulte e emita declarações académicas para os alunos
           </CardDescription>
         </CardHeader>
 

@@ -1,7 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import LancamentosTable from './components/create/lancamentos-table';
 import { store } from '@/actions/App/Http/Controllers/Tenant/NotaDisciplinaController';
-import { usePagination } from '@/hooks/use-pagination';
 import { usePage } from '@inertiajs/react';
 import { Header } from './components/create/lancamentos-header';
 
@@ -15,7 +14,6 @@ export default function Create({
   can,
 }) {
   const { data } = usePage().props;
-  const alunosPagination = usePagination('alunos');
 
   const params = {
     instituicao,
@@ -74,11 +72,6 @@ export default function Create({
         can={can}
         periodosLancados={data?.periodos_lancados ?? {}}
         periodosDisponiveis={data?.periodos_disponiveis ?? {}}
-        pagination={{
-          current_page: data.alunos.current_page,
-          last_page: data.alunos.last_page,
-        }}
-        onPageChange={alunosPagination.handlePageChange}
         pautaStatus={data?.pauta_status ?? {}}
         dentroDoPrazo={data?.dentro_do_prazo ?? {}}
         onSubmit={handleSubmit}

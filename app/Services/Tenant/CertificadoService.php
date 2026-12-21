@@ -5,11 +5,14 @@ namespace App\Services\Tenant;
 use App\Helpers\BrowsershotHelper;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\ElementoGrupoPap;
+use App\Models\Tenant\Nota;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Writer\PngWriter;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Spatie\Browsershot\Browsershot;
 
 class CertificadoService
@@ -94,18 +97,7 @@ class CertificadoService
             ? round(($somaMedias / $totalDisciplinas) * 2) / 2
             : null;
 
-        $elementoPap = ElementoGrupoPap::whereHas(
-            'grupoPap',
-            fn ($q) => $q->whereIn('turma_id', $turmasDoAluno)
-        )->where('aluno_id', $aluno->id)->first();
-
-        $notaPap = $elementoPap?->nota_individual
-            ?? $elementoPap?->grupoPap?->nota_final
-            ?? null;
-
-        if ($notaPap !== null) {
-            $notaPap = round((float) $notaPap * 2) / 2;
-        }
+        $notaPap = $this->notaPap($aluno, $turmasDoAluno);
 
         $classificacaoFinal = null;
         if ($mediaPC !== null && $notaPap !== null && $notaEcs !== null) {
@@ -125,6 +117,105 @@ class CertificadoService
         ];
     }
 
+    public function motivoBloqueioEmissao(Aluno $aluno, Turma $turma): ?string
+    {
+        $turma->loadMissing([
+            'cursoClasseTurno.cursoClasse.classe',
+            'cursoClasseTurno.cursoClasse.cursoTutelado.cursoClasses.classe',
+        ]);
+        $cursoClasse = $turma->cursoClasseTurno?->cursoClasse;
+        $classe = $cursoClasse?->classe;
+
+        if (! $classe?->emite_certificado) {
+            return 'A turma seleccionada não está configurada para emitir certificados.';
+        }
+
+        $ultimaOrdem = $cursoClasse->cursoTutelado?->cursoClasses
+            ->pluck('classe.ordem')
+            ->filter()
+            ->map(fn ($ordem) => (int) $ordem)
+            ->max();
+
+        if ($ultimaOrdem === null || (int) $classe->ordem !== $ultimaOrdem) {
+            return 'O certificado só pode ser emitido para a classe final do curso.';
+        }
+
+        $matriculas = TurmaAluno::query()
+            ->where('aluno_id', $aluno->getKey())
+            ->get(['id', 'turma_id']);
+
+        if ($matriculas->isEmpty() || ! $matriculas->contains('turma_id', $turma->getKey())) {
+            return 'O aluno não está associado à turma seleccionada para o certificado.';
+        }
+
+        $turmaIds = $matriculas->pluck('turma_id')->unique();
+        $disciplinasPorTurma = TurmaDisciplinaProfessor::query()
+            ->whereIn('turma_id', $turmaIds)
+            ->get(['id', 'turma_id', 'classe_turno_disciplina_id'])
+            ->groupBy('turma_id');
+        $notasFinaisPorMatricula = Nota::query()
+            ->whereIn('turma_aluno_id', $matriculas->pluck('id'))
+            ->whereNotNull('media_final')
+            ->get(['turma_aluno_id', 'turma_disciplina_professor_id'])
+            ->groupBy('turma_aluno_id')
+            ->map(fn (Collection $notas) => $notas
+                ->pluck('turma_disciplina_professor_id')
+                ->unique());
+
+        foreach ($matriculas as $matricula) {
+            $atribuicoesDaTurma = $disciplinasPorTurma->get($matricula->turma_id, collect());
+            $atribuicoesComNotaFinal = $notasFinaisPorMatricula
+                ->get($matricula->getKey(), collect());
+            $disciplinasObrigatorias = $atribuicoesDaTurma
+                ->pluck('classe_turno_disciplina_id')
+                ->unique();
+            $disciplinasComNotaFinal = $atribuicoesDaTurma
+                ->filter(fn (TurmaDisciplinaProfessor $atribuicao) => $atribuicoesComNotaFinal->contains($atribuicao->getKey()))
+                ->pluck('classe_turno_disciplina_id')
+                ->unique();
+
+            if (
+                $disciplinasObrigatorias->isEmpty()
+                || $disciplinasObrigatorias->diff($disciplinasComNotaFinal)->isNotEmpty()
+            ) {
+                return 'Todas as notas finais de todas as classes do aluno devem estar lançadas antes de emitir o certificado.';
+            }
+        }
+
+        if ($this->notaPap($aluno, $turmaIds) === null) {
+            return 'A nota final da PAP deve estar lançada antes de emitir o certificado.';
+        }
+
+        return null;
+    }
+
+    private function notaPap(Aluno $aluno, Collection $turmaIds): ?float
+    {
+        $elementoPap = ElementoGrupoPap::query()
+            ->whereHas('grupoPap', fn ($query) => $query->whereIn('turma_id', $turmaIds))
+            ->where('aluno_id', $aluno->getKey())
+            ->where(function ($query): void {
+                $query->whereNotNull('nota_individual')
+                    ->orWhereHas('grupoPap', fn ($query) => $query->whereNotNull('nota_final'));
+            })
+            ->with('grupoPap:id,turma_id,nota_final')
+            ->first();
+        $notaPap = $elementoPap?->nota_individual ?? $elementoPap?->grupoPap?->nota_final;
+
+        return $notaPap === null
+            ? null
+            : round((float) $notaPap * 2) / 2;
+    }
+
+    public function validarEmissao(Aluno $aluno, Turma $turma): void
+    {
+        $motivoBloqueio = $this->motivoBloqueioEmissao($aluno, $turma);
+
+        if ($motivoBloqueio !== null) {
+            throw ValidationException::withMessages(['documento' => $motivoBloqueio]);
+        }
+    }
+
     // ─── Gera PDF e devolve os bytes ──────────────────────────────────────────
     /**
      * @param  array<string, mixed>|null  $instituicaoEmissora
@@ -135,6 +226,8 @@ class CertificadoService
         ?array $instituicaoEmissora = null,
         ?string $urlVerificacao = null,
     ): string {
+        $this->validarEmissao($aluno, $turma);
+
         $aluno->load([
             'inscricao.candidato',
             'inscricao.anoLectivo',

@@ -3,8 +3,8 @@ import { Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { EmptyState } from '@/components/empty-state';
-import RequestHistoryDrawer from '@/components/RequestHistoryDrawer';
 import DocumentosHeader from '@/components/solicitacoes-documentos/header';
+import PedidoDialog from '@/components/solicitacoes-documentos/pedido-dialog';
 import TablePagination from '@/components/table-pagination';
 import { TableSearch } from '@/components/table-search';
 import { Button } from '@/components/ui/button';
@@ -15,13 +15,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -142,20 +135,10 @@ function Passos({ estado }) {
   );
 }
 
-function Campo({ rotulo, children, className = '' }) {
-  return (
-    <div className={className}>
-      <p className="text-xs text-muted-foreground">{rotulo}</p>
-      <div className="mt-0.5 text-sm wrap-break-word">{children}</div>
-    </div>
-  );
-}
-
 export default function TutelaSolicitacoesDocumentosPage() {
   const {
     solicitacoes_tuteladas = [],
     cursos_tutelados_filtro = [],
-    ver = null,
     navegacao_documentos = [],
   } = usePage().props;
 
@@ -267,18 +250,13 @@ export default function TutelaSolicitacoesDocumentosPage() {
       />
 
       <Card className="gap-0">
-        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b">
+        <CardHeader className="flex flex-col gap-1 border-b">
           <div className="flex flex-col gap-1">
             <CardTitle>Pedidos dos colégios</CardTitle>
             <CardDescription>
               Documentos pedidos pelos colégios tutelados ao instituto.
             </CardDescription>
           </div>
-
-          <RequestHistoryDrawer
-            viewType="received"
-            items={ver === 'historico' ? solicitacoes_tuteladas : undefined}
-          />
         </CardHeader>
 
         <CardContent className="p-0!">
@@ -459,91 +437,46 @@ export default function TutelaSolicitacoesDocumentosPage() {
         </CardContent>
       </Card>
 
-      <Dialog
-        open={Boolean(pedidoDetalhe)}
-        onOpenChange={(aberto) => {
-          if (!aberto) {
-            setPedidoDetalhe(null);
-          }
-        }}
-      >
-        {pedidoDetalhe && (
-          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
-            <DialogHeader>
-              <DialogTitle>{pedidoDetalhe.tipo_label}</DialogTitle>
-              <DialogDescription>
-                Pedido de {pedidoDetalhe.aluno ?? 'aluno'} · processo{' '}
-                {pedidoDetalhe.numero_processo ?? 'a gerar'}
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3 border bg-muted/30 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Estado estado={estadoDetalhe} />
-                <span className="text-xs text-muted-foreground">
-                  {ESTADOS[estadoDetalhe].mensagem}
-                </span>
-              </div>
-              <Passos estado={estadoDetalhe} />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Campo rotulo="Aluno">
-                <span className="font-medium">
-                  {pedidoDetalhe.aluno ?? 'Aluno'}
-                </span>
-                {pedidoDetalhe.numero_estudante && (
-                  <span className="text-muted-foreground">
-                    {' '}
-                    · {pedidoDetalhe.numero_estudante}
-                  </span>
-                )}
-              </Campo>
-              <Campo rotulo="Colégio">
-                {pedidoDetalhe.origem ?? 'Própria instituição'}
-              </Campo>
-              <Campo rotulo="Curso">{nomeCurso(pedidoDetalhe)}</Campo>
-              <Campo rotulo="Pedido em">
-                {pedidoDetalhe.created_at ?? '—'}
-              </Campo>
-              {pedidoDetalhe.data_emissao && (
-                <Campo rotulo="Emitido em">{pedidoDetalhe.data_emissao}</Campo>
-              )}
-              <Campo rotulo="Motivo" className="sm:col-span-2">
-                {pedidoDetalhe.motivo ?? '—'}
-              </Campo>
-              {pedidoDetalhe.observacoes && (
-                <Campo rotulo="Observações" className="sm:col-span-2">
-                  {pedidoDetalhe.observacoes}
-                </Campo>
-              )}
-              {pedidoDetalhe.motivo_devolucao_tutela && (
-                <Campo rotulo="Motivo da devolução" className="sm:col-span-2">
-                  {pedidoDetalhe.motivo_devolucao_tutela}
-                </Campo>
-              )}
-            </div>
-
-            {pedidoDetalhe.pdf_url && (
-              <Button
-                asChild
-                size="sm"
-                variant="outline"
-                className="w-fit gap-1"
+      {pedidoDetalhe && (
+        <PedidoDialog
+          pedido={pedidoDetalhe}
+          onClose={() => setPedidoDetalhe(null)}
+          estado={<Estado estado={estadoDetalhe} />}
+          nota={ESTADOS[estadoDetalhe].mensagem}
+          passos={<Passos estado={estadoDetalhe} />}
+          instituicao={pedidoDetalhe.origem ?? 'Própria instituição'}
+          instituicaoLabel="Colégio"
+          curso={nomeCurso(pedidoDetalhe)}
+          mostrarCursoVazio
+          className="sm:max-w-xl"
+          extras={[
+            { rotulo: 'Emitido em', valor: pedidoDetalhe.data_emissao },
+            {
+              rotulo: 'Motivo da devolução',
+              valor: pedidoDetalhe.motivo_devolucao_tutela,
+              largo: true,
+            },
+          ]}
+        >
+          {pedidoDetalhe.pdf_url && (
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="w-fit gap-1"
+            >
+              <a
+                href={pedidoDetalhe.pdf_url}
+                target="_blank"
+                rel="noreferrer"
               >
-                <a
-                  href={pedidoDetalhe.pdf_url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Download className="size-3.5" />
-                  Descarregar PDF
-                </a>
-              </Button>
-            )}
-          </DialogContent>
-        )}
-      </Dialog>
+                <Download className="size-3.5" />
+                Descarregar PDF
+              </a>
+            </Button>
+          )}
+        </PedidoDialog>
+      )}
     </div>
   );
 }

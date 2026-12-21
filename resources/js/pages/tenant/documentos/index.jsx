@@ -15,7 +15,7 @@ import { DocumentoTable } from './components/documento-table';
 
 const TIPOS = [
   { value: 'certificados', label: 'Certificados' },
-  { value: 'outros', label: 'Outros documentos' },
+  { value: 'outros', label: 'Declarações' },
 ];
 
 export default function Index() {

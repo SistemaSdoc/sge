@@ -37,7 +37,6 @@ import { EmptyState } from '@/components/empty-state';
 import { mediaTrimestral } from '@/utils/media-trimestral';
 import { verificarSituacao } from '@/utils/verificar-situacao';
 import { useNotasLocais } from '@/hooks/use-notas-locais';
-import TablePagination from '@/components/table-pagination';
 import {
   Dialog,
   DialogContent,
@@ -57,8 +56,6 @@ export default function LancamentosTable({
   params,
   periodosLancados = {},
   periodosDisponiveis = {},
-  pagination = {},
-  onPageChange,
   pautaStatus = {},
   dentroDoPrazo = {},
   can,
@@ -626,7 +623,6 @@ export default function LancamentosTable({
             </Table>
           )}
         </CardContent>
-        <TablePagination pagination={pagination} onPageChange={onPageChange} />
       </Card>
     </>
   );

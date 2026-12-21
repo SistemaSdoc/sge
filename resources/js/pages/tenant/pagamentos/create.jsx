@@ -6,6 +6,12 @@ export default function Create({
   itensPagaveis,
   paidRecord,
   pendenciasComMulta,
+  pendenciasAluno,
+  temDividasPendentes,
+  alunoInicialId,
+  itemPagavelInicialId,
+  solicitacaoDocumentoInicialId,
+  voltarParaPedidosDocumento,
 }) {
   return (
     <>
@@ -16,6 +22,12 @@ export default function Create({
         itensPagaveis={itensPagaveis}
         paidRecord={paidRecord}
         pendenciasComMulta={pendenciasComMulta}
+        pendenciasAluno={pendenciasAluno}
+        temDividasPendentes={temDividasPendentes}
+        alunoInicialId={alunoInicialId}
+        itemPagavelInicialId={itemPagavelInicialId}
+        solicitacaoDocumentoInicialId={solicitacaoDocumentoInicialId}
+        voltarParaPedidosDocumento={voltarParaPedidosDocumento}
       />
     </>
   );

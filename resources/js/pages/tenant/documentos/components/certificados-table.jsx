@@ -51,7 +51,8 @@ export function CertificadosTable({
 }) {
   const [pesquisa, setPesquisa] = useState(filtros.pesquisa ?? '');
   const [selecionados, setSelecionados] = useState([]);
-  const [processando, setProcessando] = useState(false);
+  const [acaoEmCurso, setAcaoEmCurso] = useState(null);
+  const processando = acaoEmCurso !== null;
 
   const linhas = certificados?.data ?? [];
   const idsPagina = useMemo(() => linhas.map((linha) => linha.id), [linhas]);
@@ -114,6 +115,7 @@ export function CertificadosTable({
     ids,
     tab = filtros.tab ?? 'por_emitir',
     todos = false,
+    acao = 'seleccionados',
   ) {
     if ((!todos && ids.length === 0) || processando) {
       return;
@@ -128,7 +130,7 @@ export function CertificadosTable({
       return;
     }
 
-    setProcessando(true);
+    setAcaoEmCurso(acao);
 
     try {
       const resposta = await fetch(exportarCertificados.url(), {
@@ -220,16 +222,11 @@ export function CertificadosTable({
           : 'Ocorreu um erro ao preparar os ficheiros.',
       );
     } finally {
-      setProcessando(false);
+      setAcaoEmCurso(null);
     }
   }
 
   const emitidos = filtros.tab === 'emitidos';
-  const icone = processando ? (
-    <LoaderCircle className="animate-spin" aria-hidden="true" />
-  ) : (
-    <Download aria-hidden="true" />
-  );
 
   return (
     <>
@@ -317,20 +314,37 @@ export function CertificadosTable({
                   size="sm"
                   variant="outline"
                   disabled={processando}
-                  onClick={() => descarregar([], 'por_emitir', true)}
+                  onClick={() => descarregar([], 'por_emitir', true, 'todos')}
                 >
-                  {icone}
-                  {`Emitir todos (${certificados.total})`}
+                  {acaoEmCurso === 'todos' ? (
+                    <LoaderCircle className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download aria-hidden="true" />
+                  )}
+                  {acaoEmCurso === 'todos'
+                    ? 'A preparar…'
+                    : `Emitir todos (${certificados.total})`}
                 </Button>
               )}
               <Button
                 type="button"
                 size="sm"
                 disabled={selecionados.length === 0 || processando}
-                onClick={() => descarregar(selecionados)}
+                onClick={() =>
+                  descarregar(
+                    selecionados,
+                    filtros.tab ?? 'por_emitir',
+                    false,
+                    'seleccionados',
+                  )
+                }
               >
-                {icone}
-                {processando
+                {acaoEmCurso === 'seleccionados' ? (
+                  <LoaderCircle className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download aria-hidden="true" />
+                )}
+                {acaoEmCurso === 'seleccionados'
                   ? 'A preparar…'
                   : `Emitir seleccionados (${selecionados.length})`}
               </Button>
@@ -393,71 +407,92 @@ export function CertificadosTable({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {linhas.map((linha) => (
-                <TableRow key={linha.id}>
-                  {canEmitir && !emitidos && (
-                    <TableCell className="px-4">
-                      <Checkbox
-                        checked={selecionados.includes(linha.id)}
-                        onCheckedChange={(checked) =>
-                          alternarSelecao(linha.id, checked)
-                        }
-                        aria-label={`Seleccionar certificado de ${linha.nome}`}
-                        disabled={processando}
-                      />
-                    </TableCell>
-                  )}
-                  <TableCell className="px-4">
-                    <p className="font-medium">{linha.nome}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {linha.matricula
-                        ? `Matrícula ${linha.matricula}`
-                        : 'Sem matrícula'}
-                    </p>
-                  </TableCell>
-                  <TableCell>
-                    <p>{linha.curso}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {linha.classe} · Turma {linha.turma}
-                    </p>
-                  </TableCell>
-                  <TableCell>{linha.numero_processo ?? '—'}</TableCell>
-                  <TableCell>
-                    {emitidos ? (
-                      <>
-                        <Badge className="rounded-sm border-transparent bg-green-50 px-2 font-normal text-green-700">
-                          Emitido
-                        </Badge>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {linha.data_emissao ?? '—'}
-                          {linha.emitido_por ? ` · ${linha.emitido_por}` : ''}
-                        </p>
-                      </>
-                    ) : (
-                      <Badge className="rounded-sm border-transparent bg-amber-50 px-2 font-normal text-amber-700">
-                        Por emitir
-                      </Badge>
+              {linhas.map((linha) => {
+                const acaoLinha = `linha:${linha.id}`;
+                const linhaEmCurso = acaoEmCurso === acaoLinha;
+
+                return (
+                  <TableRow key={linha.id}>
+                    {canEmitir && !emitidos && (
+                      <TableCell className="px-4">
+                        <Checkbox
+                          checked={selecionados.includes(linha.id)}
+                          onCheckedChange={(checked) =>
+                            alternarSelecao(linha.id, checked)
+                          }
+                          aria-label={`Seleccionar certificado de ${linha.nome}`}
+                          disabled={processando}
+                        />
+                      </TableCell>
                     )}
-                  </TableCell>
-                  <TableCell className="px-4 text-right">
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      className="text-[10px]"
-                      onClick={() => descarregar([linha.id])}
-                      disabled={!canEmitir || processando}
-                    >
+                    <TableCell className="px-4">
+                      <p className="font-medium">{linha.nome}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {linha.matricula
+                          ? `Matrícula ${linha.matricula}`
+                          : 'Sem matrícula'}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <p>{linha.curso}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {linha.classe} · Turma {linha.turma}
+                      </p>
+                    </TableCell>
+                    <TableCell>{linha.numero_processo ?? '—'}</TableCell>
+                    <TableCell>
                       {emitidos ? (
-                        <Download aria-hidden="true" />
+                        <>
+                          <Badge className="rounded-sm border-transparent bg-green-50 px-2 font-normal text-green-700">
+                            Emitido
+                          </Badge>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {linha.data_emissao ?? '—'}
+                            {linha.emitido_por ? ` · ${linha.emitido_por}` : ''}
+                          </p>
+                        </>
                       ) : (
-                        <Check aria-hidden="true" />
+                        <Badge className="rounded-sm border-transparent bg-amber-50 px-2 font-normal text-amber-700">
+                          Por emitir
+                        </Badge>
                       )}
-                      {emitidos ? 'Descarregar' : 'Emitir'}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
+                    </TableCell>
+                    <TableCell className="px-4 text-right">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        className="text-[10px]"
+                        onClick={() =>
+                          descarregar(
+                            [linha.id],
+                            filtros.tab ?? 'por_emitir',
+                            false,
+                            acaoLinha,
+                          )
+                        }
+                        disabled={!canEmitir || processando}
+                      >
+                        {linhaEmCurso ? (
+                          <LoaderCircle
+                            className="animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : emitidos ? (
+                          <Download aria-hidden="true" />
+                        ) : (
+                          <Check aria-hidden="true" />
+                        )}
+                        {linhaEmCurso
+                          ? 'A preparar…'
+                          : emitidos
+                            ? 'Descarregar'
+                            : 'Emitir'}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}

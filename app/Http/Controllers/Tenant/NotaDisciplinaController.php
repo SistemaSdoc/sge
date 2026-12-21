@@ -230,9 +230,9 @@ class NotaDisciplinaController extends Controller
             })
             ->orderBy('candidatos.nome')
             ->orderBy('turma_aluno.id')
-            ->paginate(20, ['*'], 'page_alunos');
+            ->get();
 
-        $alunosMapeados = $turmaAlunos->getCollection()->map(fn ($ta) => [
+        $alunosMapeados = $turmaAlunos->map(fn ($ta) => [
             'turma_aluno_id' => $ta->id,
             'aluno_id' => $ta->aluno->id,
             'nome' => $ta->aluno->inscricao?->candidato?->nome,
@@ -301,9 +301,6 @@ class NotaDisciplinaController extends Controller
                 ],
                 'alunos' => [
                     'data' => $alunosMapeados,
-                    'current_page' => $turmaAlunos->currentPage(),
-                    'last_page' => $turmaAlunos->lastPage(),
-                    'from' => $turmaAlunos->firstItem(),
                 ],
                 'periodos_lancados' => $periodosLancados,
                 'periodos_disponiveis' => $periodosDisponiveis,

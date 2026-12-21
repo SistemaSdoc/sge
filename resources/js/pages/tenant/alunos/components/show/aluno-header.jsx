@@ -92,7 +92,6 @@ export function AlunoHeader({ aluno }) {
                       router.visit(`/dashboard/alunos/${aluno.id}/edit`)
                     }
                   >
-                    <Pencil className="mr-2 size-4" />
                     Editar
                   </DropdownMenuItem>
                 )}

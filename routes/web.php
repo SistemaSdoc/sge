@@ -10,6 +10,7 @@ use App\Http\Controllers\Central\CursoController;
 use App\Http\Controllers\Central\DashboardController;
 use App\Http\Controllers\Central\DisciplinaController;
 use App\Http\Controllers\Central\TenantController;
+use App\Http\Controllers\Central\TipoDocumentoController;
 use App\Http\Controllers\Central\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -149,6 +150,10 @@ foreach (config('tenancy.central_domains') as $domain) {
                 Route::post('disciplinas/{disciplina}/restore', [DisciplinaController::class, 'restore'])
                     ->withTrashed()
                     ->name('disciplinas.restore');
+
+                Route::resource('tipos-documentos', TipoDocumentoController::class)
+                    ->parameters(['tipos-documentos' => 'tipoDocumento'])
+                    ->only(['index', 'create', 'store', 'edit', 'update']);
 
                 /*
                 |--------------------------------------------------------------------------

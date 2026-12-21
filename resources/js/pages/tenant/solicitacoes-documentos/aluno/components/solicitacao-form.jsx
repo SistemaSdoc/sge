@@ -2,7 +2,6 @@ import { useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { store } from '@/actions/App/Http/Controllers/Tenant/SolicitacaoDocumentoController';
-import AlertError from '@/components/alert-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,10 +37,15 @@ export default function SolicitacaoForm({
     motivo: '',
     observacoes: '',
   });
-  const [errors, setErrors] = useState([]);
+  const [bloqueiosAoAbrir] = useState(bloqueiosTipo);
   const tipoBloqueado = form.data.tipo_documento
-    ? bloqueiosTipo[form.data.tipo_documento]
+    ? bloqueiosAoAbrir[form.data.tipo_documento]
     : null;
+  const bloqueioSemClasseDisponivel =
+    form.data.tipo_documento === 'declaracao_com_notas' &&
+    classesDisponiveis.length === 0
+      ? bloqueiosAoAbrir.declaracao_com_notas
+      : null;
 
   const submit = (event) => {
     event.preventDefault();
@@ -49,35 +53,20 @@ export default function SolicitacaoForm({
       preserveScroll: true,
       onSuccess: () => {
         form.reset();
-        setErrors([]);
+        form.clearErrors();
         onSuccess?.();
-      },
-      onError: (err) => {
-        const messages = Object.values(err || {})
-          .flat()
-          .map((message) => String(message));
-        setErrors(
-          messages.length
-            ? messages
-            : ['Ocorreu um erro ao submeter o pedido.'],
-        );
       },
     });
   };
 
   return (
     <form className="space-y-4" onSubmit={submit}>
-      {errors.length > 0 && (
-        <AlertError errors={errors} title="Erro ao submeter pedido" />
-      )}
-
       <div className="space-y-2">
         <Label htmlFor="tipo-documento">Tipo de documento</Label>
         <Select
           value={form.data.tipo_documento}
           onValueChange={(value) => {
             form.clearErrors();
-            setErrors([]);
             form.setData('tipo_documento', value);
             if (value === 'declaracao_com_notas') {
               form.setData('classe_id', '');
@@ -105,7 +94,10 @@ export default function SolicitacaoForm({
             </SelectGroup>
           </SelectContent>
         </Select>
-        {tipoBloqueado && (
+        {form.errors.tipo_documento && (
+          <p className="text-xs text-red-600">{form.errors.tipo_documento}</p>
+        )}
+        {tipoBloqueado && !bloqueioSemClasseDisponivel && (
           <p className="text-sm text-red-600">{tipoBloqueado.mensagem}</p>
         )}
       </div>
@@ -122,7 +114,7 @@ export default function SolicitacaoForm({
           <Select
             value={form.data.classe_id ?? ''}
             onValueChange={(value) => form.setData('classe_id', value)}
-            disabled={form.processing}
+            disabled={form.processing || classesDisponiveis.length === 0}
           >
             <SelectTrigger id="classe-declaracao" className="w-full">
               <SelectValue placeholder="Seleccionar classe" />
@@ -140,6 +132,11 @@ export default function SolicitacaoForm({
           </Select>
           {form.errors.classe_id && (
             <p className="text-xs text-red-600">{form.errors.classe_id}</p>
+          )}
+          {bloqueioSemClasseDisponivel && (
+            <p className="text-xs text-muted-foreground">
+              {bloqueioSemClasseDisponivel.mensagem}
+            </p>
           )}
         </div>
       )}
@@ -165,13 +162,20 @@ export default function SolicitacaoForm({
           onChange={(event) => form.setData('observacoes', event.target.value)}
           rows={3}
         />
+        {form.errors.observacoes && (
+          <p className="text-xs text-red-600">{form.errors.observacoes}</p>
+        )}
       </div>
 
       <Button
         type="submit"
         className="w-full"
         disabled={
-          form.processing || !form.data.tipo_documento || !!tipoBloqueado
+          form.processing ||
+          !form.data.tipo_documento ||
+          !!tipoBloqueado ||
+          (form.data.tipo_documento === 'declaracao_com_notas' &&
+            classesDisponiveis.length === 0)
         }
       >
         {form.processing ? 'A enviar...' : 'Enviar pedido'}

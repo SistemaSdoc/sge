@@ -33,6 +33,7 @@ export function CartSummary({
   entries,
   feeItems,
   processing,
+  temDividasPendentes = false,
   onRemove,
   onSubmit,
   valorDoMes, // função síncrona: (itemId, mes, ano) => { valor_base, multa, valor } | null
@@ -83,7 +84,6 @@ export function CartSummary({
   const total = lines.reduce((sum, line) => sum + line.subtotal, 0);
   const multaTotalGeral = lines.reduce((sum, line) => sum + line.multaTotal, 0);
   const baseTotalGeral = lines.reduce((sum, line) => sum + line.baseTotal, 0);
-
   const canSubmit =
     student !== null &&
     lines.length > 0 &&
@@ -116,15 +116,14 @@ export function CartSummary({
           </Empty>
         ) : (
           lines.map(
-            ({
-              entry,
-              item,
-              subtotal,
-              multaTotal,
-              baseTotal,
-              detalhesPorMes,
-            }) => (
-              <div key={item.id} className="flex flex-col gap-1">
+            (
+              { entry, item, subtotal, multaTotal, baseTotal, detalhesPorMes },
+              index,
+            ) => (
+              <div
+                key={`${item.id}-${entry.ano}-${index}`}
+                className="flex flex-col gap-1"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-medium">{item.nome}</span>
                   <div className="flex items-center gap-1">
@@ -134,7 +133,7 @@ export function CartSummary({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => onRemove(item.id)}
+                      onClick={() => onRemove(item.id, entry.ano)}
                       aria-label={`Remover ${item.nome}`}
                     >
                       <XIcon />
@@ -176,6 +175,17 @@ export function CartSummary({
           )
         )}
 
+        {temDividasPendentes && (
+          <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-50 p-3 text-sm text-amber-900">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+            <span>
+              Pode pagar as dívidas apenas ou pagar as dívidas e o emolumento
+              deste pedido juntos. Não é possível pagar só o emolumento enquanto
+              houver dívidas pendentes.
+            </span>
+          </div>
+        )}
+
         <Separator />
 
         {/* Resumo geral */}
@@ -207,7 +217,11 @@ export function CartSummary({
             onClick={onSubmit}
           >
             {processing && <Spinner data-icon="inline-start" />}
-            {processing ? 'A processar...' : 'Confirmar pagamento'}
+            {processing
+              ? 'A processar...'
+              : temDividasPendentes
+                ? 'Registar pagamento das dívidas'
+                : 'Confirmar pagamento'}
           </Button>
 
           <Button asChild variant="outline" className="w-full">

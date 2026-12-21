@@ -290,6 +290,16 @@ class PagamentoController extends Controller
             ]);
         });
 
+        $itemPagavelInicialId = null;
+        if ($aluno && $request->filled('solicitacao_documento_id')) {
+            $itemPagavelInicialId = $itensPagaveis
+                ->first(fn (ItemPagavel $item) => $item->tipo === 'documento'
+                    && $item->consultaSolicitacaoDocumentoPendente($aluno->id, $instituicaoId)
+                        ->whereKey($request->query('solicitacao_documento_id'))
+                        ->exists())
+                ?->id;
+        }
+
         Log::info('PagamentoController@create - total de itens retornados', [
             'total' => $itensPagaveis->count(),
         ]);
@@ -308,6 +318,7 @@ class PagamentoController extends Controller
 
         $paidRecord = [];
         $pendenciasComMulta = [];
+        $pendencias = [];
 
         if ($request->filled('aluno_id') && $aluno) {
             $paidRecord = $this->paidRecordDoAluno($request->aluno_id);
@@ -337,6 +348,12 @@ class PagamentoController extends Controller
             'itensPagaveis' => $itensPagaveis,
             'paidRecord' => $paidRecord,
             'pendenciasComMulta' => $pendenciasComMulta,
+            'pendenciasAluno' => $pendencias,
+            'temDividasPendentes' => $pendencias !== [],
+            'alunoInicialId' => $aluno?->id,
+            'itemPagavelInicialId' => $itemPagavelInicialId,
+            'solicitacaoDocumentoInicialId' => $request->query('solicitacao_documento_id'),
+            'voltarParaPedidosDocumento' => $request->query('retorno') === 'pedidos-documentos',
         ]);
     }
 
@@ -367,7 +384,7 @@ class PagamentoController extends Controller
         ]);
 
         $pagamento = DB::transaction(function () use ($request): Pagamento {
-            Aluno::query()
+            $aluno = Aluno::query()
                 ->whereKey($request->input('aluno_id'))
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -503,6 +520,23 @@ class PagamentoController extends Controller
                 ]);
             }
 
+            $pendenciasDoAluno = $this->verificador->pendenciasDoAluno($aluno);
+            if ($solicitacoesDocumentoNestePagamento !== [] && $pendenciasDoAluno !== []) {
+                $itensComDivida = collect($pendenciasDoAluno)
+                    ->pluck('item_pagavel_id')
+                    ->filter()
+                    ->unique();
+
+                $temDividaNestePagamento = collect($request->input('itens'))
+                    ->contains(fn (array $linha): bool => $itensComDivida->contains($linha['item_pagavel_id'] ?? null));
+
+                if (! $temDividaNestePagamento) {
+                    throw ValidationException::withMessages([
+                        'itens' => 'Pague primeiro as dívidas de propina antes de pagar o emolumento deste documento.',
+                    ]);
+                }
+            }
+
             $pagamento = Pagamento::create([
                 'aluno_id' => $request->input('aluno_id'),
                 'instituicao_id' => $request->user()->instituicao_id,
@@ -548,6 +582,23 @@ class PagamentoController extends Controller
         }
 
         $this->resolverNotificacoesSePropinaEmDia($request->input('aluno_id'));
+
+        if ($request->boolean('voltar_para_pedidos_documentos')) {
+            $pagamentoTemDocumento = $pagamento->itens()
+                ->whereNotNull('solicitacao_documento_id')
+                ->exists();
+
+            if ($request->filled('solicitacao_documento_id') && ! $pagamentoTemDocumento) {
+                return redirect()->route('tenant.dashboard.pagamentos.create', [
+                    'aluno_id' => $request->input('aluno_id'),
+                    'solicitacao_documento_id' => $request->input('solicitacao_documento_id'),
+                    'retorno' => 'pedidos-documentos',
+                ])->with('success', 'Pagamento registado. Os itens pendentes foram actualizados.');
+            }
+
+            return redirect()->route('tenant.dashboard.solicitacoes-documentos.colegio.index')
+                ->with('success', 'Pagamento registado com sucesso.');
+        }
 
         return redirect()->route('tenant.dashboard.pagamentos.index')->with('success', 'Pagamento registado com sucesso.');
     }

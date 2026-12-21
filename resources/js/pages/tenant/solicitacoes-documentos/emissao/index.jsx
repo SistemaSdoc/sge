@@ -1,29 +1,32 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Download } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
   devolverPelaTutela,
   emitir,
+  emitirSelecionados,
+  imprimirEmitidos,
   marcarComoLevantado,
   marcarComoPagoAction,
   processarDecisao,
 } from '@/actions/App/Http/Controllers/Tenant/SolicitacaoDocumentoController';
 import { EmptyState } from '@/components/empty-state';
-import RequestHistoryDrawer from '@/components/RequestHistoryDrawer';
 import DocumentosHeader from '@/components/solicitacoes-documentos/header';
+import PedidoDialog from '@/components/solicitacoes-documentos/pedido-dialog';
 import TablePagination from '@/components/table-pagination';
 import { TableSearch } from '@/components/table-search';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import PedidoDialog from '@/components/solicitacoes-documentos/pedido-dialog';
+import { imprimirPdf } from '@/lib/imprimir-pdf';
 import {
   Card,
   CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -31,6 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -60,9 +64,9 @@ const CHAVE_PROPRIA = 'proprio';
 // Os mesmos estados para pedidos de colégios e pedidos internos.
 const ESTADOS = {
   aguarda_decisao: {
-    label: 'Aguarda decisão',
-    badge: 'bg-amber-50 text-amber-700',
-    mensagem: 'O pedido aguarda aprovação ou rejeição.',
+    label: 'Aguarda aprovação',
+    badge: 'bg-blue-50 text-blue-700',
+    mensagem: 'O pagamento foi confirmado e o pedido aguarda aprovação.',
   },
   aguarda_pagamento: {
     label: 'Aguarda pagamento',
@@ -85,6 +89,11 @@ const ESTADOS = {
     badge: 'bg-green-50 text-green-700',
     mensagem: 'O documento já foi levantado.',
   },
+  rejeitado: {
+    label: 'Rejeitado',
+    badge: 'bg-red-50 text-red-700',
+    mensagem: 'Este pedido foi rejeitado.',
+  },
   devolvido: {
     label: 'Devolvido',
     badge: 'bg-slate-100 text-slate-600',
@@ -105,27 +114,34 @@ const ESTADO_POR_STATUS = {
   disponivel: 'emitido',
   recebido_colegio: 'levantado',
   entregue: 'levantado',
+  rejeitado: 'rejeitado',
   devolvido: 'devolvido',
 };
 
 const ORDEM = [
-  'aguarda_decisao',
   'aguarda_pagamento',
+  'aguarda_decisao',
   'por_emitir',
   'emitido',
   'levantado',
+  'rejeitado',
   'devolvido',
   'outro',
 ];
 const PRINCIPAIS = [
-  'aguarda_decisao',
   'aguarda_pagamento',
+  'aguarda_decisao',
   'por_emitir',
   'emitido',
   'levantado',
 ];
 const PASSOS = ['Pedido recebido', 'Documento emitido', 'Levantado'];
-const PASSOS_FEITOS = { por_emitir: 1, emitido: 2, levantado: 3 };
+const PASSOS_FEITOS = {
+  por_emitir: 1,
+  emitido: 2,
+  levantado: 3,
+  rejeitado: 0,
+};
 
 // ─── Regras de cada pedido ───────────────────────────────────────────────────
 const eEspelho = (pedido) => Boolean(pedido.e_espelho_tutela);
@@ -150,8 +166,16 @@ const podeLevantar = (pedido) =>
   !pedido.data_levantamento;
 
 const estadoDe = (pedido) => {
+  if (pedido.status === 'rejeitado') {
+    return 'rejeitado';
+  }
+
   if (pedido.data_levantamento) {
     return 'levantado';
+  }
+
+  if (pedido.estado_pagamento !== 'pago' && pedido.can_marcar_pago) {
+    return 'aguarda_pagamento';
   }
 
   if (pedido.can_decidir) {
@@ -191,7 +215,7 @@ function Estado({ estado }) {
 
   return (
     <Badge
-      className={`shrink-0 rounded-sm border-transparent px-2 font-normal ${info.badge}`}
+      className={`shrink-0 border-transparent px-2 font-normal ${info.badge}`}
     >
       {info.label}
     </Badge>
@@ -223,15 +247,6 @@ function Passos({ estado }) {
   );
 }
 
-function Campo({ rotulo, children, className = '' }) {
-  return (
-    <div className={className}>
-      <p className="text-xs text-muted-foreground">{rotulo}</p>
-      <div className="mt-0.5 text-sm wrap-break-word">{children}</div>
-    </div>
-  );
-}
-
 // ─── Página ──────────────────────────────────────────────────────────────────
 export default function EmissaoSolicitacoesDocumentosPage() {
   const {
@@ -248,17 +263,23 @@ export default function EmissaoSolicitacoesDocumentosPage() {
   const [devolucao, setDevolucao] = useState(null);
   const [motivo, setMotivo] = useState('');
   const [pagina, setPagina] = useState(1);
+  const [selecionados, setSelecionados] = useState([]);
+  const [impressaoAberta, setImpressaoAberta] = useState(false);
+  const [impressaoSelecionados, setImpressaoSelecionados] = useState([]);
+  const [emissaoEmCurso, setEmissaoEmCurso] = useState(false);
   const [filtros, setFiltros] = useState({
     pesquisa: '',
     tipo: 'todos',
     estado: 'todos',
     origem: CHAVE_PROPRIA,
     curso: 'todos',
+    dataPedido: '',
   });
 
   const atualizarFiltros = (alteracao) => {
     setFiltros((actuais) => ({ ...actuais, ...alteracao }));
     setPagina(1);
+    setSelecionados([]);
   };
 
   // Ao mudar de instituição, o curso e o tipo voltam a "todos".
@@ -292,21 +313,22 @@ export default function EmissaoSolicitacoesDocumentosPage() {
 
   // O que este utilizador pode fazer em cada pedido.
   const permissoes = (pedido) => ({
-    decisao: Boolean(pedido.can_decidir),
+    decisao: pedido.status !== 'rejeitado' && Boolean(pedido.can_decidir),
+    aprovar: pedido.status !== 'rejeitado' && Boolean(pedido.can_aprovar),
     pagamento:
+      pedido.status !== 'rejeitado' &&
       instituicaoTipo === 'instituto' &&
       Boolean(pedido.can_marcar_pago) &&
-      pedido.status === 'aprovado' &&
       pedido.estado_pagamento !== 'pago',
-    emitir: podeEmitir(pedido),
-    devolver: podeDevolver(pedido),
-    levantar: podeLevantar(pedido),
+    emitir: pedido.status !== 'rejeitado' && podeEmitir(pedido),
+    devolver: pedido.status !== 'rejeitado' && podeDevolver(pedido),
+    levantar: pedido.status !== 'rejeitado' && podeLevantar(pedido),
   });
 
   const temAccao = (pedido) => {
     const p = permissoes(pedido);
 
-    return p.decisao || p.pagamento || p.emitir || p.devolver || p.levantar;
+    return p.pagamento || p.decisao || p.emitir || p.devolver || p.levantar;
   };
 
   // ─── Instituições (a tutora primeiro) e cursos ─────────────────────────────
@@ -321,6 +343,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
   );
   pedidos.filter(eEspelho).forEach((pedido) => {
     const chave = chaveOrigem(pedido);
+
     if (!colegios.has(chave)) {
       colegios.set(chave, { chave, nome: nomeOrigem(pedido) });
     }
@@ -424,6 +447,10 @@ export default function EmissaoSolicitacoesDocumentosPage() {
       return false;
     }
 
+    if (filtros.dataPedido && pedido.data_pedido !== filtros.dataPedido) {
+      return false;
+    }
+
     if (!termo) {
       return true;
     }
@@ -443,6 +470,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
     filtros.tipo !== 'todos' ||
     filtros.estado !== 'todos' ||
     cursoActivo !== 'todos' ||
+    Boolean(filtros.dataPedido) ||
     Boolean(termo);
 
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
@@ -451,6 +479,13 @@ export default function EmissaoSolicitacoesDocumentosPage() {
     (paginaActual - 1) * POR_PAGINA,
     paginaActual * POR_PAGINA,
   );
+  const idsEmitirNaPagina = visiveis
+    .filter((pedido) => permissoes(pedido).emitir && !pendenciaDe(pedido))
+    .map((pedido) => pedido.id);
+  const todosSelecionados =
+    idsEmitirNaPagina.length > 0 &&
+    idsEmitirNaPagina.every((id) => selecionados.includes(id));
+  const podeSelecionarPagina = idsEmitirNaPagina.length > 0;
 
   // ─── Acções ────────────────────────────────────────────────────────────────
   const fecharDetalhe = () => setPedidoDetalhe(null);
@@ -477,13 +512,86 @@ export default function EmissaoSolicitacoesDocumentosPage() {
     });
   }
 
+  function handleEmitirSelecionados() {
+    if (selecionados.length === 0 || emissaoEmCurso) {
+      return;
+    }
+
+    const quantidade = selecionados.length;
+
+    confirm({
+      title: 'Emitir documentos seleccionados?',
+      description: `Serão emitidos ${quantidade} documentos elegíveis desta página.`,
+      confirmLabel: 'Emitir seleccionados',
+      confirmFn: () => {
+        setEmissaoEmCurso(true);
+        router.post(
+          emitirSelecionados().url,
+          { ids: selecionados },
+          {
+            preserveScroll: true,
+            onSuccess: () => {
+              setSelecionados([]);
+              toast.success(
+                `${quantidade} documento(s) enviados para emissão.`,
+              );
+            },
+            onError: (err) => {
+              setSelecionados([]);
+              toast.error('Não foi possível emitir todos os documentos.', {
+                description:
+                  mensagemErro(err) ??
+                  'Actualize a lista e verifique os documentos seleccionados.',
+              });
+            },
+            onFinish: () => setEmissaoEmCurso(false),
+          },
+        );
+      },
+    });
+  }
+
+  function alternarSelecaoPagina(checked) {
+    setSelecionados(checked ? idsEmitirNaPagina : []);
+  }
+
+  const documentosProntosImpressao = visiveis.filter(
+    (pedido) => pedido.pode_imprimir && pedido.pdf_url && pedido.documento_gerado,
+  );
+
+  function abrirImpressao(pedido = null) {
+    const ids = pedido
+      ? [pedido.id]
+      : documentosProntosImpressao.map((documento) => documento.id);
+
+    setImpressaoSelecionados(ids);
+    setImpressaoAberta(true);
+  }
+
+  async function imprimirSelecionados() {
+    const parametros = new URLSearchParams();
+    impressaoSelecionados.forEach((id) => parametros.append('ids[]', id));
+
+    const aviso = toast.loading('A preparar os documentos...');
+
+    try {
+      await imprimirPdf(`${imprimirEmitidos().url}?${parametros}`);
+    } catch (erro) {
+      toast.error('Não foi possível imprimir.', {
+        description: erro instanceof Error ? erro.message : undefined,
+      });
+    } finally {
+      toast.dismiss(aviso);
+    }
+  }
+
   function handleDecisao(pedido, decisao) {
     const aprovado = decisao === 'aprovado';
 
     confirm({
       title: aprovado ? 'Aprovar pedido?' : 'Rejeitar pedido?',
       description: aprovado
-        ? 'O pedido ficará disponível para confirmação do pagamento.'
+        ? 'O pedido ficará disponível para ser emitido.'
         : 'O pedido será rejeitado e deixará de seguir para emissão.',
       confirmLabel: aprovado ? 'Aprovar' : 'Rejeitar',
       confirmFn: () =>
@@ -584,28 +692,6 @@ export default function EmissaoSolicitacoesDocumentosPage() {
         className={`flex flex-wrap gap-1 ${completo ? '' : 'justify-end'}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {permitido.decisao && (
-          <>
-            <Button
-              type="button"
-              size={tamanho}
-              className={texto}
-              onClick={() => handleDecisao(pedido, 'aprovado')}
-            >
-              Aprovar
-            </Button>
-            <Button
-              type="button"
-              size={tamanho}
-              variant="outline"
-              className={texto}
-              onClick={() => handleDecisao(pedido, 'rejeitado')}
-            >
-              Rejeitar
-            </Button>
-          </>
-        )}
-
         {permitido.pagamento && (
           <Button
             type="button"
@@ -616,6 +702,30 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           >
             Confirmar pagamento
           </Button>
+        )}
+
+        {permitido.decisao && (
+          <>
+            {permitido.aprovar && (
+              <Button
+                type="button"
+                size={tamanho}
+                className={texto}
+                onClick={() => handleDecisao(pedido, 'aprovado')}
+              >
+                Aprovar
+              </Button>
+            )}
+            <Button
+              type="button"
+              size={tamanho}
+              variant="outline"
+              className={texto}
+              onClick={() => handleDecisao(pedido, 'rejeitado')}
+            >
+              Rejeitar
+            </Button>
+          </>
         )}
 
         {permitido.emitir && (
@@ -665,13 +775,28 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           </Button>
         )}
 
-        {completo && pedido.pdf_url && (
-          <Button asChild size={tamanho} variant="outline" className="gap-1">
-            <a href={pedido.pdf_url} download>
-              <Download className="size-3" />
-              PDF
-            </a>
-          </Button>
+        {completo && pedido.pode_imprimir && pedido.pdf_url && (
+          <>
+            <Button
+              type="button"
+              size={tamanho}
+              variant="outline"
+              className="gap-1"
+              onClick={() => {
+                fecharDetalhe();
+                abrirImpressao(pedido);
+              }}
+            >
+              <Printer className="size-3" />
+              Imprimir
+            </Button>
+            <Button asChild size={tamanho} variant="outline" className="gap-1">
+              <a href={pedido.pdf_url} download>
+                <Download className="size-3" />
+                PDF
+              </a>
+            </Button>
+          </>
         )}
       </div>
     );
@@ -712,13 +837,6 @@ export default function EmissaoSolicitacoesDocumentosPage() {
         title="Pedidos para emitir"
         description={descricaoPagina}
         links={navegacao_documentos}
-        action={
-          <RequestHistoryDrawer
-            viewType="received"
-            historyQuery={origemHistorico}
-            topAction
-          />
-        }
       >
         <Select
           value={origemActiva}
@@ -798,10 +916,33 @@ export default function EmissaoSolicitacoesDocumentosPage() {
       </DocumentosHeader>
 
       <Card className="gap-0">
-        <CardHeader className="border-b">
+        <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1">
             <CardTitle>Pedidos ({filtrados.length})</CardTitle>
             <CardDescription>{resumo}</CardDescription>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {documentosProntosImpressao.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => abrirImpressao()}
+              >
+                <Printer className="size-4" />
+                Imprimir prontos ({documentosProntosImpressao.length})
+              </Button>
+            )}
+            {selecionados.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleEmitirSelecionados}
+                disabled={emissaoEmCurso}
+              >
+                Emitir seleccionados ({selecionados.length})
+              </Button>
+            )}
           </div>
         </CardHeader>
 
@@ -811,7 +952,17 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           onSubmit={() =>
             atualizarFiltros({ pesquisa: filtros.pesquisa.trim() })
           }
-        />
+        >
+          <Input
+            type="date"
+            value={filtros.dataPedido}
+            onChange={(event) =>
+              atualizarFiltros({ dataPedido: event.target.value })
+            }
+            aria-label="Filtrar por data do pedido"
+            className="w-full sm:w-40"
+          />
+        </TableSearch>
 
         {filtrados.length === 0 ? (
           <EmptyState
@@ -831,6 +982,22 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/72">
+                {podeSelecionarPagina && (
+                  <TableHead className="w-10 px-4">
+                    <Checkbox
+                      checked={
+                        todosSelecionados
+                          ? true
+                          : selecionados.length > 0
+                            ? 'indeterminate'
+                            : false
+                      }
+                      onCheckedChange={alternarSelecaoPagina}
+                      aria-label="Seleccionar documentos elegíveis desta página"
+                      disabled={emissaoEmCurso}
+                    />
+                  </TableHead>
+                )}
                 <TableHead className="px-4">Aluno</TableHead>
                 <TableHead>Documento</TableHead>
                 <TableHead>Estado</TableHead>
@@ -841,14 +1008,35 @@ export default function EmissaoSolicitacoesDocumentosPage() {
 
             <TableBody>
               {visiveis.map((pedido) => {
-                const curso = nomeCurso(pedido);
-
                 return (
                   <TableRow
                     key={pedido.id}
                     className="hover:cursor-pointer"
                     onClick={() => setPedidoDetalhe(pedido)}
                   >
+                    {podeSelecionarPagina && (
+                      <TableCell
+                        className="px-4"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <Checkbox
+                          checked={selecionados.includes(pedido.id)}
+                          onCheckedChange={(checked) =>
+                            setSelecionados((actuais) =>
+                              checked
+                                ? [...new Set([...actuais, pedido.id])]
+                                : actuais.filter((id) => id !== pedido.id),
+                            )
+                          }
+                          aria-label={`Seleccionar emissão de ${pedido.aluno ?? 'aluno'}`}
+                          disabled={
+                            !permissoes(pedido).emitir ||
+                            Boolean(pendenciaDe(pedido)) ||
+                            emissaoEmCurso
+                          }
+                        />
+                      </TableCell>
+                    )}
                     <TableCell className="max-w-60 px-4">
                       <p className="truncate font-medium">
                         {pedido.aluno ?? 'Aluno'}
@@ -906,11 +1094,70 @@ export default function EmissaoSolicitacoesDocumentosPage() {
 
         <TablePagination
           pagination={{ current_page: paginaActual, last_page: totalPaginas }}
-          onPageChange={setPagina}
+          onPageChange={(paginaSeguinte) => {
+            setPagina(paginaSeguinte);
+            setSelecionados([]);
+          }}
         />
       </Card>
 
       {/* ─── Detalhes do pedido ─────────────────────────────────────────── */}
+      <Dialog open={impressaoAberta} onOpenChange={setImpressaoAberta}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Imprimir documentos prontos</DialogTitle>
+            <DialogDescription>
+              Selecione os documentos que pretende imprimir.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {documentosProntosImpressao.map((pedido) => (
+              <label
+                key={pedido.id}
+                className="flex items-start gap-3 border p-3"
+              >
+                <Checkbox
+                  checked={impressaoSelecionados.includes(pedido.id)}
+                  onCheckedChange={(checked) =>
+                    setImpressaoSelecionados((atuais) =>
+                      checked
+                        ? [...new Set([...atuais, pedido.id])]
+                        : atuais.filter((id) => id !== pedido.id),
+                    )
+                  }
+                />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">
+                    {pedido.aluno}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {pedido.tipo_label} · Processo{' '}
+                    {pedido.numero_processo ?? 'a gerar'}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setImpressaoAberta(false)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={impressaoSelecionados.length === 0}
+              onClick={() => {
+                imprimirSelecionados();
+                setImpressaoAberta(false);
+              }}
+            >
+              <Printer className="size-4" />
+              Imprimir seleccionados ({impressaoSelecionados.length})
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {pedidoDetalhe && (
         <PedidoDialog
           pedido={pedidoDetalhe}

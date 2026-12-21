@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Tenant\ItemPagavel;
 
+use App\Models\Central\TipoDocumento;
+use App\Services\Tenant\DocumentoPdfService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -27,7 +29,8 @@ class UpdateItemPagavelRequest extends FormRequest
             'subtipo' => [
                 Rule::requiredIf($this->input('tipo') === 'documento'),
                 'nullable',
-                Rule::in(['declaracao_sem_notas', 'declaracao_com_notas', 'certificado']),
+                Rule::in(DocumentoPdfService::TIPOS_SUPORTADOS),
+                Rule::exists(TipoDocumento::class, 'codigo')->where('ativo', true),
                 Rule::unique('documentos', 'subtipo')
                     ->where('instituicao_id', auth()->user()->instituicao_id)
                     ->ignore($this->route('itemPagavel')?->documento?->id),
@@ -38,6 +41,13 @@ class UpdateItemPagavelRequest extends FormRequest
             'multa_valor' => 'nullable|numeric|min:0',
             'ativo' => 'sometimes|boolean',
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->input('subtipo') === 'declaracao_sem_notas') {
+            $this->merge(['subtipo' => 'declaracao']);
+        }
     }
 
     // public function withValidator(Validator $validator): void

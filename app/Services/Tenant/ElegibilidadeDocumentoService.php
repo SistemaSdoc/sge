@@ -8,6 +8,10 @@ use App\Models\Tenant\Aluno;
 use App\Models\Tenant\Classe;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoTutelado;
+use App\Models\Tenant\SolicitacaoDocumento;
+use App\Models\Tenant\Turma;
+use App\Models\Tenant\TurmaAluno;
+use App\Models\Tenant\TurmaDisciplinaProfessor;
 use Illuminate\Support\Collection;
 
 class ElegibilidadeDocumentoService
@@ -33,6 +37,33 @@ class ElegibilidadeDocumentoService
         $classes = $this->obterClassesDoCurso($cursoTutelado)
             ->filter(fn (Classe $classe) => (int) ($classe->ordem ?? 0) < (int) $classeAtual->ordem)
             ->sortBy(fn (Classe $classe) => (int) ($classe->ordem ?? 0))
+            ->values();
+
+        if ($classes->isEmpty()) {
+            return [];
+        }
+
+        $matriculasNasClasses = TurmaAluno::query()
+            ->where('aluno_id', $aluno->getKey())
+            ->whereHas(
+                'turma.cursoClasseTurno.cursoClasse',
+                fn ($query) => $query->whereIn('classe_id', $classes->pluck('id')),
+            )
+            ->with([
+                'turma.cursoClasseTurno.cursoClasse',
+                'notas' => fn ($query) => $query->whereNotNull('media_final'),
+            ])
+            ->get();
+
+        $turmasComNotasCompletas = $this->idsTurmasComNotasFinaisCompletas($matriculasNasClasses);
+        $classesComNotasCompletas = $matriculasNasClasses
+            ->filter(fn (TurmaAluno $matricula) => $turmasComNotasCompletas->contains((string) $matricula->turma_id))
+            ->map(fn (TurmaAluno $matricula) => (string) $matricula->turma?->cursoClasseTurno?->cursoClasse?->classe_id)
+            ->filter()
+            ->unique();
+
+        return $classes
+            ->filter(fn (Classe $classe) => $classesComNotasCompletas->contains((string) $classe->getKey()))
             ->values()
             ->map(fn (Classe $classe) => [
                 'id' => $classe->id,
@@ -40,8 +71,45 @@ class ElegibilidadeDocumentoService
                 'ordem' => (int) ($classe->ordem ?? 0),
             ])
             ->all();
+    }
 
-        return $classes;
+    public function bloqueioAprovacao(SolicitacaoDocumento $solicitacao): ?string
+    {
+        if (! in_array($solicitacao->tipo_documento, SolicitacaoDocumento::TIPOS_EMITIDOS_PELA_TUTELA, true)) {
+            return null;
+        }
+
+        $solicitacao->loadMissing([
+            'aluno',
+            'turma.cursoClasseTurno.cursoClasse.classe',
+        ]);
+
+        if (! $solicitacao->aluno) {
+            return 'Não é possível aprovar este pedido sem os dados académicos do aluno.';
+        }
+
+        if ($solicitacao->tipo_documento === 'declaracao_com_notas') {
+            if (
+                blank($solicitacao->classe_id)
+                || ! $this->alunoTemTurmaNaClasse($solicitacao->aluno, (string) $solicitacao->classe_id)
+            ) {
+                return 'Não é possível aprovar a declaração: não foi encontrada uma turma do aluno na classe solicitada.';
+            }
+
+            return null;
+        }
+
+        if (! $solicitacao->turma) {
+            return 'Não é possível aprovar o certificado: o pedido não tem turma associada para validar as notas.';
+        }
+
+        $classe = $solicitacao->turma->cursoClasseTurno?->cursoClasse?->classe;
+
+        if (! $classe?->emite_certificado) {
+            return 'Não é possível aprovar o certificado: a turma do aluno não está configurada para emitir certificados.';
+        }
+
+        return $this->motivoBloqueioCertificado($solicitacao->aluno, false);
     }
 
     /**
@@ -50,7 +118,41 @@ class ElegibilidadeDocumentoService
      */
     public function podeSolicitarCertificado(Aluno $aluno): bool
     {
-        return $this->contextoCertificado($aluno) !== null;
+        return $this->motivoBloqueioCertificado($aluno) === null;
+    }
+
+    public function motivoBloqueioCertificado(Aluno $aluno, bool $verificarContexto = true): ?string
+    {
+        if ($verificarContexto && ! $this->contextoCertificado($aluno)) {
+            return 'O certificado só pode ser solicitado na classe final de um curso autorizado.';
+        }
+
+        $turma = $aluno->turmaActual()->first()
+            ?? $aluno->turmas()->orderByDesc('created_at')->first();
+
+        if (! $turma) {
+            return 'É necessária uma turma associada ao aluno para validar as notas do certificado.';
+        }
+
+        if (! $turma->cursoClasseTurno?->cursoClasse?->classe?->emite_certificado) {
+            return 'A turma actual do aluno não está configurada para emitir certificados.';
+        }
+
+        $certificadoService = new CertificadoService;
+        $bloqueioNotas = $certificadoService->motivoBloqueioEmissao($aluno, $turma);
+
+        if ($bloqueioNotas !== null) {
+            return $bloqueioNotas;
+        }
+
+        $dados = $certificadoService->calcular($aluno, $turma);
+        $disciplinas = array_merge([], ...array_values($dados['notas']));
+
+        if ($disciplinas === []) {
+            return 'O certificado só pode ser solicitado depois de serem lançadas as notas finais do aluno.';
+        }
+
+        return null;
     }
 
     /**
@@ -211,5 +313,61 @@ class ElegibilidadeDocumentoService
             ->map(fn (CursoClasse $cursoClasse) => $cursoClasse->classe)
             ->filter()
             ->filter(fn (Classe $classe) => filled($classe->ordem));
+    }
+
+    private function alunoTemTurmaNaClasse(Aluno $aluno, string $classeId): bool
+    {
+        return TurmaAluno::query()
+            ->where('aluno_id', $aluno->getKey())
+            ->whereHas(
+                'turma.cursoClasseTurno.cursoClasse',
+                fn ($query) => $query->where('classe_id', $classeId),
+            )
+            ->exists();
+    }
+
+    private function alunoTemNotasFinaisCompletasNaTurma(Aluno $aluno, Turma $turma): bool
+    {
+        $matriculas = TurmaAluno::query()
+            ->where('aluno_id', $aluno->getKey())
+            ->where('turma_id', $turma->getKey())
+            ->with(['notas' => fn ($query) => $query->whereNotNull('media_final')])
+            ->get();
+
+        return $this->idsTurmasComNotasFinaisCompletas($matriculas)
+            ->contains((string) $turma->getKey());
+    }
+
+    private function idsTurmasComNotasFinaisCompletas(Collection $matriculas): Collection
+    {
+        if ($matriculas->isEmpty()) {
+            return collect();
+        }
+
+        $disciplinasPorTurma = TurmaDisciplinaProfessor::query()
+            ->whereIn('turma_id', $matriculas->pluck('turma_id')->unique())
+            ->get(['id', 'turma_id'])
+            ->groupBy('turma_id');
+
+        return $matriculas
+            ->filter(function (TurmaAluno $matricula) use ($disciplinasPorTurma): bool {
+                $disciplinasObrigatorias = $disciplinasPorTurma
+                    ->get($matricula->turma_id, collect())
+                    ->pluck('id');
+
+                if ($disciplinasObrigatorias->isEmpty()) {
+                    return false;
+                }
+
+                $disciplinasComNotaFinal = $matricula->notas
+                    ->pluck('turma_disciplina_professor_id')
+                    ->unique();
+
+                return $disciplinasObrigatorias->diff($disciplinasComNotaFinal)->isEmpty();
+            })
+            ->pluck('turma_id')
+            ->map(fn ($turmaId) => (string) $turmaId)
+            ->unique()
+            ->values();
     }
 }

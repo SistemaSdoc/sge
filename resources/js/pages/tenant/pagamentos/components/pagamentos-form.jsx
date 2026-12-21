@@ -1,4 +1,6 @@
-import { useForm, router } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
+import { useEffect } from 'react';
+import { toast } from 'sonner';
 import {
   Combobox,
   ComboboxContent,
@@ -33,23 +35,94 @@ const metodos = [
   { value: 'outro', label: 'Outro' },
 ];
 
+const NO_PENDENCIAS = [];
+
+function agruparPendencias(pendencias) {
+  const grupos = new Map();
+
+  pendencias.forEach((pendencia) => {
+    const ano = Number(pendencia.ano);
+    const chave = `${pendencia.item_pagavel_id}-${ano}`;
+    const grupo = grupos.get(chave) ?? {
+      item_pagavel_id: pendencia.item_pagavel_id,
+      ano,
+      meses: [],
+    };
+
+    if (pendencia.mes !== null && pendencia.mes !== undefined) {
+      grupo.meses.push(Number(pendencia.mes));
+    }
+
+    grupos.set(chave, grupo);
+  });
+
+  return [...grupos.values()].map((grupo) => ({
+    ...grupo,
+    meses: [...new Set(grupo.meses)].sort((a, b) => a - b),
+  }));
+}
+
+function itensIniciais(pendencias, temDividas, itemDocumentoId, anoAtual) {
+  if (temDividas) {
+    const itens = agruparPendencias(pendencias);
+
+    if (itemDocumentoId) {
+      itens.push({ item_pagavel_id: itemDocumentoId, ano: anoAtual, meses: [] });
+    }
+
+    return itens;
+  }
+
+  return itemDocumentoId
+    ? [{ item_pagavel_id: itemDocumentoId, ano: anoAtual, meses: [] }]
+    : [];
+}
+
 export function PagamentosForm({
   alunos,
   itensPagaveis,
   paidRecord,
   pendenciasComMulta = {},
+  pendenciasAluno = NO_PENDENCIAS,
+  temDividasPendentes = false,
+  alunoInicialId,
+  itemPagavelInicialId,
+  solicitacaoDocumentoInicialId,
+  voltarParaPedidosDocumento = false,
 }) {
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
+  const itemInicial = itensPagaveis.find(
+    (item) => item.id === itemPagavelInicialId,
+  );
 
   const { data, setData, post, processing, errors } = useForm({
-    aluno_id: null,
+    aluno_id: alunoInicialId ?? null,
+    solicitacao_documento_id: solicitacaoDocumentoInicialId ?? null,
     data_pagamento: new Date().toISOString().slice(0, 10),
     metodo: 'dinheiro',
     referencia: '',
     observacoes: '',
-    itens: [],
+    itens: itensIniciais(
+      pendenciasAluno,
+      temDividasPendentes,
+      itemInicial?.id,
+      currentYear,
+    ),
+    voltar_para_pedidos_documentos: voltarParaPedidosDocumento,
   });
+
+  useEffect(() => {
+    setData(
+      'itens',
+      itensIniciais(
+        pendenciasAluno,
+        temDividasPendentes,
+        itemInicial?.id,
+        currentYear,
+      ),
+    );
+  }, [pendenciasAluno, temDividasPendentes, itemInicial?.id, currentYear, setData]);
 
   const aluno = alunos.find((a) => a.id === data.aluno_id) ?? null;
   const studentPaid = paidRecord ?? {};
@@ -69,7 +142,13 @@ export function PagamentosForm({
     setData((prev) => ({ ...prev, aluno_id: a?.id ?? null, itens: [] }));
     if (a?.id) {
       router.reload({
-        only: ['paidRecord', 'itensPagaveis', 'pendenciasComMulta'],
+        only: [
+          'paidRecord',
+          'itensPagaveis',
+          'pendenciasComMulta',
+          'temDividasPendentes',
+          'pendenciasAluno',
+        ],
         data: { aluno_id: a.id },
         preserveState: true,
         preserveScroll: true,
@@ -77,29 +156,75 @@ export function PagamentosForm({
     }
   }
 
-  function handleToggleItem(item, checked) {
+  function handleToggleItem(item, checked, ano, mesesDaDivida = []) {
     setData((prev) => {
       if (!checked) {
-        return {
-          ...prev,
-          itens: prev.itens.filter((e) => e.item_pagavel_id !== item.id),
-        };
+        const itensDepois = prev.itens.filter(
+          (entry) =>
+            entry.item_pagavel_id !== item.id || Number(entry.ano) !== ano,
+        );
+
+        if (item.tipo !== 'documento' && temDividasPendentes) {
+          const restaDivida = itensDepois.some((entry) => {
+            const itemIncluido = itensPagaveis.find(
+              (itemPagavel) => itemPagavel.id === entry.item_pagavel_id,
+            );
+
+            return itemIncluido?.tipo !== 'documento';
+          });
+
+          if (!restaDivida) {
+            const itensSemEmolumento = itensDepois.filter((entry) => {
+              const itemIncluido = itensPagaveis.find(
+                (itemPagavel) => itemPagavel.id === entry.item_pagavel_id,
+              );
+
+              return itemIncluido?.tipo !== 'documento';
+            });
+
+            toast.warning('Pague primeiro as dívidas. O emolumento foi removido do pagamento.');
+
+            return { ...prev, itens: itensSemEmolumento };
+          }
+        }
+
+        return { ...prev, itens: itensDepois };
+      }
+
+      if (temDividasPendentes && item.tipo === 'documento') {
+        const temDividaSelecionada = prev.itens.some((entry) => {
+          const itemIncluido = itensPagaveis.find(
+            (itemPagavel) => itemPagavel.id === entry.item_pagavel_id,
+          );
+
+          return itemIncluido?.tipo !== 'documento';
+        });
+
+        if (!temDividaSelecionada) {
+          toast.warning('Pague primeiro as dívidas de propina antes de selecionar o emolumento deste documento.');
+          return prev;
+        }
       }
 
       const meses =
         item.frequencia === 'mensal'
-          ? paidMonthsFor(item.id).includes(currentMonth)
-            ? []
-            : [currentMonth]
+          ? temDividasPendentes
+            ? mesesDaDivida
+            : paidMonthsFor(item.id).includes(currentMonth)
+              ? []
+              : [currentMonth]
           : [];
 
       return {
         ...prev,
         itens: [
-          ...prev.itens,
+          ...prev.itens.filter(
+            (entry) =>
+              entry.item_pagavel_id !== item.id || Number(entry.ano) !== ano,
+          ),
           {
             item_pagavel_id: item.id,
-            ano: currentYear,
+            ano,
             meses,
           },
         ],
@@ -107,20 +232,52 @@ export function PagamentosForm({
     });
   }
 
-  function handleMonthsChange(itemPagavelId, meses) {
+  function handleMonthsChange(itemPagavelId, ano, meses) {
     setData((prev) => ({
       ...prev,
       itens: prev.itens.map((e) =>
-        e.item_pagavel_id === itemPagavelId ? { ...e, meses } : e,
+        e.item_pagavel_id === itemPagavelId && Number(e.ano) === ano
+          ? { ...e, meses }
+          : e,
       ),
     }));
   }
 
-  function handleRemove(itemPagavelId) {
-    setData((prev) => ({
-      ...prev,
-      itens: prev.itens.filter((e) => e.item_pagavel_id !== itemPagavelId),
-    }));
+  function handleRemove(itemPagavelId, ano) {
+    setData((prev) => {
+      const itensDepois = prev.itens.filter(
+        (entry) =>
+          entry.item_pagavel_id !== itemPagavelId || Number(entry.ano) !== ano,
+      );
+
+      const itemRemovido = itensPagaveis.find((item) => item.id === itemPagavelId);
+      if (itemRemovido?.tipo !== 'documento' && temDividasPendentes) {
+        const restaDivida = itensDepois.some((entry) => {
+          const itemIncluido = itensPagaveis.find(
+            (itemPagavel) => itemPagavel.id === entry.item_pagavel_id,
+          );
+
+          return itemIncluido?.tipo !== 'documento';
+        });
+
+        if (!restaDivida) {
+          toast.warning('Pague primeiro as dívidas. O emolumento foi removido do pagamento.');
+
+          return {
+            ...prev,
+            itens: itensDepois.filter((entry) => {
+              const itemIncluido = itensPagaveis.find(
+                (itemPagavel) => itemPagavel.id === entry.item_pagavel_id,
+              );
+
+              return itemIncluido?.tipo !== 'documento';
+            }),
+          };
+        }
+      }
+
+      return { ...prev, itens: itensDepois };
+    });
   }
 
   function handleSubmit() {
@@ -128,6 +285,36 @@ export function PagamentosForm({
   }
 
   const hasErrors = Object.keys(errors).length > 0;
+  const dividasAgrupadas = agruparPendencias(pendenciasAluno);
+  const itensExibidos = temDividasPendentes
+    ? [
+        ...dividasAgrupadas
+          .map((divida) => ({
+            ...divida,
+            item: itensPagaveis.find(
+              (item) => item.id === divida.item_pagavel_id,
+            ),
+          }))
+          .filter((divida) => divida.item),
+        ...itensPagaveis
+          .filter(
+            (item) =>
+              item.id === itemPagavelInicialId &&
+              item.tem_solicitacao_documento_pendente,
+          )
+          .map((item) => ({
+            item,
+            ano: currentYear,
+            meses: [],
+          })),
+      ]
+    : itensPagaveis
+      .filter((item) => !itemPagavelInicialId || item.id === itemPagavelInicialId)
+      .map((item) => ({
+        item,
+        ano: currentYear,
+        meses: [],
+      }));
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 md:p-6">
@@ -225,25 +412,48 @@ export function PagamentosForm({
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="flex flex-col gap-3" aria-label="Itens a pagar">
-          <h2 className="text-sm font-medium">Itens a pagar</h2>
+          <h2 className="text-sm font-medium">
+            {temDividasPendentes ? 'Dívidas do aluno' : 'Itens a pagar'}
+          </h2>
+          {temDividasPendentes && (
+            <p className="text-sm text-muted-foreground">
+              Pode pagar apenas as dívidas ou pagar as dívidas e o emolumento deste
+              pedido no mesmo processo. O emolumento isolado não é permitido enquanto
+              houver dívidas pendentes.
+            </p>
+          )}
           {!aluno && (
             <p className="text-sm text-muted-foreground">
               Selecione primeiro um aluno para ativar os itens.
             </p>
           )}
-          {itensPagaveis.map((item) => {
-            const entry = data.itens.find((e) => e.item_pagavel_id === item.id);
+          {itensExibidos.map(({ item, ano, meses }) => {
+            const entry = data.itens.find(
+              (e) =>
+                e.item_pagavel_id === item.id && Number(e.ano) === Number(ano),
+            );
+            const chave = `${item.id}-${ano}`;
             return (
               <CartItem
-                key={item.id}
+                key={chave}
                 item={item}
+                ano={ano}
+                mesesDaDivida={meses}
+                modoDivida={temDividasPendentes}
                 selected={entry !== undefined}
                 selectedMonths={entry?.meses ?? []}
-                paidMonths={aluno ? paidMonthsFor(item.id) : []}
+                paidMonths={
+                  aluno && !temDividasPendentes ? paidMonthsFor(item.id) : []
+                }
                 disabled={!aluno}
-                onToggle={(checked) => handleToggleItem(item, checked)}
-                onMonthsChange={(meses) => handleMonthsChange(item.id, meses)}
-                valorDoMes={(mes) => valorDoMes(item.id, mes, currentYear)}
+                temDividasPendentes={temDividasPendentes}
+                onToggle={(checked) =>
+                  handleToggleItem(item, checked, Number(ano), meses)
+                }
+                onMonthsChange={(meses) =>
+                  handleMonthsChange(item.id, Number(ano), meses)
+                }
+                valorDoMes={(mes) => valorDoMes(item.id, mes, Number(ano))}
               />
             );
           })}
@@ -255,6 +465,7 @@ export function PagamentosForm({
             entries={data.itens}
             feeItems={itensPagaveis}
             processing={processing}
+            temDividasPendentes={temDividasPendentes}
             onRemove={handleRemove}
             onSubmit={handleSubmit}
             valorDoMes={valorDoMes}

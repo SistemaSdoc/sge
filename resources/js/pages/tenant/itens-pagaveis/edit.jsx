@@ -7,6 +7,7 @@ export default function Edit({
   itemPagavel,
   cursosClasse = [],
   instituicaoTipo,
+  tiposDocumento = [],
 }) {
   const { put, data, setData, processing, errors } = useForm({
     nome: itemPagavel.nome ?? '',
@@ -33,6 +34,7 @@ export default function Edit({
       errors={errors}
       processing={processing}
       cursosClasse={cursosClasse}
+      tiposDocumento={tiposDocumento}
       instituicaoTipo={instituicaoTipo}
       submitFn={(e) => {
         e.preventDefault();

@@ -1,12 +1,11 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { FileText, Plus, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { FileText, Search } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { destroy } from '@/actions/App/Http/Controllers/Tenant/SolicitacaoDocumentoController';
 import AlertError from '@/components/alert-error';
 import { EmptyState } from '@/components/empty-state';
-import RequestHistoryDrawer from '@/components/RequestHistoryDrawer';
 import TablePagination from '@/components/table-pagination';
 import SolicitacaoStatusSteps from '@/components/solicitacoes-documentos/status-steps';
 import { Badge } from '@/components/ui/badge';
@@ -21,6 +20,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -77,7 +77,6 @@ function EstadoBadge({ status }) {
 export default function SolicitacoesDocumentosPage() {
   const {
     solicitacoes = [],
-    ver = null,
     tipos = [],
     classes_disponiveis: classesDisponiveis = [],
     pode_certificado: podeCertificado = false,
@@ -86,16 +85,31 @@ export default function SolicitacoesDocumentosPage() {
     classe_atual: classeAtual = null,
     ano_lectivo_atual: anoLectivoAtual = null,
     bloqueios_tipo: bloqueiosTipo = {},
+    tem_dividas_pendentes: temDividasPendentes = false,
+    total_dividas_pendentes: totalDividasPendentes = 0,
+    user = null,
   } = usePage().props;
-  const modoHistorico = ver === 'historico';
+
+  const page = usePage();
+  const flashDivida =
+    page.props.flash?.solicitacao_documento_divida ??
+    page.props.solicitacao_documento_divida ??
+    null;
 
   const [errors, setErrors] = useState([]);
   const [novoAberto, setNovoAberto] = useState(false);
   const [chaveFormulario, setChaveFormulario] = useState(0);
   const [detalhe, setDetalhe] = useState(null);
+  const [dividaModalAberto, setDividaModalAberto] = useState(Boolean(flashDivida));
   const [pesquisa, setPesquisa] = useState('');
   const [estado, setEstado] = useState('todos');
   const [pagina, setPagina] = useState(1);
+
+  useEffect(() => {
+    if (flashDivida) {
+      setDividaModalAberto(true);
+    }
+  }, [flashDivida]);
 
   const abrirNovoPedido = () => {
     setChaveFormulario((chave) => chave + 1);
@@ -161,20 +175,13 @@ export default function SolicitacoesDocumentosPage() {
     });
   };
 
+  const semPedidos = pedidos.length === 0;
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4 p-4 md:p-6">
       <Head title="Os meus pedidos" />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-xl font-semibold sm:text-2xl">Os meus pedidos</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <RequestHistoryDrawer
-            viewType="sent"
-            items={ver === 'historico' ? solicitacoes : undefined}
-            topAction
-          />
-        </div>
-      </div>
+      <h1 className="text-xl font-semibold sm:text-2xl">Os meus pedidos</h1>
 
       {errors.length > 0 && (
         <AlertError errors={errors} title="Erro ao gerir pedido" />
@@ -183,14 +190,9 @@ export default function SolicitacoesDocumentosPage() {
       <Card className="gap-0">
         <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <CardTitle>
-              {modoHistorico ? 'Histórico de pedidos' : 'Pedidos em curso'} (
-              {pedidos.length})
-            </CardTitle>
+            <CardTitle>Pedidos ({filtrados.length})</CardTitle>
             <CardDescription>
-              {modoHistorico
-                ? 'Consulte os pedidos concluídos ou rejeitados.'
-                : 'Acompanhe os pedidos em tratamento. Os concluídos ficam no histórico.'}
+              Acompanhe todos os seus pedidos.
             </CardDescription>
           </div>
           <Button className="gap-1" onClick={abrirNovoPedido}>
@@ -198,8 +200,8 @@ export default function SolicitacoesDocumentosPage() {
           </Button>
         </CardHeader>
 
-        <div className="flex flex-col gap-2 border-b bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between">
-          {estadosPresentes.length > 1 ? (
+        <div className="flex flex-row items-center justify-end gap-2 border-b bg-muted/40 p-3">
+          {pedidos.length > 0 ? (
             <Select
               value={estado}
               onValueChange={(v) => {
@@ -207,11 +209,14 @@ export default function SolicitacoesDocumentosPage() {
                 setPagina(1);
               }}
             >
-              <SelectTrigger className="w-full sm:w-48" aria-label="Estado">
+              <SelectTrigger
+                className="min-w-0 flex-1 sm:w-52 sm:flex-none"
+                aria-label="Estado"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="todos">Todos os estados</SelectItem>
+                <SelectItem value="todos">Todos</SelectItem>
                 {estadosPresentes.map((s) => (
                   <SelectItem key={s} value={s}>
                     {solicitacaoDocumentoStatusLabels[s] ?? s}
@@ -223,7 +228,7 @@ export default function SolicitacoesDocumentosPage() {
             <span />
           )}
 
-          <div className="relative w-full sm:w-64">
+          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={pesquisa}
@@ -242,21 +247,17 @@ export default function SolicitacoesDocumentosPage() {
             variant="table"
             icon={FileText}
             title={
-              pedidos.length === 0
-                ? modoHistorico
-                  ? 'Ainda não tem pedidos no histórico'
-                  : 'Ainda não fez nenhum pedido'
-                : 'Nenhum pedido corresponde aos filtros'
+              semPedidos
+                ? 'Ainda não fez nenhum pedido'
+                  : 'Nenhum pedido corresponde aos filtros'
             }
             description={
-              pedidos.length === 0
-                ? modoHistorico
-                  ? 'Os pedidos concluídos ou rejeitados aparecerão aqui.'
-                  : 'Quando solicitar um documento, poderá acompanhar aqui o estado do pedido.'
+              semPedidos
+                ? 'Quando solicitar um documento, poderá acompanhar aqui o estado do pedido.'
                 : 'Tente ajustar a pesquisa ou o estado seleccionado.'
             }
             action={
-              pedidos.length === 0 && !modoHistorico
+              semPedidos
                 ? {
                     label: 'Fazer o primeiro pedido',
                     onClick: abrirNovoPedido,
@@ -341,7 +342,13 @@ export default function SolicitacoesDocumentosPage() {
             anoLectivoAtual={anoLectivoAtual}
             bloqueiosTipo={bloqueiosTipo}
             onSuccess={() => {
+              setErrors([]);
               setNovoAberto(false);
+
+              if (temDividasPendentes) {
+                setDividaModalAberto(true);
+              }
+
               toast.success(
                 'Pedido enviado. Aguarde a análise da sua solicitação.',
               );
@@ -349,6 +356,39 @@ export default function SolicitacoesDocumentosPage() {
           />
         </DialogContent>
       </Dialog>
+
+      {dividaModalAberto && (
+        <Dialog open={dividaModalAberto} onOpenChange={setDividaModalAberto}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Pedido registado com dívidas pendentes</DialogTitle>
+              <DialogDescription>
+                O pedido de {flashDivida?.tipo_documento ?? 'documento'} foi
+                enviado. Tens {flashDivida?.total_pendencias ?? totalDividasPendentes}{' '}
+                {Number(flashDivida?.total_pendencias ?? totalDividasPendentes) === 1
+                  ? 'dívida pendente'
+                  : 'dívidas pendentes'}.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 border border-amber-500/30 bg-amber-50 p-3 text-sm text-amber-900">
+              <p>
+                Dirija-se à tesouraria da instituição para liquidar as dívidas
+                pendentes.
+              </p>
+              <p>
+                Depois da confirmação do pagamento, poderá regularizar
+                o emolumento deste pedido. O documento não poderá ser emitido enquanto
+                existir dívida pendente.
+              </p>
+            </div>
+            <DialogFooter className="sm:justify-end">
+              <Button onClick={() => setDividaModalAberto(false)}>
+                Entendido
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {detalhe && (
         <PedidoDialog
