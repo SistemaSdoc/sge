@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import { ArrowUpLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,8 +17,13 @@ import {
   FieldDescription,
 } from '@/components/ui/field';
 import MultipleSelect from '@/components/multiple-select';
-import { update } from '@/actions/App/Http/Controllers/Tenant/CursoClasseTurnoController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/CursoClasseTurnoController';
 import { Spinner } from '@/components/spinner';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados';
 
 export default function EditTurno({
   instituicao,
@@ -27,6 +32,7 @@ export default function EditTurno({
   turnos,
   turnosSelecionados,
 }) {
+  const mobileHeaderPage = usePage().props;
   const { data, setData, patch, processing, errors } = useForm({
     turnos: turnosSelecionados,
   });
@@ -43,6 +49,12 @@ export default function EditTurno({
     );
   };
 
+  setMobileHeader({
+    title: 'Editar turnos',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <div className="mx-auto w-full max-w-sm px-4 py-6 sm:px-6 md:max-w-md lg:max-w-195">
       <form onSubmit={handleSubmit}>

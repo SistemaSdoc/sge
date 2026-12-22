@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Helpers\ArredondamentoHelper;
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ClasseTurnoDisciplina;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
@@ -18,8 +19,11 @@ use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Models\Tenant\User;
 use App\Services\Tenant\NotaService;
 use App\Services\Tenant\Pauta\PautaService;
+use App\Services\Tenant\TenantAuditLogger;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -324,8 +328,9 @@ class NotaDisciplinaController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        string $classeTurnoDisciplinaId
-    ) {
+        string $classeTurnoDisciplinaId,
+        TenantAuditLogger $auditLogger,
+    ): RedirectResponse {
         $validated = $request->validate([
             'tdp_id' => 'required|exists:turma_disciplina_professor,id',
             'periodo' => 'required|integer|in:1,2,3,4',
@@ -342,7 +347,8 @@ class NotaDisciplinaController extends Controller
         $periodo = (int) $validated['periodo'];
 
         /** @var User $user */
-        $isDirector = Auth::guard('tenant')->user()->hasAnyRole(['Director', 'Subdirector']);
+        $user = Auth::guard('tenant')->user();
+        $isDirector = $user->hasAnyRole(['Director', 'Subdirector']);
 
         Gate::authorize('view', $tdp);
 
@@ -382,36 +388,161 @@ class NotaDisciplinaController extends Controller
             ]);
         }
 
-        $this->notaService->lancarNotas($validated['notas'], $validated['tdp_id'], $periodo);
+        $accao = $request->input('accao', 'guardar'); // 'guardar' ou 'finalizar'
+        $turmaAlunoIds = array_keys($validated['notas']);
+        $periodosAuditados = $periodo === 4 ? [4] : [1, 2, 3];
+        $turmaAlunos = TurmaAluno::query()
+            ->with(['aluno.user'])
+            ->whereIn('id', $turmaAlunoIds)
+            ->get()
+            ->keyBy('id');
+        $tdp->loadMissing(['turma', 'classeTurnoDisciplina.disciplina']);
 
-        TurmaAluno::with([
-            'aluno',
-            'notas',
-            'turma.cursoClasseTurno.cursoClasse.classe',
-            'turma.cursoClasseTurno.cursoClasse.cursoTutelado',
-        ])->whereIn('id', array_keys($validated['notas']))->each(function (TurmaAluno $ta): void {
-            $this->pautaService->actualizarResultadoAluno($ta);
+        DB::transaction(function () use (
+            $request,
+            $auditLogger,
+            $user,
+            $tdp,
+            $periodo,
+            $periodosAuditados,
+            $turmaAlunoIds,
+            $turmaAlunos,
+            $validated,
+            $accao,
+        ): void {
+            $notasAntes = Nota::query()
+                ->where('turma_disciplina_professor_id', $tdp->id)
+                ->whereIn('turma_aluno_id', $turmaAlunoIds)
+                ->whereIn('periodo', $periodosAuditados)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy(fn (Nota $nota): string => $nota->turma_aluno_id.'|'.$nota->periodo);
+
+            $this->notaService->lancarNotas($validated['notas'], $tdp->id, $periodo);
+
+            TurmaAluno::with([
+                'aluno',
+                'notas',
+                'turma.cursoClasseTurno.cursoClasse.classe',
+                'turma.cursoClasseTurno.cursoClasse.cursoTutelado',
+            ])->whereIn('id', $turmaAlunoIds)->each(function (TurmaAluno $ta): void {
+                $this->pautaService->actualizarResultadoAluno($ta);
+            });
+
+            $statusAnterior = PautaStatus::query()
+                ->where('turma_disciplina_professor_id', $tdp->id)
+                ->where('periodo', $periodo)
+                ->value('status');
+
+            if ($accao === 'finalizar') {
+                PautaStatus::updateOrCreate(
+                    ['turma_disciplina_professor_id' => $tdp->id, 'periodo' => $periodo],
+                    ['status' => 'finalizada', 'finalizada_em' => now(), 'finalizada_automaticamente' => false]
+                );
+
+                SolicitacaoEdicaoPauta::where('turma_disciplina_professor_id', $tdp->id)
+                    ->where('periodo', $periodo)
+                    ->where('status', 'aprovada')
+                    ->whereNull('usada_em')
+                    ->update(['usada_em' => now()]);
+            }
+
+            $notasDepois = Nota::query()
+                ->where('turma_disciplina_professor_id', $tdp->id)
+                ->whereIn('turma_aluno_id', $turmaAlunoIds)
+                ->whereIn('periodo', $periodosAuditados)
+                ->get()
+                ->keyBy(fn (Nota $nota): string => $nota->turma_aluno_id.'|'.$nota->periodo);
+
+            $camposAuditados = $periodo === 4
+                ? ['media_trimestral' => 'Nota de recurso']
+                : [
+                    'mac' => 'MAC',
+                    'nota_prova_professor' => 'NPP',
+                    'nota_prova_trimestral' => 'NPT',
+                    'faltas' => 'Faltas',
+                    'media_trimestral' => 'Média trimestral',
+                    'media_final' => 'Média final',
+                    'situacao_trimestral' => 'Situação trimestral',
+                    'situacao_anual' => 'Situação anual',
+                ];
+
+            foreach ($turmaAlunos as $turmaAlunoId => $turmaAluno) {
+                $changes = [];
+
+                foreach ($periodosAuditados as $periodoAuditado) {
+                    $key = $turmaAlunoId.'|'.$periodoAuditado;
+                    $notaAntes = $notasAntes->get($key);
+                    $notaDepois = $notasDepois->get($key);
+                    if ($notaDepois === null) {
+                        continue;
+                    }
+
+                    foreach ($camposAuditados as $campo => $rotulo) {
+                        $antes = $notaAntes?->getAttribute($campo);
+                        $depois = $notaDepois->getAttribute($campo);
+                        if ($antes !== $depois) {
+                            $nomePeriodo = $periodoAuditado === 4
+                                ? 'Recurso'
+                                : "{$periodoAuditado}.º trimestre";
+                            $changes["{$rotulo} — {$nomePeriodo}"] = [
+                                'before' => $antes,
+                                'after' => $depois,
+                            ];
+                        }
+                    }
+                }
+
+                if ($changes === []) {
+                    continue;
+                }
+
+                $nomeAluno = $turmaAluno->aluno?->user?->nome ?? "Aluno {$turmaAluno->aluno_id}";
+                $disciplina = $tdp->classeTurnoDisciplina?->disciplina?->nome;
+                $subjectLabel = collect([
+                    $nomeAluno,
+                    $tdp->turma?->nome,
+                    $disciplina,
+                ])->filter()->implode(' — ');
+
+                $auditLogger->record(
+                    $request,
+                    $user,
+                    AuditEvent::ACTION_GRADES_UPDATED,
+                    $turmaAluno->aluno,
+                    $subjectLabel,
+                    $changes,
+                );
+            }
+
+            if ($accao === 'finalizar') {
+                $auditLogger->record(
+                    $request,
+                    $user,
+                    AuditEvent::ACTION_GRADES_FINALIZED,
+                    $tdp,
+                    collect([
+                        $tdp->turma?->nome,
+                        $tdp->classeTurnoDisciplina?->disciplina?->nome,
+                        $periodo === 4 ? 'Recurso' : "{$periodo}.º trimestre",
+                    ])->filter()->implode(' — '),
+                    [
+                        'status' => [
+                            'before' => match ($statusAnterior) {
+                                'finalizada' => 'Finalizada',
+                                'expirada' => 'Expirada',
+                                default => 'Rascunho',
+                            },
+                            'after' => 'Finalizada',
+                        ],
+                    ],
+                );
+            }
         });
 
-        $accao = $request->input('accao', 'guardar'); // 'guardar' ou 'finalizar'
-
-        if ($accao === 'finalizar') {
-            PautaStatus::updateOrCreate(
-                ['turma_disciplina_professor_id' => $tdp->id, 'periodo' => $periodo],
-                ['status' => 'finalizada', 'finalizada_em' => now(), 'finalizada_automaticamente' => false]
-            );
-
-            // Marcar autorização usada — tanto edicao como lancamento
-            SolicitacaoEdicaoPauta::where('turma_disciplina_professor_id', $tdp->id)
-                ->where('periodo', $periodo)
-                ->where('status', 'aprovada')
-                ->whereNull('usada_em')
-                ->update(['usada_em' => now()]);
-
-            return back()->with('success', 'Pauta finalizada com sucesso.');
-        }
-
-        return back()->with('success', 'Rascunho guardado.');
+        return $accao === 'finalizar'
+            ? back()->with('success', 'Pauta finalizada com sucesso.')
+            : back()->with('success', 'Rascunho guardado.');
 
     }
 

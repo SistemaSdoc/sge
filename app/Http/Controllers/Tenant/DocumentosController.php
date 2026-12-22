@@ -301,7 +301,7 @@ class DocumentosController extends Controller
     }
 
     // ─── Exportar PDF ─────────────────────────────────────────────────────────
-    public function exportar(Request $request)
+    public function exportar(Request $request, TenantAuditLogger $auditLogger)
     {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();

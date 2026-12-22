@@ -7,6 +7,9 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/empty-state';
 import { edit } from '@/actions/App/Http/Controllers/Tenant/PeriodoLancamentoNotasController';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/pautas';
 
 export default function SolicitacoesIndex() {
   const { solicitacoes, instituicao } = usePage().props;
@@ -23,6 +26,10 @@ export default function SolicitacoesIndex() {
     );
   };
 
+  setMobileHeader({
+    title: 'Solicitações de pauta',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

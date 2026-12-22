@@ -18,6 +18,9 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { formatarDataHumana } from '@/utils/format-date';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/aulas';
 
 interface Aula {
   id: string;
@@ -65,6 +68,11 @@ export default function Show({
   const cancelada = aula.estado === 'cancelado';
   const publicado = aula.estado === 'publicado';
   const rascunho = aula.estado === 'rascunho';
+
+  setMobileHeader({
+    title: aula.titulo ?? 'Aula',
+    backUrl: mobileHeaderDestination().url,
+  });
 
   return (
     <>

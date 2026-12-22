@@ -142,22 +142,28 @@ export function NotificacaoItem({ notificacao, onClick, variant = 'full' }) {
           lida={lida}
           url={url}
           onClick={onClick}
+          block
         >
-          <div className="flex min-w-0 items-start gap-2">
-            <div className="min-w-0 flex-1">
-              {titulo && (
-                <p className="truncate text-sm font-medium">{titulo}</p>
-              )}
-              {mensagem && (
-                <p className="mt-0.5 line-clamp-2 text-xs whitespace-pre-line text-muted-foreground">
-                  {mensagem}
-                </p>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {titulo && <h3 className="text-sm font-semibold">{titulo}</h3>}
+
+              {!lida && (
+                <Badge variant="secondary" className="text-[10px]">
+                  Nova
+                </Badge>
               )}
             </div>
-            <span className="shrink-0 text-[10px] text-muted-foreground">
+
+            {mensagem && (
+              <p className="text-sm leading-relaxed whitespace-pre-line text-muted-foreground">
+                {mensagem}
+              </p>
+            )}
+
+            <p className="text-[10px] text-muted-foreground">
               {notificacao.criada_em}
-            </span>
-            {!lida && <span className="mt-1 size-2 shrink-0 bg-destructive" />}
+            </p>
           </div>
         </ItemWrap>
       );

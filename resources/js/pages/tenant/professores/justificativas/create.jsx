@@ -35,6 +35,9 @@ import {
   FieldSet,
 } from '@/components/ui/field';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/professor/justificativas';
 
 export default function Create({ prazo, turma, justificativa }) {
   const [motivo, setMotivo] = useState(justificativa?.motivo || '');
@@ -103,6 +106,10 @@ export default function Create({ prazo, turma, justificativa }) {
     );
   };
 
+  setMobileHeader({
+    title: 'Justificar não submissão',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title="Justificar não submissão" />

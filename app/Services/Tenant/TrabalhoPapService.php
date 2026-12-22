@@ -66,7 +66,7 @@ class TrabalhoPapService
                 'numero_versao' => $numeroVersao,
                 'caminho_ficheiro' => $caminho,
                 'nome_original' => $ficheiro->getClientOriginalName(),
-                'status_quando_submetido' => $trabalho->status,
+                'status_quando_submetido' => $trabalho->status?->value,
             ]);
 
             $trabalho->update(['status' => TrabalhoPap::STATUS_EM_ANALISE_TUTOR]);
@@ -224,7 +224,7 @@ class TrabalhoPapService
 
         return DB::transaction(function () use ($trabalho, $user, $tipo, $novoStatus, $comentario, $ficheiroCorrecao, $actorTenantId) {
 
-            $estadoAnterior = $trabalho->status;
+            $estadoAnterior = $trabalho->status?->value;
             $versaoAtual = $trabalho->versaoAtual;
 
             $trabalho->update(['status' => $novoStatus]);

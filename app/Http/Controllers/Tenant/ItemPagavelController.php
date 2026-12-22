@@ -10,6 +10,8 @@ use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\Documento;
 use App\Models\Tenant\ItemPagavel;
 use App\Enums\TipoDocumentoCodigo;
+use App\Models\Tenant\AuditEvent;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -101,7 +103,7 @@ class ItemPagavelController extends Controller
         ]);
     }
 
-    public function store(StoreItemPagavelRequest $request)
+    public function store(StoreItemPagavelRequest $request, TenantAuditLogger $auditLogger)
     {
         $isInstituto = auth()->user()->instituicao?->tipo === 'instituto';
 
@@ -120,6 +122,21 @@ class ItemPagavelController extends Controller
                 'subtipo' => $request->input('subtipo'),
             ]);
         }
+
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_PAYABLE_CREATED,
+            $item,
+            $item->nome,
+            [
+                'tipo' => $item->tipo,
+                'valor' => $item->valor,
+                'frequencia' => $item->frequencia,
+                'curso_classe_id' => $item->curso_classe_id,
+                'document_subtype' => $request->input('subtipo'),
+            ],
+        );
 
         return redirect()->route('tenant.dashboard.itens-pagaveis.index')->with('success', 'Item pagável criado com sucesso.');
 
@@ -163,8 +180,11 @@ class ItemPagavelController extends Controller
         ]);
     }
 
-    public function update(UpdateItemPagavelRequest $request, ItemPagavel $itemPagavel)
-    {
+    public function update(
+        UpdateItemPagavelRequest $request,
+        ItemPagavel $itemPagavel,
+        TenantAuditLogger $auditLogger,
+    ) {
         $isInstituto = auth()->user()->instituicao?->tipo === 'instituto';
 
         $validated = $request->validated();
@@ -176,6 +196,7 @@ class ItemPagavelController extends Controller
             $validated['frequencia'] = 'unico';
         }
 
+        $before = $itemPagavel->only(['nome', 'tipo', 'valor', 'frequencia', 'ativo', 'curso_classe_id']);
         $itemPagavel->update($validated);
 
         // subtipo: usa o tipo já persistido
@@ -189,12 +210,25 @@ class ItemPagavelController extends Controller
             );
         }
 
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_PAYABLE_UPDATED,
+            $itemPagavel,
+            $itemPagavel->nome,
+            [
+                'before' => $before,
+                'after' => $itemPagavel->only(['nome', 'tipo', 'valor', 'frequencia', 'ativo', 'curso_classe_id']),
+                'document_subtype' => $request->input('subtipo'),
+            ],
+        );
+
         return redirect()
             ->route('tenant.dashboard.itens-pagaveis.index')
             ->with('success', 'Item actualizado com sucesso.');
     }
 
-    public function destroy(ItemPagavel $itemPagavel)
+    public function destroy(Request $request, ItemPagavel $itemPagavel, TenantAuditLogger $auditLogger)
     {
         // $this->authorize('delete', $itemPagavel);
 
@@ -203,6 +237,14 @@ class ItemPagavelController extends Controller
         }
 
         $itemPagavel->delete();
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_PAYABLE_DELETED,
+            $itemPagavel,
+            $itemPagavel->nome,
+            [],
+        );
 
         return redirect()->route('tenant.dashboard.itens-pagaveis.index')->with('success', 'Item pagável removido com sucesso.');
     }

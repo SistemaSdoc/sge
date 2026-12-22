@@ -35,6 +35,8 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({ prazo, disciplinas, classes }) {
   const { data, setData, put, processing, errors } = useForm({
@@ -54,6 +56,10 @@ export default function Edit({ prazo, disciplinas, classes }) {
     put(`/dashboard/diretor/prazos/${prazo.id}`);
   };
 
+  setMobileHeader({
+    title: `Editar: ${prazo.titulo}`,
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title={`Editar: ${prazo.titulo}`} />

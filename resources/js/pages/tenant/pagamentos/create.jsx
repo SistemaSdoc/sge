@@ -1,5 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { PagamentosForm } from './components/pagamentos-form';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create({
   alunos,
@@ -14,6 +16,10 @@ export default function Create({
   voltarParaPedidosDocumento,
   avisoEmolumentoPedido,
 }) {
+  setMobileHeader({
+    title: 'Novo Pagamento',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Novo Pagamento" />

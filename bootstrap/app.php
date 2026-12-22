@@ -4,10 +4,12 @@ use App\Exceptions\TenantDatabaseNotExistException;
 use App\Http\Middleware\CheckTenantStatus;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
-// use App\Http\Middleware\RequireNotesTwoFactor;
+use App\Http\Middleware\RequireNotesTwoFactor;
+use App\Http\Middleware\RestringirMinisterio;
 use App\Http\Middleware\Tenant\EnsurePerfilCompleto;
 use App\Http\Middleware\ValidateCrossTenantAccess;
 use App\Http\Middleware\VerificarPropinaEmDia;
+use App\Services\Central\DeveloperErrorRecorder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -30,11 +32,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
@@ -43,16 +47,22 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.status' => CheckTenantStatus::class,
             'cross.tenant' => ValidateCrossTenantAccess::class,
             'perfil.completo' => EnsurePerfilCompleto::class,
-            // 2FA de notas desativado temporariamente; alias preservado para reativação.
-            // 'notes.two-factor' => RequireNotesTwoFactor::class,
+            'notes.two-factor' => RequireNotesTwoFactor::class,
+            'ministerio' => RestringirMinisterio::class,
         ]);
 
         $middleware->redirectGuestsTo(function () {
             return tenancy()->initialized ? route('tenant.login') : route('central.login');
         });
 
-        $middleware->redirectUsersTo(function () {
-            return tenancy()->initialized ? route('tenant.dashboard') : route('central.dashboard');
+        $middleware->redirectUsersTo(function (Request $request) {
+            if (tenancy()->initialized) {
+                return route('tenant.dashboard');
+            }
+
+            return $request->user('web')?->hasRole('ministerio')
+                ? route('central.ministerio')
+                : route('central.dashboard');
         });
 
         /**
@@ -91,6 +101,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );
+
+        $exceptions->report(function (Throwable $exception): void {
+            app(DeveloperErrorRecorder::class)->record($exception, request());
+        });
 
         $exceptions->render(function (TenantDatabaseDoesNotExistException $e, $request) {
             $tenantException = new TenantDatabaseNotExistException($e->getMessage(), $e->getCode(), $e);

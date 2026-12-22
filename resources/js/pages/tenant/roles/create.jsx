@@ -1,10 +1,15 @@
 import { Head, useForm } from '@inertiajs/react';
-import { store } from '@/actions/App/Http/Controllers/Tenant/RoleController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/RoleController';
 import { RoleForm } from './components/role-form';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create({ permissions, groupedPermissions }) {
   const form = useForm({ name: '', permissions: [] });
 
+  setMobileHeader({ title: 'Nova função', backUrl: mobileHeaderParent().url });
   return (
     <>
       <Head title="Nova função" />

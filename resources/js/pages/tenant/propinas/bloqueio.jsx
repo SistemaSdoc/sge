@@ -1,5 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { index } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+
 const formatCurrency = (value) => {
   const amount = Number(value ?? 0);
   return `${amount.toLocaleString('pt', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AOA`;
@@ -15,6 +17,7 @@ export default function Bloqueio({ pendencias, total, meses }) {
     0,
   );
 
+  setMobileHeader({ title: 'Acesso Bloqueado', backUrl: index().url });
   return (
     <>
       <Head title="Acesso Bloqueado" />

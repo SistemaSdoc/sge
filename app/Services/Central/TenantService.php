@@ -17,6 +17,8 @@ use App\Services\Tenant\TenantUrlGenerator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -24,6 +26,9 @@ use Stancl\Tenancy\Exceptions\TenantDatabaseDoesNotExistException;
 
 class TenantService
 {
+    /** Chave da cache usada pelo RelatorioNacionalService. */
+    private const CACHE_RELATORIO_NACIONAL = 'relatorio-nacional.tenants';
+
     public function __construct(private readonly TenantUrlGenerator $tenantUrlGenerator) {}
 
     /**
@@ -185,6 +190,14 @@ class TenantService
     }
 
     /**
+     * Limpa a cache do relatório estatístico nacional.
+     */
+    private function limparCacheRelatorioNacional(): void
+    {
+        Cache::forget(self::CACHE_RELATORIO_NACIONAL);
+    }
+
+    /**
      * Cria um novo tenant com domínio e dados pendentes.
      *
      * @param  array<string, mixed>  $data  Com chave 'domain'
@@ -201,6 +214,8 @@ class TenantService
                 'status' => TenantStatus::PENDING,
                 'instituicao_nome' => $data['nome'],
                 'instituicao_tipo' => $data['tipo'],
+                'provincia' => $data['provincia'],
+                'municipio' => $data['municipio'],
             ]);
 
             $tenant->domains()->create([
@@ -219,6 +234,8 @@ class TenantService
 
             return $tenant->load('domains');
         });
+
+        $this->limparCacheRelatorioNacional();
 
         Notification::route('mail', [
             $data['user_email'] => $data['user_nome'],
@@ -323,7 +340,7 @@ class TenantService
      */
     public function updateTenant(Tenant $tenant, array $data): Tenant
     {
-        return DB::transaction(function () use ($tenant, $data) {
+        $tenant = DB::transaction(function () use ($tenant, $data) {
             if (isset($data['domain']) && $data['domain'] !== $tenant->domains->first()?->domain) {
                 $tenant->domains()->delete();
 
@@ -332,8 +349,18 @@ class TenantService
                 ]);
             }
 
+            $localizacao = Arr::only($data, ['provincia', 'municipio']);
+
+            if ($localizacao !== []) {
+                $tenant->update($localizacao);
+            }
+
             return $tenant->fresh()->load('domains');
         });
+
+        $this->limparCacheRelatorioNacional();
+
+        return $tenant;
     }
 
     /**
@@ -343,7 +370,7 @@ class TenantService
      */
     public function deleteTenant(Tenant $tenant): bool
     {
-        return DB::transaction(function () use ($tenant) {
+        $apagado = DB::transaction(function () use ($tenant) {
             PendingTenantData::where('tenant_id', $tenant->id)->delete();
 
             // Apaga domínios
@@ -352,6 +379,10 @@ class TenantService
             // Apaga tenant
             return $tenant->delete();
         });
+
+        $this->limparCacheRelatorioNacional();
+
+        return $apagado;
     }
 
     /**
@@ -387,6 +418,8 @@ class TenantService
                 default => throw new \LogicException("Transição de status inválida: {$oldStatus} para {$newStatus}."),
             };
         });
+
+        $this->limparCacheRelatorioNacional();
     }
 
     /**

@@ -1,8 +1,13 @@
 import { Head, useForm } from '@inertiajs/react';
+import {
+  index,
+  store,
+} from '@/actions/App/Http/Controllers/Central/CursoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { CursoForm } from './components/curso-form';
-import { store } from '@/actions/App/Http/Controllers/Central/CursoController';
 
 export default function Create() {
+  setMobileHeader({ title: 'Adicionar curso', backUrl: index().url });
   const { post, data, setData, processing, errors } = useForm({
     nome: '',
     descricao: '',

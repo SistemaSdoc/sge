@@ -29,6 +29,9 @@ import {
 } from '@/components/ui/dialog';
 import { PeriodoBadge } from '@/components/periodo-badge';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/planificacoes';
 
 export default function Show({ planificacao, can = {} }) {
   const [previewVersao, setPreviewVersao] = useState(null);
@@ -69,6 +72,10 @@ export default function Show({ planificacao, can = {} }) {
     { label: 'Versões', value: `${planificacao.versoes.length}` },
   ];
 
+  setMobileHeader({
+    title: planificacao.titulo ?? 'Planificação',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title={planificacao.titulo ?? 'Planificação'} />

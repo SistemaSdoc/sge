@@ -1,11 +1,20 @@
 import { useForm } from '@inertiajs/react';
 import { ClasseForm } from './components/classe-form';
-import { update } from '@/actions/App/Http/Controllers/Tenant/ClasseController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/ClasseController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({ can = {}, classe }) {
   const { put, data, setData, processing, errors } = useForm({
     nome: classe.nome,
     ordem: classe.ordem,
+  });
+
+  setMobileHeader({
+    title: 'Editar classe',
+    backUrl: mobileHeaderParent().url,
   });
 
   return (

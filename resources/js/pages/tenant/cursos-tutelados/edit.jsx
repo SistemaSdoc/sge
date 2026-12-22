@@ -1,6 +1,10 @@
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import { CursoForm } from './components/forms/edit.form';
-import { update } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({
   instituicao,
@@ -34,6 +38,10 @@ export default function Edit({
     put(update(parms).url, { preserveScroll: true });
   };
 
+  setMobileHeader({
+    title: 'Editar curso tutelado',
+    backUrl: mobileHeaderParent.url(usePage().props.params ?? usePage().props),
+  });
   return (
     <div className="mx-auto w-full max-w-5xl">
       <CursoForm

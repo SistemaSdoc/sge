@@ -13,8 +13,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Minus } from 'lucide-react';
 import { CursosTable } from './components/tabs/cursos.tab';
 import { TurmasTab } from './components/tabs/turmas.tab';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/professores';
 
 export default function Show({ professor, cursos, turmas }) {
+  setMobileHeader({
+    title: professor?.user?.nome ?? 'Professor',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 p-6">
       <Card className="overflow-hidden pt-0!">

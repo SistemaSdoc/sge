@@ -28,6 +28,8 @@ import { TableSearch } from '@/components/table-search';
 import { useTableSearch } from '@/hooks/use-table-search';
 import { EmptyState } from '@/components/empty-state';
 import { CalendarRange } from 'lucide-react';
+import { dashboard } from '@/routes/central';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 function formatarData(data) {
   return new Intl.DateTimeFormat('pt-PT', {
@@ -87,6 +89,7 @@ function EstadoBadge({ estado }) {
 }
 
 export default function Index({ anosLectivos, filters }) {
+  setMobileHeader({ title: 'Anos Lectivos', backUrl: dashboard().url });
   const { confirm, deleteConfirm, alert, closeDialog } = useDialog();
   const { search, onChange, submit, applied } = useTableSearch(
     filters?.search,

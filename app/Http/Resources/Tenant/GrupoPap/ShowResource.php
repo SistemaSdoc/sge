@@ -35,7 +35,7 @@ class ShowResource extends JsonResource
             'objectivo_geral' => $this->objectivo_geral,
             'objectivos_especificos' => $this->objectivos_especificos,
             'problema' => $this->problema,
-            'status_aprovacao' => $this->status_aprovacao,
+            'status_aprovacao' => $this->status_aprovacao?->value,
             'comentario_aprovacao' => $this->comentario_aprovacao,
             'nota_final' => $this->nota_final,
             'data_defesa' => $this->data_defesa?->toIso8601String(),

@@ -43,6 +43,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/planificacoes';
 
 export default function Create({
   cursos = [],
@@ -103,6 +106,10 @@ export default function Create({
     setNomeArquivo('');
   };
 
+  setMobileHeader({
+    title: 'Nova planificação',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title="Nova planificação" />

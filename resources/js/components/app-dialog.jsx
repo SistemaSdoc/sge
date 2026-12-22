@@ -66,7 +66,7 @@ export function AppDialog() {
     return (
       <Dialog open={open} onOpenChange={closeDialog}>
         <DialogContent
-          className={sizeClasses[size]}
+          className={`${sizeClasses[size]} [&_button]:cursor-pointer`}
           onPointerDownOutside={(e) => e.preventDefault()}
         >
           <DialogHeader>
@@ -83,7 +83,7 @@ export function AppDialog() {
 
   return (
     <AlertDialog open={open} onOpenChange={closeDialog}>
-      <AlertDialogContent>
+      <AlertDialogContent className="[&_button]:cursor-pointer">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description && (

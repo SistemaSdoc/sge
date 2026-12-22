@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\PautaStatus;
 use App\Models\Tenant\PeriodoLancamentoNotas;
 use App\Models\Tenant\SolicitacaoEdicaoPauta;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Models\Tenant\User;
+use App\Services\Tenant\TenantAuditLogger;
 use App\Traits\NotificaProfessor;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -64,11 +67,12 @@ class SolicitacaoEdicaoPautaController extends Controller
         ]);
     }
 
-    /**
+        /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, TenantAuditLogger $auditLogger): RedirectResponse
     {
+        /** @var User $user */
         $user = Auth::guard('tenant')->user();
 
         abort_if($user->hasAnyRole(['Director', 'Subdirector']), 403);
@@ -86,14 +90,11 @@ class SolicitacaoEdicaoPautaController extends Controller
             ->where('periodo', $validated['periodo'])
             ->first();
 
-        $estaFinalizada = $status?->status === 'finalizada';
-        $estaExpirada = $status?->status === 'expirada';
-
         if ($validated['tipo'] === 'reabertura_edicao') {
-            abort_unless($estaFinalizada || $estaExpirada, 422, 'A pauta não está finalizada nem expirada.');
+            abort_unless(in_array($status?->status, ['finalizada', 'expirada'], true), 422, 'A pauta não está finalizada nem expirada.');
         }
 
-        $solicitacao = DB::transaction(function () use ($validated): SolicitacaoEdicaoPauta {
+        $solicitacao = DB::transaction(function () use ($request, $user, $validated, $auditLogger): SolicitacaoEdicaoPauta {
             TurmaDisciplinaProfessor::whereKey($validated['tdp_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -106,22 +107,40 @@ class SolicitacaoEdicaoPautaController extends Controller
 
             abort_if($jaExiste, 422, 'Já tens um pedido pendente deste tipo para este período.');
 
-            return SolicitacaoEdicaoPauta::create([
+            $solicitacao = SolicitacaoEdicaoPauta::create([
                 'turma_disciplina_professor_id' => $validated['tdp_id'],
                 'periodo' => $validated['periodo'],
                 'tipo' => $validated['tipo'],
-                'professor_user_id' => Auth::guard('tenant')->id(),
+                'professor_user_id' => $user->getKey(),
                 'motivo' => $validated['motivo'],
                 'status' => 'pendente',
             ]);
-        });
 
-        // Carregar relações necessárias antes de notificar
-        $solicitacao->load([
-            'professor',
-            'turmaDisciplinaProfessor.turma.cursoClasseTurno.cursoClasse.cursoTutelado',
-            'turmaDisciplinaProfessor.classeTurnoDisciplina.disciplina',
-        ]);
+            $solicitacao->load([
+                'professor',
+                'turmaDisciplinaProfessor.turma.cursoClasseTurno.cursoClasse.cursoTutelado',
+                'turmaDisciplinaProfessor.classeTurnoDisciplina.disciplina',
+            ]);
+
+            $auditLogger->record(
+                $request,
+                $user,
+                AuditEvent::ACTION_GRADE_EDIT_REQUESTED,
+                $solicitacao,
+                $this->auditSolicitacaoLabel($solicitacao),
+                [
+                    'tipo' => [
+                        'before' => null,
+                        'after' => $validated['tipo'] === 'extensao_prazo' ? 'Extensão de prazo' : 'Reabertura de edição',
+                    ],
+                    'periodo' => ['before' => null, 'after' => $validated['periodo']],
+                    'motivo' => ['before' => null, 'after' => $validated['motivo']],
+                    'status' => ['before' => null, 'after' => 'Pendente'],
+                ],
+            );
+
+            return $solicitacao;
+        });
 
         $this->notificarSolicitacaoEdicaoPauta($solicitacao);
 
@@ -129,8 +148,11 @@ class SolicitacaoEdicaoPautaController extends Controller
     }
 
     // Decidir uma solicitação de edição de pauta (aprovada ou rejeitada)
-    public function decidir(Request $request, SolicitacaoEdicaoPauta $solicitacao)
-    {
+    public function decidir(
+        Request $request,
+        SolicitacaoEdicaoPauta $solicitacao,
+        TenantAuditLogger $auditLogger,
+    ): RedirectResponse {
         abort_unless($request->user()->hasAnyRole(['Director', 'Subdirector']), 403);
 
         $validated = $request->validate([
@@ -139,61 +161,122 @@ class SolicitacaoEdicaoPautaController extends Controller
             'prazo_edicao_ate' => 'required_if:decisao,aprovada|nullable|date|after:now',
         ]);
 
-        $solicitacao = DB::transaction(function () use ($solicitacao, $validated): SolicitacaoEdicaoPauta {
-            $solicitacaoBloqueada = SolicitacaoEdicaoPauta::whereKey($solicitacao->id)
+        /** @var User $actor */
+        $actor = Auth::guard('tenant')->user();
+
+        DB::transaction(function () use ($request, $actor, $solicitacao, $validated, $auditLogger): void {
+            $bloqueada = SolicitacaoEdicaoPauta::whereKey($solicitacao->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            abort_if(
-                $solicitacaoBloqueada->status !== 'pendente',
-                422,
-                'Esta solicitação já foi decidida.'
-            );
+            abort_if($bloqueada->status !== 'pendente', 422, 'Esta solicitação já foi decidida.');
 
-            $solicitacaoBloqueada->update([
+            $solicitacao->loadMissing([
+                'turmaDisciplinaProfessor.turma.cursoClasseTurno.cursoClasse.cursoTutelado',
+                'turmaDisciplinaProfessor.classeTurnoDisciplina.disciplina',
+            ]);
+
+            $changes = [
+                'status' => [
+                    'before' => $this->statusSolicitacaoLabel($bloqueada->status),
+                    'after' => $this->statusSolicitacaoLabel($validated['decisao']),
+                ],
+                'observacao' => [
+                    'before' => $bloqueada->observacao,
+                    'after' => $validated['observacao'] ?? null,
+                ],
+            ];
+
+            $solicitacao->update([
                 'status' => $validated['decisao'],
-                'decidido_por' => Auth::guard('tenant')->id(),
+                'decidido_por' => $actor->getKey(),
                 'decidido_em' => now(),
                 'observacao' => $validated['observacao'] ?? null,
                 'prazo_edicao_ate' => $validated['prazo_edicao_ate'] ?? null,
             ]);
 
             if ($validated['decisao'] === 'aprovada') {
-                PautaStatus::where('turma_disciplina_professor_id', $solicitacaoBloqueada->turma_disciplina_professor_id)
-                    ->where('periodo', $solicitacaoBloqueada->periodo)
-                    ->whereIn('status', ['finalizada', 'expirada'])
-                    ->update([
+                $pauta = PautaStatus::where('turma_disciplina_professor_id', $solicitacao->turma_disciplina_professor_id)
+                    ->where('periodo', $solicitacao->periodo);
+
+                $estadoAntes = $pauta->value('status');
+
+                if (in_array($estadoAntes, ['finalizada', 'expirada'], true)) {
+                    $pauta->update([
                         'status' => 'rascunho',
                         'finalizada_em' => null,
                         'finalizada_automaticamente' => false,
                     ]);
 
-                if ($solicitacaoBloqueada->tipo === 'extensao_prazo') {
-                    $instituicaoId = $solicitacaoBloqueada->turmaDisciplinaProfessor
+                    $changes['estado_pauta'] = [
+                        'before' => $estadoAntes === 'finalizada' ? 'Finalizada' : 'Expirada',
+                        'after' => 'Rascunho',
+                    ];
+                }
+
+                $prazoAnterior = null;
+
+                if ($solicitacao->tipo === 'extensao_prazo') {
+                    $instituicaoId = $solicitacao->turmaDisciplinaProfessor
                         ->turma->cursoClasseTurno->cursoClasse->cursoTutelado->instituicao_tutora_id;
 
-                    PeriodoLancamentoNotas::where('instituicao_id', $instituicaoId)
-                        ->where('periodo', $solicitacaoBloqueada->periodo)
-                        ->update(['data_limite' => $validated['prazo_edicao_ate']]);
+                    $prazo = PeriodoLancamentoNotas::where('instituicao_id', $instituicaoId)
+                        ->where('periodo', $solicitacao->periodo);
+
+                    $prazoAnterior = $prazo->value('data_limite');
+                    $prazo->update(['data_limite' => $validated['prazo_edicao_ate']]);
                 }
+
+                $changes['prazo_edicao_ate'] = [
+                    'before' => $prazoAnterior,
+                    'after' => $validated['prazo_edicao_ate'],
+                ];
             }
 
-            return $solicitacaoBloqueada->fresh([
-                'turmaDisciplinaProfessor.turma.cursoClasseTurno.cursoClasse.cursoTutelado',
-            ]);
+            $auditLogger->record(
+                $request,
+                $actor,
+                $validated['decisao'] === 'aprovada'
+                    ? AuditEvent::ACTION_GRADE_EDIT_APPROVED
+                    : AuditEvent::ACTION_GRADE_EDIT_REJECTED,
+                $solicitacao,
+                $this->auditSolicitacaoLabel($solicitacao),
+                $changes,
+            );
         });
 
+        $solicitacao->loadMissing('professor');
         $this->notificarDecisaoEdicaoPauta($solicitacao);
 
-        if ($validated['decisao'] === 'aprovada') {
-            if ($solicitacao->tipo === 'extensao_prazo') {
-                return back()->with('success', "Extensão aprovada até {$validated['prazo_edicao_ate']}. O professor já pode lançar.");
-            }
-
-            return back()->with('success', 'Reabertura aprovada. O professor pode editar até o prazo definido.');
+        if ($validated['decisao'] === 'rejeitada') {
+            return back()->with('success', 'Decisão registada.');
         }
 
-        return back()->with('success', 'Decisão registada.');
+        return back()->with('success', $solicitacao->tipo === 'extensao_prazo'
+            ? "Extensão aprovada até {$validated['prazo_edicao_ate']}. O professor já pode lançar."
+            : 'Reabertura aprovada. O professor pode editar até o prazo definido.');
+    }
+
+    private function auditSolicitacaoLabel(SolicitacaoEdicaoPauta $solicitacao): string
+    {
+        $tdp = $solicitacao->turmaDisciplinaProfessor;
+
+        return collect([
+            $solicitacao->tipo === 'extensao_prazo' ? 'Extensão de prazo' : 'Reabertura de pauta',
+            $tdp?->turma?->nome,
+            $tdp?->classeTurnoDisciplina?->disciplina?->nome,
+            "{$solicitacao->periodo}.º trimestre",
+        ])->filter()->implode(' — ');
+    }
+
+    private function statusSolicitacaoLabel(string $status): string
+    {
+        return match ($status) {
+            'pendente' => 'Pendente',
+            'aprovada' => 'Aprovada',
+            'rejeitada' => 'Rejeitada',
+            default => $status,
+        };
     }
 
     /**

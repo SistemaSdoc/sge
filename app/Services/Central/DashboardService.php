@@ -7,6 +7,7 @@ namespace App\Services\Central;
 use App\Enums\TenantStatus;
 use App\Models\Central\Tenant;
 use App\Models\Tenant\User;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -28,21 +29,37 @@ class DashboardService
     public function getData(int $dias = 7): array
     {
         $tenants = Tenant::query()->get(['id', 'status', 'instituicao_nome', 'instituicao_tipo', 'created_at']);
+        $janela = $this->janelaSemana();
         $actividade = $this->actividade();
 
         return [
-            'kpis' => $this->kpis($tenants),
+            'kpis' => $this->kpis($tenants, $janela),
             'crescimento' => $this->crescimento($tenants, $dias),
-            'utilizadores' => $this->utilizadores(),
+            'utilizadores' => $this->utilizadores($janela),
             'logins' => $actividade['logins'],
             'online' => $actividade['online'],
         ];
     }
 
     /**
+     * Semana de domingo (00:00) a sábado (23:59:59).
+     * Reinicia automaticamente à meia-noite de cada domingo.
+     *
+     * @return array{inicio: Carbon, fim: Carbon}
+     */
+    private function janelaSemana(): array
+    {
+        return [
+            'inicio' => now()->startOfWeek(CarbonInterface::SUNDAY)->startOfDay(),
+            'fim' => now()->endOfWeek(CarbonInterface::SATURDAY)->endOfDay(),
+        ];
+    }
+
+    /**
+     * @param  array{inicio: Carbon, fim: Carbon}  $janela
      * @return array<string, int>
      */
-    private function kpis(Collection $tenants): array
+    private function kpis(Collection $tenants, array $janela): array
     {
         $porStatus = fn (array $status): int => $tenants
             ->filter(fn (Tenant $t): bool => in_array($t->status, $status, true))
@@ -51,7 +68,8 @@ class DashboardService
         return [
             'total' => $tenants->count(),
             'novas_semana' => $tenants
-                ->filter(fn (Tenant $t): bool => $t->created_at !== null && $t->created_at->gte(now()->subDays(7)))
+                ->filter(fn (Tenant $t): bool => $t->created_at !== null
+                    && $t->created_at->between($janela['inicio'], $janela['fim']))
                 ->count(),
             'activas' => $porStatus([TenantStatus::ACTIVE, TenantStatus::TRIAL]),
             'pendentes' => $porStatus([TenantStatus::PENDING]),
@@ -89,19 +107,24 @@ class DashboardService
 
     /**
      * Utilizadores de todos os tenants (sem a conta de suporte central).
-     * Em cache 5 minutos, porque percorre a base de cada tenant.
      *
+     * "novos" conta os utilizadores criados na semana da janela. A chave da cache
+     * inclui a data de início da semana, por isso a contagem reinicia logo no domingo.
+     *
+     * @param  array{inicio: Carbon, fim: Carbon}  $janela
      * @return array{total: int, novos_semana: int, por_instituicao: array<int, array<string, mixed>>}
      */
-    private function utilizadores(): array
+    private function utilizadores(array $janela): array
     {
-        return Cache::remember('central.dashboard.utilizadores', now()->addMinutes(5), function (): array {
+        $chave = 'central.dashboard.utilizadores.'.$janela['inicio']->format('Y-m-d');
+
+        return Cache::remember($chave, now()->addMinutes(5), function () use ($janela): array {
             $lista = Tenant::query()
                 ->whereIn('status', [TenantStatus::ACTIVE, TenantStatus::TRIAL, TenantStatus::SUSPENDED])
                 ->get()
-                ->map(function (Tenant $tenant): ?array {
+                ->map(function (Tenant $tenant) use ($janela): ?array {
                     try {
-                        $dados = $tenant->run(function (): array {
+                        $dados = $tenant->run(function () use ($janela): array {
                             $base = User::query()->where('email', '!=', User::CENTRAL_SUPPORT_EMAIL);
 
                             $porPerfil = fn (string $perfil): int => (clone $base)
@@ -110,7 +133,9 @@ class DashboardService
 
                             return [
                                 'total' => (clone $base)->count(),
-                                'novos' => (clone $base)->where('created_at', '>=', now()->subDays(7))->count(),
+                                'novos' => (clone $base)
+                                    ->whereBetween('created_at', [$janela['inicio'], $janela['fim']])
+                                    ->count(),
                                 'professores' => $porPerfil('Professor'),
                                 'alunos' => $porPerfil('Aluno'),
                             ];

@@ -1,8 +1,11 @@
 import { Form, useForm } from '@inertiajs/react';
 import { router, usePage } from '@inertiajs/react';
 import { store } from '@/actions/App/Http/Controllers/Tenant/Colegios/BancaJuriPapController';
-import { show } from '@/actions/App/Http/Controllers/Tenant/Colegios/GrupoPapController';
+import { show } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/GrupoPapController';
 import { CreateForm } from './components/create.form';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/colegios/cursos/classes/turnos/turmas/pap';
 
 export default function Create() {
   const {
@@ -23,6 +26,13 @@ export default function Create() {
     funcao: '',
   });
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Adicionar jurado à banca',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <Form
       {...store.form({
@@ -62,6 +72,15 @@ export default function Create() {
           processing={formProcessing || processing}
           professores={professores}
           funcoes={funcoes}
+          grupoPapUrl={show.url({
+            instituicao: instituicao.id,
+            colegio: colegio.id,
+            cursoTutelado: cursoTutelado.id,
+            cursoClasse: cursoClasse.id,
+            cursoClasseTurno: cursoClasseTurno.id,
+            turma: turma.id,
+            grupoPap: grupoPap.id,
+          })}
         />
       )}
     </Form>

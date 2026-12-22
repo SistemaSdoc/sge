@@ -6,6 +6,8 @@ import { index } from '@/actions/App/Http/Controllers/Tenant/TurmaController';
 import { destroy } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
 import { useDialog } from '@/hooks/use-dialog';
 import { toast } from 'sonner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({
   can,
@@ -68,6 +70,11 @@ export default function Index({
     });
   };
 
+  setMobileHeader({
+    title: 'Turmas',
+    backUrl: mobileHeaderParent().url,
+    backMode: 'history',
+  });
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
       <Head title="Turmas" />

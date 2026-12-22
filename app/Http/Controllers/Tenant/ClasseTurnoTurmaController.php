@@ -8,6 +8,7 @@ use App\Http\Resources\Tenant\ClasseTurnoDisciplinaResource;
 use App\Http\Resources\Tenant\GrupoPapIndexResource;
 use App\Http\Resources\Tenant\Turma\TurmaShowResource;
 use App\Models\Central\AnoLectivo;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
@@ -19,6 +20,7 @@ use App\Models\Tenant\User;
 use App\Rules\CentralAnoLectivoExists;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\Pauta\PautaService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -155,7 +157,8 @@ class ClasseTurnoTurmaController extends Controller
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
-        CursoClasseTurno $cursoClasseTurno
+        CursoClasseTurno $cursoClasseTurno,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('update', $cursoTutelado);
         Gate::authorize('create', Turma::class);
@@ -179,13 +182,25 @@ class ClasseTurnoTurmaController extends Controller
             return back()->withErrors(['nome' => 'Já existe uma turma com este nome neste turno.']);
         }
 
-        Turma::create([
+        $turma = Turma::create([
             'curso_classe_turno_id' => $cursoClasseTurno->id,
             'ano_lectivo_id' => $anoLectivoId,
             'nome' => $request->nome,
             'sala' => $request->sala,
             'max_alunos' => $request->max_alunos,
         ]);
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_CREATED,
+            $turma,
+            $turma->nome,
+            [
+                'sala' => $turma->sala,
+                'max_alunos' => $turma->max_alunos,
+                'ano_lectivo_id' => $turma->ano_lectivo_id,
+            ],
+        );
 
         return redirect()->intended(route('tenant.dashboard.cursos-tutelados.classes.show', [
             'instituicao' => $instituicao->id,
@@ -201,7 +216,8 @@ class ClasseTurnoTurmaController extends Controller
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
-        Turma $turma
+        Turma $turma,
+        TenantAuditLogger $auditLogger,
     ) {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
@@ -495,6 +511,7 @@ class ClasseTurnoTurmaController extends Controller
             'ano_lectivo_id' => ['nullable', 'uuid', new CentralAnoLectivoExists],
         ]);
 
+        $before = $turma->only(['nome', 'sala', 'max_alunos', 'ano_lectivo_id']);
         $nome = $request->input('nome', $turma->nome);
         $anoLectivoId = $request->input('ano_lectivo_id') ?? $turma->ano_lectivo_id;
 
@@ -514,6 +531,17 @@ class ClasseTurnoTurmaController extends Controller
             'max_alunos' => $request->input('max_alunos', $turma->max_alunos),
             'ano_lectivo_id' => $anoLectivoId,
         ], fn ($value) => $value !== null));
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $turma,
+            $turma->nome,
+            [
+                'before' => $before,
+                'after' => $turma->only(['nome', 'sala', 'max_alunos', 'ano_lectivo_id']),
+            ],
+        );
 
         // Preserva o filtro de ano lectivo na navegação de volta
         $anoLectivoParam = $turma->ano_lectivo_id ? ['ano_lectivo_id' => $turma->ano_lectivo_id] : [];
@@ -544,11 +572,13 @@ class ClasseTurnoTurmaController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
-        Turma $turma
+        Turma $turma,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('delete', $turma);
 
@@ -594,6 +624,14 @@ class ClasseTurnoTurmaController extends Controller
 
             $turma->delete();
         });
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_DELETED,
+            $turma,
+            $turma->nome,
+            [],
+        );
 
         return back()->with('success', 'Turma removida com sucesso.');
     }

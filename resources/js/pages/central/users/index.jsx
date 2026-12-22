@@ -1,12 +1,15 @@
-import { useDialog } from '@/hooks/use-dialog';
 import { Head, router } from '@inertiajs/react';
-import UserTable from './components/user-table';
 import {
   index,
   destroy,
 } from '@/actions/App/Http/Controllers/Central/UserController';
+import { useDialog } from '@/hooks/use-dialog';
+import { dashboard } from '@/routes/central';
+import { setMobileHeader } from '@/utils/mobile-header';
+import UserTable from './components/user-table';
 
 export default function Index({ users, can, filters }) {
+  setMobileHeader({ title: 'Usuários', backUrl: dashboard().url });
   const { deleteConfirm } = useDialog();
 
   const handleDelete = (userId) => {

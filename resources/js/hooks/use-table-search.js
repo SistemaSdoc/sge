@@ -50,5 +50,10 @@ export function useTableSearch(
     }
   };
 
-  return { search, onChange, submit, applied };
+  const clearSearch = () => {
+    setSearch('');
+    setApplied('');
+  };
+
+  return { search, onChange, submit, applied, clearSearch };
 }

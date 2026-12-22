@@ -2,9 +2,13 @@ import { Form } from '@inertiajs/react';
 import { usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { store } from '@/actions/App/Http/Controllers/Tenant/InscricaoController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/InscricaoController';
 
 import InscricaoForm from './components/inscricao-form';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create() {
   const {
@@ -35,6 +39,10 @@ export default function Create() {
     (t) => String(t.id) === String(cursoClasseTurnoId),
   );
 
+  setMobileHeader({
+    title: 'Nova inscrição',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <Form
       action={store.url()}

@@ -2,6 +2,7 @@
 
 use App\Models\Central\CursoTuteladoShared;
 use App\Models\Central\Tenant;
+use App\Models\Tenant\BancaJuriPap;
 use App\Models\Tenant\Classe;
 use App\Models\Tenant\Curso;
 use App\Models\Tenant\CursoClasse;
@@ -163,6 +164,12 @@ test('membro do grupo disciplinar ve os grupos associados e recebe submissao pap
         ]);
 
         $user->assignRole(Role::findOrCreate('Membro do Grupo Disciplinar', 'tenant'));
+        $user->givePermissionTo(
+            Permission::findOrCreate('grupopap.view', 'tenant'),
+            Permission::findOrCreate('grupopap.aprovar', 'tenant'),
+            Permission::findOrCreate('grupopap.definirData', 'tenant'),
+            Permission::findOrCreate('bancajuripap.create', 'tenant'),
+        );
 
         return $user;
     });
@@ -210,4 +217,83 @@ test('membro do grupo disciplinar ve os grupos associados e recebe submissao pap
     });
 
     Notification::assertSentTo($membro, TrabalhoSubmetidoNotification::class);
+
+    $papRouteParameters = [
+        'colegio' => $colegio->id,
+        'cursoTutelado' => $cursosRemotos['Curso do grupo disciplinar']['curso_tutelado_id'],
+        'cursoClasse' => $cursosRemotos['Curso do grupo disciplinar']['curso_classe_id'],
+        'cursoClasseTurno' => $cursosRemotos['Curso do grupo disciplinar']['curso_classe_turno_id'],
+        'turma' => $cursosRemotos['Curso do grupo disciplinar']['turma_id'],
+        'grupoPap' => $cursosRemotos['Curso do grupo disciplinar']['grupo_id'],
+    ];
+    $tenantColegio->run(function () use ($papRouteParameters): void {
+        GrupoPap::query()->findOrFail($papRouteParameters['grupoPap'])
+            ->update(['status_aprovacao' => GrupoPap::APROVACAO_PENDENTE]);
+    });
+
+    $this->get(route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', $papRouteParameters))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/cursos-tutelados/classes/turnos/turmas/pap/show')
+            ->where('routeContext', 'colegio')
+            ->where('params', $papRouteParameters)
+            ->where('can.aprovar', true)
+            ->where('can.reprovar', true)
+            ->where('can.solicitarMelhoria', true)
+            ->where('can.verBanca', true)
+            ->where('grupo.can.verBanca', true)
+        );
+
+    $sectionComponents = [
+        'tema' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/index',
+        'trabalho' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/trabalho/index',
+        'integrantes' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/elementos/index',
+        'banca' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/banca/index',
+        'documentos' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/documentos/index',
+        'historico' => 'tenant/cursos-tutelados/classes/turnos/turmas/pap/historico/index',
+    ];
+
+    foreach ($sectionComponents as $section => $component) {
+        $this->get(route(
+            "tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.{$section}",
+            $papRouteParameters,
+        ))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component($component)
+                ->where('routeContext', 'colegio')
+                ->where('params', $papRouteParameters)
+                ->where('grupo.routeContext', 'colegio')
+            );
+    }
+
+    $tenantColegio->run(function () use ($papRouteParameters): void {
+        GrupoPap::query()->findOrFail($papRouteParameters['grupoPap'])
+            ->update([
+                'status_aprovacao' => GrupoPap::APROVACAO_APROVADO,
+                'data_defesa' => now()->addDay(),
+            ]);
+    });
+
+    $jurado = $tenantColegio->run(function () use ($papRouteParameters, $tenantTutor): BancaJuriPap {
+        return GrupoPap::query()->findOrFail($papRouteParameters['grupoPap'])
+            ->jurados()
+            ->create([
+                'professor_externo_id' => 'external-professor-id',
+                'professor_externo_tenant_id' => $tenantTutor->id,
+                'funcao' => 'Presidente',
+            ]);
+    });
+
+    $this->get(route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.banca', $papRouteParameters))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/cursos-tutelados/classes/turnos/turmas/pap/banca/index')
+            ->where('banca.data.0.id', $jurado->id)
+            ->where('banca.meta.total', 1)
+            ->where('elementos.data', [])
+            ->where('elementos.meta.total', 0)
+            ->where('can.definirData', true)
+            ->where('can.banca.create', true)
+        );
 });

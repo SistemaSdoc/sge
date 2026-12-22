@@ -2,13 +2,13 @@ import { Building2, CheckCircle2, LogIn, Radio, Users } from 'lucide-react';
 
 function Kpi({ icon: Icon, label, value, hint, color }) {
   return (
-    <div className="flex flex-col gap-1 border bg-card p-4">
+    <div className="flex flex-col gap-1 border bg-card p-3 md:p-4">
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Icon className="size-3" />
         {label}
       </span>
       <span
-        className="text-3xl font-semibold"
+        className="text-xl font-semibold md:text-3xl"
         style={color ? { color } : undefined}
       >
         {value}

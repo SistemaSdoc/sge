@@ -32,6 +32,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { EmptyState } from '@/components/empty-state';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ justificativas = [] }) {
   const statusBadge = (statusLabel) => {
@@ -48,6 +50,10 @@ export default function Index({ justificativas = [] }) {
     );
   };
 
+  setMobileHeader({
+    title: 'Minhas Justificativas',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Minhas Justificativas" />

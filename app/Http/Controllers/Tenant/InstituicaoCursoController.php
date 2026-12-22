@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\StoreInstituicaoCursoRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\Curso;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\InstituicaoCurso;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -25,8 +27,11 @@ class InstituicaoCursoController extends Controller // implements HasMiddleware
         ];
     }*/
 
-    public function store(StoreInstituicaoCursoRequest $request, Instituicao $instituicao)
-    {
+    public function store(
+        StoreInstituicaoCursoRequest $request,
+        Instituicao $instituicao,
+        TenantAuditLogger $auditLogger,
+    ) {
         $validated = $request->validated();
 
         if ($validated['curso_id'] ?? null) {
@@ -54,12 +59,24 @@ class InstituicaoCursoController extends Controller // implements HasMiddleware
         $instituicaoCurso->cursoTutelado()->create([
             'instituicao_tutora_id' => $instituicao->id,
         ]);
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_CREATED,
+            $instituicaoCurso,
+            'Curso da instituição',
+            ['curso_id' => $curso->id],
+        );
 
         return response()->noContent(201);
     }
 
-    public function update(Request $request, Instituicao $instituicao, InstituicaoCurso $instituicaoCurso)
-    {
+    public function update(
+        Request $request,
+        Instituicao $instituicao,
+        InstituicaoCurso $instituicaoCurso,
+        TenantAuditLogger $auditLogger,
+    ) {
         abort_if($instituicaoCurso->instituicao_id !== $instituicao->id, 404);
 
         $request->validate([
@@ -86,6 +103,10 @@ class InstituicaoCursoController extends Controller // implements HasMiddleware
             }
         }
 
+        $before = [
+            'nome' => $instituicaoCurso->curso->nome,
+            'duracao_anos' => $instituicaoCurso->curso->duracao_anos,
+        ];
         DB::transaction(function () use ($request, $instituicaoCurso) {
             // 1. Actualizar o curso global
             $instituicaoCurso->curso->update([
@@ -99,16 +120,44 @@ class InstituicaoCursoController extends Controller // implements HasMiddleware
             // 3. Actualizar os turnos desta tutela
             $instituicaoCurso->cursoTutelado->turnos()->sync($request->turnos);
         });
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $instituicaoCurso,
+            'Curso da instituição',
+            [
+                'before' => $before,
+                'after' => [
+                    'nome' => $instituicaoCurso->curso->fresh()->nome,
+                    'duracao_anos' => $instituicaoCurso->curso->fresh()->duracao_anos,
+                ],
+                'classes' => $request->input('classes', []),
+                'turnos' => $request->input('turnos', []),
+            ],
+        );
 
         return response()->json(['message' => 'Curso actualizado com sucesso.']);
     }
 
-    public function destroy(Instituicao $instituicao, InstituicaoCurso $instituicaoCurso)
-    {
+    public function destroy(
+        Request $request,
+        Instituicao $instituicao,
+        InstituicaoCurso $instituicaoCurso,
+        TenantAuditLogger $auditLogger,
+    ) {
         abort_if($instituicaoCurso->instituicao_id !== $instituicao->id, 404);
 
         $instituicaoCurso->cursoTutelado()->delete();
         $instituicaoCurso->delete();
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_DELETED,
+            $instituicaoCurso,
+            'Curso da instituição',
+            ['curso_id' => $instituicaoCurso->curso_id],
+        );
 
         return to_route('tenant.dashboard.instituicoes.show', $instituicao)->with('toast', [
             'type' => 'success',

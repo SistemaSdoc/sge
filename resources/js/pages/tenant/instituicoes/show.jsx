@@ -1,8 +1,13 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { InstituicaoCabecalho } from './components/show/instituicao-cabecalho';
 import { InstituicaoCursos } from './components/show/instituicao-cursos';
-import { destroy } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoController';
+import {
+  destroy,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoController';
 import { useDialog } from '@/hooks/use-dialog';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/instituicoes';
 
 export default function Show({ can, instituicao, cursos }) {
   const { deleteConfirm } = useDialog();
@@ -20,6 +25,10 @@ export default function Show({ can, instituicao, cursos }) {
     });
   };
 
+  setMobileHeader({
+    title: instituicao?.nome ?? 'Instituição',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
       <InstituicaoCabecalho data={instituicao} can={can} />

@@ -2,6 +2,7 @@
 
 namespace App\Models\Tenant;
 
+use App\Enums\TrabalhoPapStatus;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -21,21 +22,24 @@ class TrabalhoPap extends Model
 
     protected $table = 'trabalho_pap';
 
-    const STATUS_PENDENTE_ENTREGA = 'pendente_entrega';
+    const STATUS_PENDENTE_ENTREGA = TrabalhoPapStatus::PENDENTE_ENTREGA->value;
 
-    const STATUS_EM_ANALISE_TUTOR = 'em_analise_tutor';
+    const STATUS_EM_ANALISE_TUTOR = TrabalhoPapStatus::EM_ANALISE_TUTOR->value;
 
-    const STATUS_CORRECAO_TUTOR = 'correcao_tutor';
+    const STATUS_CORRECAO_TUTOR = TrabalhoPapStatus::CORRECAO_TUTOR->value;
 
-    const STATUS_EM_ANALISE_COORDENACAO = 'em_analise_coordenacao';
+    const STATUS_EM_ANALISE_COORDENACAO = TrabalhoPapStatus::EM_ANALISE_COORDENACAO->value;
 
-    const STATUS_CORRECAO_COORDENACAO = 'correcao_coordenacao';
+    const STATUS_CORRECAO_COORDENACAO = TrabalhoPapStatus::CORRECAO_COORDENACAO->value;
 
-    const STATUS_APROVADO = 'aprovado';
+    const STATUS_APROVADO = TrabalhoPapStatus::APROVADO->value;
+
+    const STATUS_REPROVADO = TrabalhoPapStatus::REPROVADO->value;
 
     protected function casts(): array
     {
         return [
+            'status' => TrabalhoPapStatus::class,
             'data_aprovacao' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
@@ -101,25 +105,25 @@ class TrabalhoPap extends Model
         // Aluno pode submeter quando está à espera de entrega
         // ou quando foi pedida correção (tutor ou coordenação)
         return in_array($this->status, [
-            self::STATUS_PENDENTE_ENTREGA,
-            self::STATUS_CORRECAO_TUTOR,
-            self::STATUS_CORRECAO_COORDENACAO,
-        ]);
+            TrabalhoPapStatus::PENDENTE_ENTREGA,
+            TrabalhoPapStatus::CORRECAO_TUTOR,
+            TrabalhoPapStatus::CORRECAO_COORDENACAO,
+        ], true);
     }
 
     public function podeSerAnalisadoPeloTutor(): bool
     {
-        return $this->status === self::STATUS_EM_ANALISE_TUTOR;
+        return $this->status === TrabalhoPapStatus::EM_ANALISE_TUTOR;
     }
 
     public function podeSerAnalisadoPelaCoordenacao(): bool
     {
-        return $this->status === self::STATUS_EM_ANALISE_COORDENACAO;
+        return $this->status === TrabalhoPapStatus::EM_ANALISE_COORDENACAO;
     }
 
     public function estaAprovado(): bool
     {
-        return $this->status === self::STATUS_APROVADO;
+        return $this->status === TrabalhoPapStatus::APROVADO;
     }
 
     /**

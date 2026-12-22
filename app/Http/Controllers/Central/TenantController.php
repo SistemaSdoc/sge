@@ -43,7 +43,7 @@ class TenantController extends Controller
      */
     public function create()
     {
-        return Inertia::render('central/tenants/create');
+        return Inertia::render('central/tenants/create', $this->listasLocalizacao());
     }
 
     /**
@@ -132,25 +132,34 @@ class TenantController extends Controller
 
     /**
      * Exibe formulário de edição de tenant.
+     *
+     * Quando a instituição ainda está em configuração (dados pendentes),
+     * os valores vêm dos dados pendentes e não da base do tenant.
      */
     public function edit(Tenant $tenant)
     {
         $tenant->load('domains');
+
         $pendingData = $tenant->pendingData()->first();
         $instituicao = $pendingData ? null : $this->tenantService->getInstituicao($tenant);
         $adminUser = $pendingData ? null : $this->tenantService->getTenantAdminUser($tenant);
 
-        return Inertia::render('central/tenants/edit', [
-            'tenant' => [
-                'id' => $tenant->id,
-                'domain' => $tenant->domains?->first()?->domain,
-                'nome' => $pendingData?->nome ?? $instituicao?->nome,
-                'sigla' => $pendingData?->sigla ?? $instituicao?->sigla,
-                'tipo' => $pendingData?->tipo ?? $instituicao?->tipo,
-                'user_nome' => $pendingData?->user_nome ?? $adminUser?->nome,
-                'user_email' => $pendingData?->user_email ?? $adminUser?->email,
+        return Inertia::render('central/tenants/edit', array_merge(
+            [
+                'tenant' => [
+                    'id' => $tenant->id,
+                    'domain' => $tenant->domains?->first()?->domain ?? '',
+                    'nome' => $pendingData?->nome ?? $instituicao?->nome ?? '',
+                    'sigla' => $pendingData?->sigla ?? $instituicao?->sigla ?? '',
+                    'tipo' => $pendingData?->tipo ?? $instituicao?->tipo ?? '',
+                    'provincia' => $pendingData?->provincia ?? $tenant->provincia ?? '',
+                    'municipio' => $pendingData?->municipio ?? $tenant->municipio ?? '',
+                    'user_nome' => $pendingData?->user_nome ?? $adminUser?->nome ?? '',
+                    'user_email' => $pendingData?->user_email ?? $adminUser?->email ?? '',
+                ],
             ],
-        ]);
+            $this->listasLocalizacao(),
+        ));
     }
 
     /**
@@ -321,6 +330,18 @@ class TenantController extends Controller
             ],
             'metrics' => $metrics,
         ]);
+    }
+
+    /**
+     * Províncias e municípios de Angola, usados pelos formulários de criação e edição.
+     * Se a configuração faltar, devolve listas vazias em vez de null.
+     */
+    private function listasLocalizacao(): array
+    {
+        return [
+            'provincias' => config('angola.provincias') ?? [],
+            'municipiosPorProvincia' => config('angola.municipios') ?? [],
+        ];
     }
 
     private function getTenantMetrics(Tenant $tenant): array

@@ -5,16 +5,20 @@ namespace App\Http\Controllers\Tenant;
 use App\Helpers\ArredondamentoHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\Aluno;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\Nota;
 use App\Models\Tenant\PautaStatus;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
+use App\Models\Tenant\User;
 use App\Services\Tenant\NotaService;
 use App\Services\Tenant\Pauta\PautaService;
 use App\Services\Tenant\PreencherHistoricoService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
@@ -107,7 +111,7 @@ class PreencherHistoricoController extends Controller
      * Recebe: turma_aluno_id, periodo, notas[tdp_id][mac|npp|npt|faltas]
      * Segue o mesmo padrão do NotaDisciplinaController@store.
      */
-    public function store(Request $request, Aluno $aluno)
+    public function store(Request $request, Aluno $aluno, TenantAuditLogger $auditLogger)
     {
         Gate::authorize('manageHistorico', $aluno);
 
@@ -141,6 +145,11 @@ class PreencherHistoricoController extends Controller
         abort_unless($tdpsDaTurma === count($tdpIds), 404);
 
         $periodo = (int) $validated['periodo'];
+        $action = $validated['accao'] === 'finalizar'
+            ? AuditEvent::ACTION_HISTORY_GRADES_FINALIZED
+            : AuditEvent::ACTION_HISTORY_GRADES_SAVED;
+        /** @var User $actor */
+        $actor = $request->user();
 
         if ($validated['accao'] === 'finalizar') {
             $temNotas = false;
@@ -156,34 +165,94 @@ class PreencherHistoricoController extends Controller
             }
         }
 
-        foreach ($validated['notas'] as $tdpId => $valores) {
-            $this->notaService->lancarNotas(
-                [$turmaAluno->id => $valores],
-                $tdpId,
-                $periodo
-            );
-        }
+        DB::transaction(function () use (
+            $request,
+            $actor,
+            $turmaAluno,
+            $validated,
+            $periodo,
+            $action,
+            $auditLogger,
+        ): void {
+            $notasAntes = Nota::query()
+                ->where('turma_aluno_id', $turmaAluno->id)
+                ->where('periodo', $periodo)
+                ->whereIn('turma_disciplina_professor_id', array_keys($validated['notas']))
+                ->get()
+                ->keyBy('turma_disciplina_professor_id');
 
-        // Marca rascunho ou finalizado
-        Nota::where('turma_aluno_id', $turmaAluno->id)
-            ->where('periodo', $periodo)
-            ->update(['is_rascunho' => $validated['accao'] === 'guardar']);
-
-        if ($validated['accao'] === 'finalizar' && $turmaAluno->is_historico) {
-            return back()->with('success', 'Histórico do trimestre '.$periodo.' finalizado com sucesso.');
-        }
-
-        if ($validated['accao'] === 'finalizar') {
-            $tdpIds = TurmaDisciplinaProfessor::where('turma_id', $turmaAluno->turma_id)
-                ->pluck('id');
-
-            foreach ($tdpIds as $tdpId) {
-                PautaStatus::updateOrCreate(
-                    ['turma_disciplina_professor_id' => $tdpId, 'periodo' => $periodo],
-                    ['status' => 'finalizada', 'finalizada_em' => now(), 'finalizada_automaticamente' => false]
+            foreach ($validated['notas'] as $tdpId => $valores) {
+                $this->notaService->lancarNotas(
+                    [$turmaAluno->id => $valores],
+                    $tdpId,
+                    $periodo
                 );
             }
 
+            Nota::where('turma_aluno_id', $turmaAluno->id)
+                ->where('periodo', $periodo)
+                ->update(['is_rascunho' => $validated['accao'] === 'guardar']);
+
+            if ($validated['accao'] === 'finalizar' && ! $turmaAluno->is_historico) {
+                $tdpIds = TurmaDisciplinaProfessor::where('turma_id', $turmaAluno->turma_id)
+                    ->pluck('id');
+
+                foreach ($tdpIds as $tdpId) {
+                    PautaStatus::updateOrCreate(
+                        ['turma_disciplina_professor_id' => $tdpId, 'periodo' => $periodo],
+                        ['status' => 'finalizada', 'finalizada_em' => now(), 'finalizada_automaticamente' => false]
+                    );
+                }
+            }
+
+            $notasDepois = Nota::query()
+                ->with('turmaDisciplinaProfessor.classeTurnoDisciplina.disciplina')
+                ->where('turma_aluno_id', $turmaAluno->id)
+                ->where('periodo', $periodo)
+                ->whereIn('turma_disciplina_professor_id', array_keys($validated['notas']))
+                ->get()
+                ->keyBy('turma_disciplina_professor_id');
+            $camposNota = [
+                'mac' => ['atributo' => 'mac', 'rotulo' => 'MAC'],
+                'npp' => ['atributo' => 'nota_prova_professor', 'rotulo' => 'NPP'],
+                'npt' => ['atributo' => 'nota_prova_trimestral', 'rotulo' => 'NPT'],
+                'faltas' => ['atributo' => 'faltas', 'rotulo' => 'Faltas'],
+                'rascunho' => ['atributo' => 'is_rascunho', 'rotulo' => 'Rascunho'],
+            ];
+            $notasAlteradas = [];
+            foreach ($validated['notas'] as $tdpId => $valores) {
+                foreach ($camposNota as $campoPedido => $campo) {
+                    $antes = $notasAntes->get($tdpId)?->{$campo['atributo']};
+                    $depois = $notasDepois->get($tdpId)?->{$campo['atributo']};
+                    if ($antes !== $depois) {
+                        $disciplina = $notasDepois->get($tdpId)
+                            ?->turmaDisciplinaProfessor
+                            ?->classeTurnoDisciplina
+                            ?->disciplina
+                            ?->nome ?? 'Disciplina';
+                        $notasAlteradas["{$disciplina} — {$campo['rotulo']}"] = [
+                            'before' => $antes,
+                            'after' => $depois,
+                        ];
+                    }
+                }
+            }
+
+            $auditLogger->record(
+                $request,
+                $actor,
+                $action,
+                $turmaAluno,
+                "Histórico académico — associação {$turmaAluno->id}",
+                [
+                    'periodo' => ['before' => null, 'after' => $periodo],
+                    'accao' => ['before' => null, 'after' => $validated['accao']],
+                    ...$notasAlteradas,
+                ],
+            );
+        });
+
+        if ($validated['accao'] === 'finalizar') {
             return back()->with('success', 'Histórico do trimestre '.$periodo.' finalizado com sucesso.');
         }
 
@@ -194,7 +263,7 @@ class PreencherHistoricoController extends Controller
      * POST /historico/:aluno/confirmar
      * Cria o TurmaAluno histórico e redireciona para o create.
      */
-    public function confirmar(Request $request, Aluno $aluno)
+    public function confirmar(Request $request, Aluno $aluno, TenantAuditLogger $auditLogger)
     {
         Gate::authorize('manageHistorico', $aluno);
 
@@ -221,11 +290,35 @@ class PreencherHistoricoController extends Controller
 
         try {
             $instituicaoId = Auth::guard('tenant')->user()?->instituicao_id;
-            $turmaAluno = $this->service->criarTurmaAlunoHistorico(
+            /** @var User $actor */
+            $actor = $request->user();
+            $turmaAluno = DB::transaction(function () use (
+                $request,
+                $actor,
                 $aluno,
-                $validated['turma_id'],
-                $instituicaoId
-            );
+                $validated,
+                $instituicaoId,
+                $auditLogger,
+            ): TurmaAluno {
+                $turmaAluno = $this->service->criarTurmaAlunoHistorico(
+                    $aluno,
+                    $validated['turma_id'],
+                    $instituicaoId
+                );
+                $auditLogger->record(
+                    $request,
+                    $actor,
+                    AuditEvent::ACTION_HISTORY_CLASS_CREATED,
+                    $turmaAluno,
+                    "Histórico académico — associação {$turmaAluno->id}",
+                    [
+                        'turma_id' => ['before' => null, 'after' => $turmaAluno->turma_id],
+                        'is_historico' => ['before' => null, 'after' => (bool) $turmaAluno->is_historico],
+                    ],
+                );
+
+                return $turmaAluno;
+            });
 
             // Inertia precisa de um redirect para navegar —
             // o modal fecha via onSuccess antes da navegação acontecer

@@ -29,8 +29,11 @@ import { TableSearch } from '@/components/table-search';
 import { useTableSearch } from '@/hooks/use-table-search';
 import { EmptyState } from '@/components/empty-state';
 import { BookOpenCheck } from 'lucide-react';
+import { dashboard } from '@/routes/central';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ disciplinas, filters }) {
+  setMobileHeader({ title: 'Disciplinas', backUrl: dashboard().url });
   const { deleteConfirm } = useDialog();
   const { search, onChange, submit, applied } = useTableSearch(
     filters?.search,

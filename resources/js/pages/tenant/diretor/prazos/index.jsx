@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
+
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -8,68 +9,81 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
+
 import { Card, CardDescription, CardHeader } from '@/components/ui/card';
-import FiltrosPrazos from './components/filtros-prazos';
-import PrazosTable from './components/prazos-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+
+import FiltrosSubmissoes from './components/filtros-submissoes';
+import SubmissoesTable from './components/submissoes-table'; // ← troca
 
 const normalizar = (v) => {
   if (!v || v === 'todos' || v === 'todas') return '';
-  return v;
+  return String(v);
 };
 
 const buildQuery = (obj) => {
   const params = new URLSearchParams();
+
   Object.keys(obj).forEach((key) => {
-    const v = obj[key];
-    if (v && v !== 'todos' && v !== 'todas') {
-      params.append(key, v);
+    const value = obj[key];
+
+    if (value && value !== 'todos' && value !== 'todas') {
+      params.append(key, value);
     }
   });
-  const qs = params.toString();
-  return qs ? `?${qs}` : '';
+
+  const queryString = params.toString();
+
+  return queryString ? `?${queryString}` : '';
 };
 
-export default function Index({ prazos, filters, disciplinas }) {
+export default function Index({
+  submissoes,
+  totais = {},
+  filters = {},
+  disciplinas = [],
+  classes = [],
+}) {
   const [filtros, setFiltros] = useState({
     status: normalizar(filters?.status),
     disciplina_id: normalizar(filters?.disciplina_id),
+    classe_id: normalizar(filters?.classe_id),
     ano_letivo: normalizar(filters?.ano_letivo),
   });
 
   const aplicarFiltros = (novosFiltros) => {
     router.visit('/dashboard/diretor/prazos' + buildQuery(novosFiltros), {
       preserveScroll: true,
+      preserveState: true,
     });
   };
 
   const handlePageChange = (page) => {
     router.visit(
-      '/dashboard/diretor/prazos' + buildQuery({ page, ...filtros }),
-      { preserveScroll: true },
+      '/dashboard/diretor/prazos' + buildQuery({ ...filtros, page }),
+      { preserveScroll: true, preserveState: true },
     );
   };
 
-  // Agora navega para a página create em vez de abrir modal
   const abrirCriarPrazo = () => {
     router.visit('/dashboard/diretor/prazos/create');
   };
 
-  const fecharPrazo = (id) => {
-    if (confirm('Tem certeza que deseja encerrar este prazo?')) {
-      router.post(
-        `/dashboard/diretor/prazos/${id}/fechar`,
-        {},
-        { onSuccess: () => router.reload() },
-      );
-    }
+  const abrirListaPrazos = () => {
+    router.visit('/dashboard/diretor/prazos/lista');
   };
+
+  setMobileHeader({
+    title: 'Propostas de Provas',
+    backUrl: mobileHeaderParent().url,
+  });
 
   return (
     <>
-      <Head title="Gestão de Prazos de Provas" />
+      <Head title="Propostas de Provas" />
 
       <div className="mx-auto w-full max-w-7xl space-y-4 p-4 sm:p-6">
-        {/* Header + Filtros */}
         <Card className="gap-0! overflow-visible pb-0">
           <CardHeader className="border-b border-foreground/10">
             <div className="min-w-0 space-y-1">
@@ -82,50 +96,48 @@ export default function Index({ prazos, filters, disciplinas }) {
                       </span>
                     </BreadcrumbLink>
                   </BreadcrumbItem>
+
                   <BreadcrumbSeparator />
+
                   <BreadcrumbItem className="min-w-0">
                     <BreadcrumbPage className="line-clamp-2 text-sm font-semibold text-secondary">
-                      Propostas de Provas
+                      Submissões de Provas
                     </BreadcrumbPage>
                   </BreadcrumbItem>
                 </BreadcrumbList>
               </Breadcrumb>
+
               <CardDescription>
-                Gere os prazos de submissão de provas por disciplina e classe.
+                Consulte e acompanhe as provas submetidas pelos professores.
+                Para verificar quem ainda não submeteu, abra um prazo e consulte
+                o respetivo estado.
               </CardDescription>
             </div>
           </CardHeader>
 
           <div className="px-4 py-3">
-            <FiltrosPrazos
+            <FiltrosSubmissoes
               filtros={filtros}
               disciplinas={disciplinas}
-              onChange={(novos) => {
-                setFiltros(novos);
-                aplicarFiltros(novos);
-              }}
-              onLimpar={() => {
-                const limpos = {
-                  status: '',
-                  disciplina_id: '',
-                  ano_letivo: '',
-                };
-                setFiltros(limpos);
-                aplicarFiltros(limpos);
+              classes={classes}
+              onChange={(novosFiltros) => {
+                setFiltros(novosFiltros);
+                aplicarFiltros(novosFiltros);
               }}
             />
           </div>
         </Card>
 
-        <PrazosTable
-          prazos={prazos.data}
+        <SubmissoesTable
+          submissoes={submissoes?.data ?? []}
+          totais={totais}
           pagination={{
-            current_page: prazos.current_page,
-            last_page: prazos.last_page,
-            total: prazos.total,
+            current_page: submissoes?.current_page ?? 1,
+            last_page: submissoes?.last_page ?? 1,
+            total: submissoes?.total ?? 0,
           }}
           onPageChange={handlePageChange}
-          onFechar={fecharPrazo}
+          onViewPrazos={abrirListaPrazos}
           onCreate={abrirCriarPrazo}
         />
       </div>

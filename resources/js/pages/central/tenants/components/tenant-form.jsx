@@ -31,6 +31,18 @@ import {
 import { Spinner } from '@/components/spinner';
 import { ArrowUpLeft } from 'lucide-react';
 
+/**
+ * Devolve o URL da aplicação central. Se VITE_APP_URL faltar ou for inválida,
+ * usa a origem do navegador, para que o formulário nunca deixe a página em branco.
+ */
+function obterUrlCentral() {
+  try {
+    return new URL(import.meta.env.VITE_APP_URL || window.location.origin);
+  } catch {
+    return new URL(window.location.origin);
+  }
+}
+
 export function TenantForm({
   title,
   description,
@@ -41,10 +53,12 @@ export function TenantForm({
   submitFn,
   submitLabel = 'Adicionar',
   processingLabel = 'Processando...',
+  provincias = [],
+  municipiosPorProvincia = {},
   can = {},
 }) {
   const canSubmit = Boolean(can.create ?? true);
-  const centralAppUrl = new URL(import.meta.env.VITE_APP_URL);
+  const centralAppUrl = obterUrlCentral();
 
   const tipoOptions = [
     { value: 'colegio', label: 'Colégio' },
@@ -92,6 +106,7 @@ export function TenantForm({
                     {errors.sigla && <FieldError>{errors.sigla}</FieldError>}
                   </Field>
                 </div>
+
                 {/* Tipo & Subdomínio */}
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <Field>
@@ -139,6 +154,65 @@ export function TenantForm({
                     </InputGroup>
 
                     {errors.domain && <FieldError>{errors.domain}</FieldError>}
+                  </Field>
+                </div>
+
+                {/* Província & Município */}
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="provincia">Província</FieldLabel>
+                    <Select
+                      value={data.provincia}
+                      onValueChange={(value) => {
+                        setData('provincia', value);
+                        setData('municipio', '');
+                      }}
+                    >
+                      <SelectTrigger id="provincia" className="w-full">
+                        <SelectValue placeholder="Selecione a província" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectLabel>Província</SelectLabel>
+                          {provincias.map((p) => (
+                            <SelectItem key={p} value={p}>
+                              {p}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    {errors.provincia && (
+                      <FieldError>{errors.provincia}</FieldError>
+                    )}
+                  </Field>
+
+                  <Field>
+                    <FieldLabel htmlFor="municipio">Município</FieldLabel>
+                    <Select
+                      value={data.municipio}
+                      onValueChange={(value) => setData('municipio', value)}
+                      disabled={!data.provincia}
+                    >
+                      <SelectTrigger id="municipio" className="w-full">
+                        <SelectValue placeholder="Selecione o município" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectLabel>Município</SelectLabel>
+                          {(municipiosPorProvincia[data.provincia] ?? []).map(
+                            (m) => (
+                              <SelectItem key={m} value={m}>
+                                {m}
+                              </SelectItem>
+                            ),
+                          )}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    {errors.municipio && (
+                      <FieldError>{errors.municipio}</FieldError>
+                    )}
                   </Field>
                 </div>
 

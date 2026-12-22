@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\FinalizarPautasVencidas;
+use App\Console\Commands\PruneDeveloperErrorEvents;
 use App\Services\Tenant\PrazoNotificacaoService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -29,4 +30,13 @@ Schedule::command(FinalizarPautasVencidas::class)
     ->onOneServer()
     ->appendOutputTo(storage_path('logs/pautas-finalizadas.log'));
 
-Schedule::command('prazos:verificar')->everyFiveMinutes();
+Schedule::command('prazos:verificar')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->name('verificar-prazos-expirados');
+
+Schedule::command(PruneDeveloperErrorEvents::class)
+    ->dailyAt('02:00')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->name('developer-errors:prune');

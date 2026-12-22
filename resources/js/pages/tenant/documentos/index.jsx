@@ -12,6 +12,8 @@ import {
 
 import { CertificadosTable } from './components/certificados-table';
 import { DocumentoTable } from './components/documento-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const TIPOS = [
   { value: 'certificados', label: 'Certificados' },
@@ -54,6 +56,10 @@ export default function Index() {
     links: navegacao_documentos,
   };
 
+  setMobileHeader({
+    title: 'Documentos Escolares',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4 p-4 md:p-6">
       <Head title="Emissão directa" />

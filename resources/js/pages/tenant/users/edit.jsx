@@ -1,6 +1,10 @@
 import { Head, useForm } from '@inertiajs/react';
-import { update } from '@/actions/App/Http/Controllers/Tenant/UserController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/UserController';
 import { UserForm } from './components/user-form';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({ user, roles, currentUser }) {
   const allowedRoleNames = new Set(roles.map((r) => r.name));
@@ -22,6 +26,10 @@ export default function Edit({ user, roles, currentUser }) {
   );
   const isAluno = user.roles.some((r) => r.name === 'Aluno');
 
+  setMobileHeader({
+    title: 'Editar usuário',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Editar usuário" />

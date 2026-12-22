@@ -2,9 +2,12 @@
 
 namespace App\Services\Tenant;
 
+use App\Models\Tenant\Disciplina;
 use App\Models\Tenant\PrazoProva;
 use App\Models\Tenant\SubmissaoProva;
+use App\Models\Tenant\Turma;
 use Exception;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -86,11 +89,13 @@ class ProvaService
         );
 
         // ── 5. Montar dados para a BD ──
+        $turma = Turma::with('cursoClasseTurno.cursoClasse')->find($turmaId);
+
         $dados = [
             'prazo_prova_id' => $prazo->id,
             'professor_id' => $professorId,
             'disciplina_id' => $prazo->disciplina_id,
-            'classe_id' => $prazo->classe_id,
+            'classe_id' => $prazo->classe_id ?? $turma?->cursoClasseTurno?->cursoClasse?->classe_id,
             'turma_id' => $turmaId,
             'caminho_prova' => $resultado['caminho_prova'],
             'caminho_chave' => $resultado['caminho_chave'],
@@ -228,41 +233,96 @@ class ProvaService
      */
     public function getSubmissoesParaIndex(PrazoProva $prazo, $user)
     {
-        return $prazo->submissoes()
-            ->with(['professor.user', 'disciplina', 'classe', 'turma'])
+        $submissoes = $prazo->submissoes()
+            ->with(['professor.user', 'disciplina', 'classe', 'turma.cursoClasseTurno.cursoClasse.classe'])
             ->where('estado', '!=', 'substituido')
-            ->get()
-            ->map(function ($sub) use ($user) {
-                return [
-                    'id' => $sub->id,
-                    'professor' => [
-                        'id' => $sub->professor_id,
-                        'nome' => $sub->professor?->user?->nome ?? 'N/A',
-                    ],
-                    'disciplina' => $sub->disciplina ? $sub->disciplina->only(['id', 'nome', 'sigla']) : null,
-                    'classe' => $sub->classe ? $sub->classe->only(['id', 'nome']) : null,
-                    'turma' => $sub->turma ? $sub->turma->only(['id', 'nome']) : null,
-                    'versao' => $sub->versao,
-                    'comentario' => $sub->comentario_professor,
-                    'estado' => $sub->estado,
-                    'estado_label' => $sub->estado_label,
-                    'badge_class' => $sub->estado_badge_class,
-                    'data_submissao' => $sub->data_submissao?->format('d/m/Y H:i'),
-                    'url_prova' => $sub->url_prova,
-                    'url_chave' => $sub->url_chave,
-                    'parecer' => $sub->parecer_diretor,
+            ->get();
 
-                    // Metadata de compressão/encriptação
-                    'tamanho' => $sub->tamanho_formatado,
-                    'tamanho_original' => $sub->tamanho_original_formatado,
-                    'reducao_percentual' => $sub->reducao_percentual,
-                    'encriptado' => (bool) $sub->encriptado,
-                    'comprimido' => (bool) $sub->comprimido,
+        $disciplinasPorSubmissao = $this->mapearDisciplinasPorSubmissao($submissoes);
 
-                    'can' => [
-                        'avaliar' => $user->can('avaliar', $sub),
-                    ],
-                ];
-            });
+        return $submissoes->map(function ($sub) use ($user, $disciplinasPorSubmissao) {
+            return [
+                'id' => $sub->id,
+                'professor' => [
+                    'id' => $sub->professor_id,
+                    'nome' => $sub->professor?->user?->nome ?? 'N/A',
+                ],
+                'disciplina' => $sub->disciplina ? $sub->disciplina->only(['id', 'nome', 'sigla']) : null,
+                'disciplinas' => $disciplinasPorSubmissao[$sub->id] ?? [],
+                'classe' => ($sub->classe ?? $sub->turma?->cursoClasseTurno?->cursoClasse?->classe)
+                    ?->only(['id', 'nome']),
+                'turma' => $sub->turma ? $sub->turma->only(['id', 'nome']) : null,
+                'versao' => $sub->versao,
+                'comentario' => $sub->comentario_professor,
+                'estado' => $sub->estado,
+                'estado_label' => $sub->estado_label,
+                'badge_class' => $sub->estado_badge_class,
+                'data_submissao' => $sub->data_submissao?->format('d/m/Y H:i'),
+                'url_prova' => $sub->url_prova,
+                'url_chave' => $sub->url_chave,
+                'parecer' => $sub->parecer_diretor,
+
+                // Metadata de compressão/encriptação
+                'tamanho' => $sub->tamanho_formatado,
+                'tamanho_original' => $sub->tamanho_original_formatado,
+                'reducao_percentual' => $sub->reducao_percentual,
+                'encriptado' => (bool) $sub->encriptado,
+                'comprimido' => (bool) $sub->comprimido,
+
+                'can' => [
+                    'avaliar' => $user->can('avaliar', $sub),
+                ],
+            ];
+        });
+    }
+
+    /** @return array<string, array<int, string>> */
+    public function mapearDisciplinasPorSubmissao(Collection $submissoes): array
+    {
+        $submissoesSemDisciplina = $submissoes->filter(
+            fn (SubmissaoProva $submissao): bool => is_null($submissao->disciplina_id)
+        );
+
+        if ($submissoesSemDisciplina->isEmpty()) {
+            return $submissoes->mapWithKeys(fn (SubmissaoProva $submissao): array => [
+                $submissao->id => $submissao->disciplina?->nome ? [$submissao->disciplina->nome] : [],
+            ])->all();
+        }
+
+        $atribuicoes = DB::table('turma_disciplina_professor as tdp')
+            ->join('classe_turno_disciplina as ctd', 'tdp.classe_turno_disciplina_id', '=', 'ctd.id')
+            ->whereIn('tdp.professor_id', $submissoesSemDisciplina->pluck('professor_id')->unique())
+            ->whereIn('tdp.turma_id', $submissoesSemDisciplina->pluck('turma_id')->unique())
+            ->select('tdp.professor_id', 'tdp.turma_id', 'ctd.disciplina_id')
+            ->distinct()
+            ->get();
+
+        $nomesDisciplinas = Disciplina::query()
+            ->whereIn('id', $atribuicoes->pluck('disciplina_id')->unique())
+            ->pluck('nome', 'id');
+
+        $atribuicoesPorProfessorTurma = $atribuicoes->groupBy(
+            fn ($atribuicao): string => $atribuicao->professor_id.'|'.$atribuicao->turma_id
+        );
+
+        return $submissoes->mapWithKeys(function (SubmissaoProva $submissao) use (
+            $atribuicoesPorProfessorTurma,
+            $nomesDisciplinas
+        ): array {
+            if ($submissao->disciplina_id) {
+                return [$submissao->id => [$submissao->disciplina?->nome ?? 'Disciplina']];
+            }
+
+            $chaveProfessorTurma = $submissao->professor_id.'|'.$submissao->turma_id;
+
+            return [$submissao->id => $atribuicoesPorProfessorTurma
+                ->get($chaveProfessorTurma, collect())
+                ->map(fn ($atribuicao) => $nomesDisciplinas->get($atribuicao->disciplina_id))
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values()
+                ->all()];
+        })->all();
     }
 }

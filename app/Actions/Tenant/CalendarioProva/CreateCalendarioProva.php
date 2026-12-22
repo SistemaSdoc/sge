@@ -3,7 +3,6 @@
 namespace App\Actions\Tenant\CalendarioProva;
 
 use App\Models\Tenant\CalendarioProva;
-use App\Models\Tenant\User;
 use Illuminate\Support\Facades\DB;
 
 class CreateCalendarioProva

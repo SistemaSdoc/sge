@@ -306,7 +306,7 @@ A mudança deve ser transparente para os selects se o formato continuar `{ id, n
 - manter apenas a autorização de visualizar a lista, se essa permissão continuar necessária;
 - remover qualquer expectativa de `create`, `update` ou `delete` no tenant.
 
-`app/Services/Tenant/Menu/SidebarMenuService.php` pode continuar a mostrar a listagem, mas a autorização deve ser independente de um modelo local.
+`app/Services/Tenant/Menu/ServicoMenuLateral.php` pode continuar a mostrar a listagem, mas a autorização deve ser independente de um modelo local.
 
 ## Plano de execução recomendado
 

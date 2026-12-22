@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenant\GrupoPap;
 
+use App\Enums\TemaPapStatus;
 use App\Helpers\PapHelper;
 use App\Models\Central\AnoLectivo;
 use App\Models\Central\CursoTuteladoShared;
@@ -53,7 +54,17 @@ class GrupoPapViewService
 
         if ($this->isTutorInstitution($user)) {
             $this->crossTenantAccessService->vinculosVisiveisNoPap($user)
-                ->each(function (CursoTuteladoShared $shared) use (&$groups, $anoLectivoId, $user, $instituicaoIdFiltro, $cursoIdFiltro, $search, $instituicaoIdPadrao, $isInstituteSecretary, $includeExportDetails): void {
+                ->each(function (CursoTuteladoShared $shared) use (
+                    &$groups,
+                    $anoLectivoId,
+                    $user,
+                    $instituicaoIdFiltro,
+                    $cursoIdFiltro,
+                    $search,
+                    $instituicaoIdPadrao,
+                    $isInstituteSecretary,
+                    $includeExportDetails
+                ): void {
                     $tenant = Tenant::query()->find($shared->tenant_tutelado_id);
 
                     if (! $tenant) {
@@ -283,7 +294,10 @@ class GrupoPapViewService
         }
 
         $this->crossTenantAccessService->vinculosVisiveisNoPap($user)
-            ->each(function (CursoTuteladoShared $shared) use (&$courses, $instituicaoIdFiltro): void {
+            ->each(function (CursoTuteladoShared $shared) use (
+                &$courses,
+                $instituicaoIdFiltro
+            ): void {
                 $tenant = Tenant::query()->find($shared->tenant_tutelado_id);
 
                 if (! $tenant) {
@@ -294,7 +308,10 @@ class GrupoPapViewService
                     return;
                 }
 
-                $remoteCourses = $tenant->run(function () use ($shared, $tenant): SupportCollection {
+                $remoteCourses = $tenant->run(function () use (
+                    $shared,
+                    $tenant
+                ): SupportCollection {
                     return CursoTutelado::query()
                         ->whereKey($shared->curso_tutelado_tutelado_id)
                         ->with('instituicaoCurso.curso:id,nome')
@@ -546,7 +563,7 @@ class GrupoPapViewService
 
         return [
             'id' => $trabalho->id,
-            'status' => $trabalho->status,
+            'status' => $trabalho->status?->value,
             'data_aprovacao' => $trabalho->data_aprovacao?->toIso8601String(),
             'aprovado_por' => $this->rotuloDecisor(
                 $trabalho->aprovadoPor,
@@ -559,7 +576,7 @@ class GrupoPapViewService
                 'id' => $versao->id,
                 'numero_versao' => $versao->numero_versao,
                 'nome_original' => $versao->nome_original,
-                'status_quando_submetido' => $versao->status_quando_submetido,
+                'status_quando_submetido' => $versao->status_quando_submetido?->value,
                 'submetido_por' => $versao->submetidoPor?->nome,
                 'created_at' => $versao->created_at?->toIso8601String(),
                 'feedbacks' => $versao->feedbacks->map(fn ($feedback): array => [
@@ -586,20 +603,25 @@ class GrupoPapViewService
         ?string $nomeCurso,
         ?string $siglaInstituto
     ): SupportCollection {
-        return $grupoPap->historicoAprovacao->map(function ($item) use ($instituicaoTutoraId, $nomeCurso, $siglaInstituto): array {
+        return $grupoPap->historicoAprovacao->map(function ($item) use (
+            $instituicaoTutoraId,
+            $nomeCurso,
+            $siglaInstituto
+        ): array {
             $mostrarNomeDoUtilizador = in_array($item->estado_novo, [
-                GrupoPap::APROVACAO_MELHORIA_TUTOR,
-                GrupoPap::APROVACAO_SUBMETIDO,
+                TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
+                TemaPapStatus::SUBMETIDO,
             ], true);
-            $ehTutora = $item->estado_novo !== 'pendente' && (
+
+            $ehTutora = $item->estado_novo !== TemaPapStatus::PENDENTE && (
                 $item->utilizador_externo_tenant_id !== null
                 || ($instituicaoTutoraId !== null && $item->utilizador?->instituicao_id === $instituicaoTutoraId)
             );
 
             return [
                 'id' => $item->id,
-                'estado_anterior' => $item->estado_anterior,
-                'estado_novo' => $item->estado_novo,
+                'estado_anterior' => $item->estado_anterior?->value,
+                'estado_novo' => $item->estado_novo?->value,
                 'comentario' => $item->comentario,
                 'tema' => $item->tema,
                 'problema' => $item->problema,

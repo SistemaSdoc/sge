@@ -45,6 +45,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/professor/aulas';
 
 interface Slot {
   id: string;
@@ -116,6 +119,9 @@ export default function Form({
 
   const [cancelarDialog, setCancelarDialog] = useState(false);
   const [motivoCancelamento, setMotivoCancelamento] = useState('');
+  const [processingAction, setProcessingAction] = useState<
+    'guardar' | 'publicar' | 'cancelar' | null
+  >(null);
 
   const hoje = new Date().toISOString().slice(0, 10);
 
@@ -139,15 +145,18 @@ export default function Form({
 
     professor_original_id: null,
   });
+  const isProcessing = processing || processingAction !== null;
 
   const guardar = (e: React.FormEvent) => {
     e.preventDefault();
+    setProcessingAction('guardar');
 
     if (editando && aula) {
       put(`/dashboard/professor/aulas/${aula.id}`, {
         preserveScroll: true,
         onSuccess: () => toast.success('Sumário salvo.'),
         onError: () => toast.error('Erro ao salvar.'),
+        onFinish: () => setProcessingAction(null),
       });
     } else {
       post('/dashboard/professor/aulas', {
@@ -157,6 +166,7 @@ export default function Form({
           const primeiro = Object.values(errs)[0];
           toast.error('Erro ao criar', { description: primeiro });
         },
+        onFinish: () => setProcessingAction(null),
       });
     }
   };
@@ -167,17 +177,20 @@ export default function Form({
       return;
     }
 
+    setProcessingAction('publicar');
     post(`/dashboard/professor/aulas/${aula.id}/publicar`, {
       preserveScroll: true,
       onSuccess: () =>
         toast.success('Aula publicada. Os alunos podem consultar.'),
       onError: () => toast.error('Erro ao publicar.'),
+      onFinish: () => setProcessingAction(null),
     });
   };
 
   const confirmarCancelamento = () => {
     if (!aula) return;
 
+    setProcessingAction('cancelar');
     router.post(
       `/dashboard/professor/aulas/${aula.id}/cancelar`,
       { observacoes: motivoCancelamento },
@@ -189,6 +202,7 @@ export default function Form({
           setMotivoCancelamento('');
         },
         onError: () => toast.error('Erro ao cancelar.'),
+        onFinish: () => setProcessingAction(null),
       },
     );
   };
@@ -205,6 +219,10 @@ export default function Form({
   const horaInicio = slot?.hora_inicio ?? aula?.hora_inicio;
   const horaFim = slot?.hora_fim ?? aula?.hora_fim;
 
+  setMobileHeader({
+    title: editando ? 'Editar aula' : 'Nova aula',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title={editando ? 'Editar aula' : 'Nova aula'} />
@@ -573,10 +591,10 @@ export default function Form({
                   <Button
                     type="submit"
                     variant="outline"
-                    disabled={processing}
+                    disabled={isProcessing}
                     className="hover:cursor-pointer"
                   >
-                    {processing ? (
+                    {processingAction === 'guardar' ? (
                       <>
                         <Spinner />
                         Salvando...
@@ -591,10 +609,10 @@ export default function Form({
                   <Button
                     type="button"
                     onClick={publicar}
-                    disabled={processing}
+                    disabled={isProcessing}
                     className="hover:cursor-pointer"
                   >
-                    {processing ? (
+                    {processingAction === 'publicar' ? (
                       <>
                         <Spinner />
                         Publicando...
@@ -651,10 +669,10 @@ export default function Form({
             <Button
               variant="outline"
               onClick={confirmarCancelamento}
-              disabled={processing}
+              disabled={isProcessing}
               className="hover:cursor-pointer"
             >
-              {processing ? (
+              {processingAction === 'cancelar' ? (
                 <>
                   <Spinner />
                   Cancelando...

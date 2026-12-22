@@ -8,6 +8,7 @@ import {
   CardDescription,
 } from '@/components/ui/card';
 import { index } from '@/actions/App/Http/Controllers/Tenant/ItemPagavelController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const formatCurrency = (value) => {
   const amount = Number(value ?? 0);
@@ -17,6 +18,10 @@ const formatCurrency = (value) => {
 };
 
 export default function Show({ itemPagavel }) {
+  setMobileHeader({
+    title: itemPagavel?.nome ?? 'Item pagável',
+    backUrl: index().url,
+  });
   return (
     <div className="mx-auto w-full max-w-4xl p-4 md:p-6">
       <Head title={itemPagavel?.nome ?? 'Item pagável'} />

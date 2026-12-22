@@ -29,6 +29,8 @@ import {
 } from '@/components/ui/card';
 import { EmptyState } from '@/components/empty-state';
 import { cn } from '@/lib/utils';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 interface Slot {
   id: string;
@@ -186,6 +188,10 @@ export default function Index({ agenda = [], extras = [], filtros }: Props) {
   );
   const comSumario = totalAulas - semSumario;
 
+  setMobileHeader({
+    title: 'As minhas aulas',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="As minhas aulas" />

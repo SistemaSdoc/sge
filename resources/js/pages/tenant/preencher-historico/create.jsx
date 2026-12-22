@@ -2,6 +2,8 @@ import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { store } from '@/actions/App/Http/Controllers/Tenant/PreencherHistoricoController';
 import LancamentosHistoricoTable from './components/lancamentos-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create({ aluno, turmaAluno, turma, can }) {
   const { disciplinas } = usePage().props;
@@ -21,6 +23,10 @@ export default function Create({ aluno, turmaAluno, turma, can }) {
     );
   };
 
+  setMobileHeader({
+    title: 'Preencher histórico escolar',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 p-6">
       <LancamentosHistoricoTable

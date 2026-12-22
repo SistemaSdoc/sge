@@ -4,10 +4,13 @@ namespace App\Services\Central\Menu;
 
 final class MenuGroup
 {
-    /** @param MenuItem[] $items */
+    /**
+     * @param  MenuItem[]  $items
+     */
     public function __construct(
         public readonly string $label,
         public readonly array $items,
+        public readonly string $id,
     ) {}
 
     public function toArray(): ?array
@@ -22,6 +25,7 @@ final class MenuGroup
         }
 
         return [
+            'id' => $this->id,
             'label' => $this->label,
             'items' => array_map(fn (MenuItem $item) => $item->toArray(), $visible),
         ];

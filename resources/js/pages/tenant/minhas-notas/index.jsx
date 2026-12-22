@@ -2,6 +2,8 @@ import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import { NotasTable } from './components/notas-table';
 import { NotasResumo } from './components/notas-resumo';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({
   notas,
@@ -19,6 +21,8 @@ export default function Index({
       replace: true,
     });
   };
+
+  setMobileHeader({ title: 'Minhas notas', backUrl: mobileHeaderParent().url });
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">

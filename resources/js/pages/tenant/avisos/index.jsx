@@ -5,9 +5,16 @@ import {
   index,
   destroy,
 } from '@/actions/App/Http/Controllers/Tenant/AvisoController';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ avisos, can, filters }) {
   const { deleteConfirm } = useDialog();
+
+  setMobileHeader({
+    title: 'Avisos',
+    backUrl: mobileHeaderParent().url,
+  });
 
   const handleDelete = (avisoId) => {
     deleteConfirm({

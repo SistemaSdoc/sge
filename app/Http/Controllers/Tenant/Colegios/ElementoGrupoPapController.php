@@ -54,7 +54,7 @@ class ElementoGrupoPapController extends Controller
 
         $this->notificarNotaAtribuida($grupo, $elemento);
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', [
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.integrantes', [
             'colegio' => $colegio,
             'cursoTutelado' => $cursoTutelado,
             'cursoClasse' => $cursoClasse,

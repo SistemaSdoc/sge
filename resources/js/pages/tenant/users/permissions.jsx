@@ -1,6 +1,9 @@
 import { Head, useForm } from '@inertiajs/react';
 import { update } from '@/actions/App/Http/Controllers/Tenant/UserPermissionController';
 import { UserPermissionsForm } from './components/user-permission-form';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/users';
 
 export default function Permissions({
   user,
@@ -39,6 +42,10 @@ export default function Permissions({
     });
   };
 
+  setMobileHeader({
+    title: 'Gerir permissões',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title="Gerir permissões" />

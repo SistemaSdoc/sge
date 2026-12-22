@@ -1,7 +1,11 @@
 import { useForm } from '@inertiajs/react';
 import { RegraAvaliacaoForm } from './components/regras-form';
 import { Head } from '@inertiajs/react';
-import { store } from '@/actions/App/Http/Controllers/Tenant/RegraAvaliacaoController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/RegraAvaliacaoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create({ niveisEnsino, classesPorNivel }) {
   const { data, setData, errors, post, processing } = useForm({
@@ -21,6 +25,10 @@ export default function Create({ niveisEnsino, classesPorNivel }) {
     post(store().url);
   };
 
+  setMobileHeader({
+    title: 'Nova Regra de Avaliação',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Nova Regra de Avaliação" />

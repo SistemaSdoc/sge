@@ -19,6 +19,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import PrazosAbertos from './components/PrazosAbertos';
 import PrazosEncerrados from './components/PrazosEncerrados';
 import HistoricoSubmissoes from './components/HistoricoSubmissoes';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({
   prazos_abertos = [],
@@ -36,6 +38,10 @@ export default function Index({
   const totalEncerrados = prazos_encerrados.length;
   const totalHistorico = historico?.data?.length ?? 0;
 
+  setMobileHeader({
+    title: 'Submissão de Provas',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Submissão de Provas" />

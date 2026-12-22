@@ -1,58 +1,45 @@
-import { Link } from '@inertiajs/react';
-import { CheckCircle, XCircle, AlertCircle, Clock } from 'lucide-react';
-import {
-  formAprovarTutor,
-  formSolicitarMelhoriaTutor,
-  formSolicitarMelhoriaCoordenacao,
-  formAprovarCoordenacao,
-  formReprovarCoordenacao,
-} from '@/actions/App/Http/Controllers/Tenant/Colegios/GrupoPapAprovacaoController';
-import { Badge } from '@/components/ui/badge';
+import { Link, useForm, usePage } from '@inertiajs/react';
+import { CheckCircle, AlertCircle } from 'lucide-react';
+import { create as formAprovarTutor } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Tutor/AprovarTemaPapController';
+import { create as formSolicitarMelhoriaTutor } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Tutor/SolicitarMelhoriaTemaPapController';
+import { store as solicitarMelhoriaCoordenacao } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/Aprovacao/Coordenacao/SolicitarMelhoriaTemaPapController';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FieldError } from '@/components/ui/field';
+import { getTemaStatus } from '@/pages/tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/components/tema-status';
+import { PapStatusBadge } from '@/pages/tenant/pap/components/pap-status-badge';
+import { TemaDocumento } from '@/pages/tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/components/tema-documento';
+import { CAMPOS_CORRECAO } from '@/pages/tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/components/tema-correcoes';
+import { DecisaoTemaAcoes } from '@/pages/tenant/cursos-tutelados/classes/turnos/turmas/pap/tema/components/decisao-tema-acoes';
 
-const STATUS = {
-  rascunho: {
-    label: 'Rascunho',
-    icon: Clock,
-    badgeClass: 'bg-muted text-muted-foreground border-transparent',
-  },
-  submetido: {
-    label: 'Aguarda tutor',
-    icon: Clock,
-    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-  },
-  pendente: {
-    label: 'Pendente',
-    icon: AlertCircle,
-    badgeClass: 'bg-muted text-muted-foreground border-transparent',
-  },
-  aprovado: {
-    label: 'Aprovado',
-    icon: CheckCircle,
-    badgeClass: 'bg-green-50 text-green-700 border-green-200',
-  },
-  reprovado: {
-    label: 'Reprovado',
-    icon: XCircle,
-    badgeClass: 'bg-red-50 text-red-700 border-red-200',
-  },
-  'melhoria-solicitada': {
-    label: 'Melhoria Solicitada',
-    icon: AlertCircle,
-    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
-  },
-};
-
-const getStatus = (status) => STATUS[status?.toLowerCase()] || STATUS.pendente;
-
-export function TabAprovacao({ params, grupoPap, can }) {
+export function TabAprovacao({ params, grupoPap, can, correcoesTema = [] }) {
+  const { papStatuses } = usePage().props;
   const statusAtual = (grupoPap.status_aprovacao || '').toLowerCase();
-  const config = getStatus(statusAtual);
-  const StatusIcon = config.icon;
+  const config = getTemaStatus(statusAtual, papStatuses.tema);
+  /** Dados das correções por secção submetidas pela coordenação. */
+  const { data, setData, post, processing, errors } = useForm({
+    correcoes: Object.fromEntries(
+      CAMPOS_CORRECAO.map(({ campo }) => [campo, '']),
+    ),
+  });
+  /** Rota que regista as correções feitas pela coordenação. */
+  const rotaSolicitarCorrecoes = solicitarMelhoriaCoordenacao;
+  /** Indica se pelo menos uma secção tem uma observação válida. */
+  const temComentarioValido = Object.values(data.correcoes).some(
+    (comentario) => comentario.trim().length >= 10,
+  );
+
+  /** Envia as observações da coordenação para o grupo. */
+  const submeterCorrecoes = (event) => {
+    event.preventDefault();
+    post(rotaSolicitarCorrecoes.url(params), {
+      preserveState: 'errors',
+      preserveScroll: false,
+    });
+  };
 
   const renderAreaDecisao = () => {
-    if (statusAtual === 'rascunho') {
+    if (statusAtual === papStatuses.tema.rascunho.value) {
       return (
         <p className="text-sm text-muted-foreground">
           Os alunos ainda não submeteram o tema.
@@ -60,7 +47,7 @@ export function TabAprovacao({ params, grupoPap, can }) {
       );
     }
 
-    if (statusAtual === 'submetido') {
+    if (statusAtual === papStatuses.tema.submetido.value) {
       return (
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
@@ -97,38 +84,7 @@ export function TabAprovacao({ params, grupoPap, can }) {
       );
     }*/
 
-    return (
-      <div className="space-y-4">
-        {/* <p className="text-sm text-muted-foreground">
-          Decida sobre a aprovação, reprovação ou solicite melhorias.
-        </p> */}
-        {(can?.aprovar || can?.reprovar || can?.solicitarMelhoria) && (
-          <div className="flex flex-wrap justify-end gap-2">
-            {can?.solicitarMelhoria && (
-              <Button asChild variant="outline">
-                <Link href={formSolicitarMelhoriaCoordenacao.url(params)}>
-                  <AlertCircle className="size-4" /> Solicitar Melhoria
-                </Link>
-              </Button>
-            )}
-            {can?.reprovar && (
-              <Button asChild variant="destructive">
-                <Link href={formReprovarCoordenacao.url(params)}>
-                  <XCircle className="size-4" /> Reprovar
-                </Link>
-              </Button>
-            )}
-            {can?.aprovar && (
-              <Button asChild>
-                <Link href={formAprovarCoordenacao.url(params)}>
-                  <CheckCircle className="size-4" /> Aprovar
-                </Link>
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-    );
+    return <DecisaoTemaAcoes params={params} can={can} />;
   };
 
   return (
@@ -137,51 +93,71 @@ export function TabAprovacao({ params, grupoPap, can }) {
         <CardHeader className="border-b">
           <div className="flex items-center justify-between">
             <CardTitle>Aprovação do Tema</CardTitle>
-            <Badge
-              variant="outline"
-              className={`gap-1.5 text-xs font-normal ${config.badgeClass}`}
-            >
-              <StatusIcon className="size-3.5" />
-              {config.label}
-            </Badge>
+            <PapStatusBadge config={config} />
           </div>
         </CardHeader>
 
         <CardContent className="space-y-6 pt-6">
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <div>
-              <p className="text-xs font-bold text-muted-foreground uppercase">
-                Tema
-              </p>
-              <p className="mt-1 text-sm font-medium">
-                {grupoPap.tema_grupo ?? '—'}
-              </p>
+          {can?.solicitarMelhoria ? (
+            <form onSubmit={submeterCorrecoes}>
+              <TemaDocumento
+                grupoPap={grupoPap}
+                correcoesTema={correcoesTema}
+                can={can}
+                data={data}
+                setData={setData}
+                processing={processing}
+                errors={errors}
+              />
+              <div className="space-y-3">
+                {errors.correcoes && (
+                  <FieldError>{errors.correcoes}</FieldError>
+                )}
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={processing || !temComentarioValido}
+                >
+                  {processing ? 'A enviar correções...' : 'Solicitar correções'}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div>
+                <p className="text-xs font-bold text-muted-foreground uppercase">
+                  Tema
+                </p>
+                <p className="mt-1 text-sm font-medium">
+                  {grupoPap.tema_grupo ?? '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-muted-foreground uppercase">
+                  Problema
+                </p>
+                <p className="mt-1 text-sm font-medium">
+                  {grupoPap.problema ?? '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-muted-foreground uppercase">
+                  Objectivo Geral
+                </p>
+                <p className="mt-1 text-sm font-medium">
+                  {grupoPap.objectivo_geral ?? '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-muted-foreground uppercase">
+                  Objectivos Específicos
+                </p>
+                <p className="mt-1 text-sm font-medium">
+                  {grupoPap.objectivos_especificos ?? '—'}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-bold text-muted-foreground uppercase">
-                Problema
-              </p>
-              <p className="mt-1 text-sm font-medium">
-                {grupoPap.problema ?? '—'}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-bold text-muted-foreground uppercase">
-                Objectivo Geral
-              </p>
-              <p className="mt-1 text-sm font-medium">
-                {grupoPap.objectivo_geral ?? '—'}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-bold text-muted-foreground uppercase">
-                Objectivos Específicos
-              </p>
-              <p className="mt-1 text-sm font-medium">
-                {grupoPap.objectivos_especificos ?? '—'}
-              </p>
-            </div>
-          </div>
+          )}
 
           <div className="border-t" />
 

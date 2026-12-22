@@ -8,13 +8,20 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 
-export function ProfileAvatarPreview({ src, name, className }) {
+export function ProfileAvatarPreview({
+  src,
+  name,
+  className,
+  fallbackClassName,
+}) {
   const getInitials = useInitials();
   const imageUrl = src || null;
   const avatar = (
     <Avatar className={className}>
       <AvatarImage src={imageUrl ?? undefined} alt={name ?? 'Perfil'} />
-      <AvatarFallback>{getInitials(name ?? '')}</AvatarFallback>
+      <AvatarFallback className={fallbackClassName}>
+        {getInitials(name ?? '')}
+      </AvatarFallback>
     </Avatar>
   );
 

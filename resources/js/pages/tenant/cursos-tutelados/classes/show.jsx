@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { BookOpenIcon, Haze, Trash2, UsersIcon } from 'lucide-react';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { create as createDisciplina } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoDisciplinaController';
 import { destroy as destroyDisciplina } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoDisciplinaController';
 import {
@@ -40,6 +40,7 @@ import {
   create as createTurma,
   destroy as destroyTurma,
   edit as editTurma,
+  index as mobileHeaderParent,
 } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
 import {
   create,
@@ -47,6 +48,8 @@ import {
 } from '@/actions/App/Http/Controllers/Tenant/CursoClasseTurnoController';
 import { cn } from '@/lib/utils';
 import { Header } from './components/classe-header';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados';
 
 export default function Show({
   instituicao,
@@ -178,6 +181,22 @@ export default function Show({
   const anoLectivoAtualNome = anosLectivos.find(
     (ano) => ano.id === anoLectivoActual,
   )?.nome;
+
+  const mobileHeaderPage = usePage().props;
+  const turnoSelecionadoNome = turnos.find(
+    (turno) => turno.id === selectedTurnoId,
+  )?.nome;
+
+  const tituloClasse = turnoSelecionadoNome
+    ? `${cursoClasse?.nome ?? 'Classe'} - ${turnoSelecionadoNome}`
+    : (cursoClasse?.nome ?? 'Classe');
+
+  setMobileHeader({
+    title: tituloClasse,
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">

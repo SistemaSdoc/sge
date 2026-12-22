@@ -2,6 +2,8 @@ import { Head, InfiniteScroll, router } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
 import { markAllAsRead } from '@/actions/App/Http/Controllers/Tenant/NotificacaoController';
 import { NotificationsList } from './components/notification-list';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ notificacoes, naoLidas = 0 }) {
   const notificacoesDaPagina = notificacoes?.data ?? [];
@@ -14,6 +16,7 @@ export default function Index({ notificacoes, naoLidas = 0 }) {
     router.post(markAllAsRead().url, {}, { preserveScroll: true });
   };
 
+  setMobileHeader({ title: 'Notificações', backUrl: mobileHeaderParent().url });
   return (
     <div className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
       <Head title="Notificações" />

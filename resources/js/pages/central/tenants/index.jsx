@@ -1,14 +1,17 @@
 import { Head, router } from '@inertiajs/react';
-import { TenantTable } from './components/tenant-table';
 import {
   index,
   destroy,
   recreateDatabase,
 } from '@/actions/App/Http/Controllers/Central/TenantController';
 import { useDialog } from '@/hooks/use-dialog';
+import { dashboard } from '@/routes/central';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { AlterarStatusDialog } from './components/alterar-status-dialog';
+import { TenantTable } from './components/tenant-table';
 
 export default function Index({ tenants, can, filters }) {
+  setMobileHeader({ title: 'Instituições', backUrl: dashboard().url });
   const { deleteConfirm, openForm, closeDialog } = useDialog();
 
   const handleToggleStatus = (tenant, e) => {

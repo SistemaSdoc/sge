@@ -1,12 +1,12 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Minus, MoreHorizontalIcon, FileText } from 'lucide-react';
 import { AlertCircle } from 'lucide-react';
 import { useState } from 'react';
 import { destroy as destroyJurado } from '@/actions/App/Http/Controllers/Tenant/Colegios/BancaJuriPapController';
 import { actualizarNota } from '@/actions/App/Http/Controllers/Tenant/Colegios/ElementoGrupoPapController';
-import { definirData } from '@/actions/App/Http/Controllers/Tenant/Colegios/GrupoPapController';
-import { editar as editarTema } from '@/actions/App/Http/Controllers/Tenant/GrupoPapAprovacaoController'; // ajustar o import real
-import { edit } from '@/actions/App/Http/Controllers/Tenant/GrupoPapController';
+import { definirData } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/GrupoPapController';
+import { edit as editarTema } from '@/actions/App/Http/Controllers/Tenant/Colegios/Pap/TemaPapController';
+import { edit } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -35,6 +35,9 @@ import { TabBanca } from './components/tabs/tab-banca';
 import { TabHistorico } from './components/tabs/tab-historico';
 import { TabIntegrantes } from './components/tabs/tab-integrantes';
 import { TabTrabalho } from './components/tabs/tab-trabalho/tab-trabalho';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/colegios/cursos/classes/turnos/turmas';
 
 export default function Show({
   instituicao,
@@ -47,11 +50,14 @@ export default function Show({
   currentUserId,
   trabalho,
   historico,
+  correcoesTema = [],
   banca,
   elementos,
   can,
   errors: pageErrors = {},
 }) {
+  const { papStatuses } = usePage().props;
+  const estadosTema = papStatuses.tema;
   const [notas, setNotas] = useState({});
   const [dialogDataAberto, setDialogDataAberto] = useState(false);
   const bancaPagination = usePagination('banca');
@@ -76,9 +82,7 @@ export default function Show({
   });
 
   const removerJuradoFn = (bancaJuriPap) => {
-    router.delete(destroyJurado.url({ ...params, bancaJuriPap }), {
-      onSuccess: () => router.reload(),
-    });
+    router.delete(destroyJurado.url({ ...params, bancaJuriPap }));
   };
 
   const actualizarNotaFn = (payload, options = {}) => {
@@ -88,7 +92,6 @@ export default function Show({
       {
         onSuccess: () => {
           options.onSuccess?.();
-          router.reload();
         },
         onError: options.onError,
       },
@@ -111,11 +114,17 @@ export default function Show({
     put(definirData.url(params), {
       onSuccess: () => {
         setDialogDataAberto(false);
-        router.reload();
       },
     });
   };
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Grupo PAP',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
       <Card className="overflow-hidden pt-0!">
@@ -364,21 +373,23 @@ export default function Show({
       </Dialog>
       {/* Banner de ação — reprovado ou melhoria solicitada */}
       {[
-        'reprovado',
-        'melhoria-solicitada',
-        'melhoria-solicitada-tutor',
-        'melhoria-solicitada-coordenacao',
+        estadosTema.reprovado.value,
+        estadosTema.melhoria_solicitada.value,
+        estadosTema.melhoria_solicitada_tutor.value,
+        estadosTema.melhoria_solicitada_coordenacao.value,
       ].includes((grupoPap.status_aprovacao || '').toLowerCase()) && (
         <Alert
           variant={
-            (grupoPap.status_aprovacao || '').toLowerCase() === 'reprovado'
+            (grupoPap.status_aprovacao || '').toLowerCase() ===
+            estadosTema.reprovado.value
               ? 'destructive'
               : 'default'
           }
         >
           <AlertCircle className="h-4 w-4" />
           <AlertTitle>
-            {(grupoPap.status_aprovacao || '').toLowerCase() === 'reprovado'
+            {(grupoPap.status_aprovacao || '').toLowerCase() ===
+            estadosTema.reprovado.value
               ? 'Tema reprovado'
               : 'Melhoria solicitada'}
           </AlertTitle>
@@ -391,15 +402,21 @@ export default function Show({
                 size="sm"
                 variant={
                   (grupoPap.status_aprovacao || '').toLowerCase() ===
-                  'reprovado'
+                  estadosTema.reprovado.value
                     ? 'destructive'
                     : 'default'
                 }
                 onClick={() =>
-                  router.visit(editarTema.url({ grupoPap: grupoPap.id }))
+                  router.visit(
+                    editarTema.url({
+                      colegio: colegio.id,
+                      grupoPap: grupoPap.id,
+                    }),
+                  )
                 }
               >
-                {(grupoPap.status_aprovacao || '').toLowerCase() === 'reprovado'
+                {(grupoPap.status_aprovacao || '').toLowerCase() ===
+                estadosTema.reprovado.value
                   ? 'Enviar Novo Tema'
                   : 'Corrigir Tema'}
               </Button>
@@ -418,12 +435,12 @@ export default function Show({
               Integrantes da banca
             </TabsTrigger>
           )}
-          {grupoPap.status_aprovacao !== 'rascunho' && (
+          {grupoPap.status_aprovacao !== estadosTema.rascunho.value && (
             <TabsTrigger value="aprovacao">Aprovação do tema</TabsTrigger>
           )}
 
           {/* ← NOVO */}
-          {grupoPap.status_aprovacao === 'aprovado' && (
+          {grupoPap.status_aprovacao === estadosTema.aprovado.value && (
             <TabsTrigger value="trabalho">Trabalho PAP</TabsTrigger>
           )}
 
@@ -457,13 +474,19 @@ export default function Show({
           </TabsContent>
         )}
         <TabsContent value="aprovacao">
-          <TabAprovacao params={params} grupoPap={grupoPap} can={can} />
+          <TabAprovacao
+            params={params}
+            grupoPap={grupoPap}
+            can={can}
+            correcoesTema={correcoesTema}
+          />
         </TabsContent>
 
         {/* ← NOVO */}
-        {grupoPap.status_aprovacao === 'aprovado' && (
+        {grupoPap.status_aprovacao === estadosTema.aprovado.value && (
           <TabsContent value="trabalho">
             <TabTrabalho
+              grupoPap={grupoPap}
               params={params}
               trabalho={trabalho}
               can={can}

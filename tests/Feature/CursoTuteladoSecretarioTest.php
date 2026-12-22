@@ -16,7 +16,7 @@ use App\Models\Tenant\Professor;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\Turno;
 use App\Models\Tenant\User;
-use App\Services\Tenant\Menu\SidebarMenuService;
+use App\Services\Tenant\Menu\ServicoMenuLateral;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
@@ -145,7 +145,7 @@ it('assigns a course secretary only within the coordinator course and removes th
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('tenant/settings/appearance'));
 
-    $menuItems = collect(app(SidebarMenuService::class)->build())
+    $menuItems = collect(app(ServicoMenuLateral::class)->build())
         ->pluck('items')
         ->flatten(1)
         ->pluck('key');

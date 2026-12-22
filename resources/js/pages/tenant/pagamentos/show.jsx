@@ -31,6 +31,7 @@ import {
 } from '@/actions/App/Http/Controllers/Tenant/PagamentoController';
 import { MONTH_LABELS } from '@/lib/pagamentos';
 import TablePagination from '@/components/table-pagination';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const formatCurrency = (value) => {
   const amount = Number(value ?? 0);
@@ -75,6 +76,10 @@ export default function Show({ pagamento }) {
     });
   }
 
+  setMobileHeader({
+    title: `Pagamento de ${pagamento.aluno}`,
+    backUrl: index().url,
+  });
   return (
     <div className="mx-auto w-full max-w-7xl p-6">
       <Head title={`Pagamento de ${pagamento.aluno}`} />

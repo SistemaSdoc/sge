@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenant;
 
+use App\Enums\TemaPapStatus;
 use App\Models\Central\CursoTuteladoShared;
 use App\Models\Central\Tenant;
 use App\Models\Tenant\CursoTutelado;
@@ -72,7 +73,7 @@ class AprovacaoTemaService
         }
 
         return GrupoPap::query()
-            ->where('status_aprovacao', 'pendente')
+            ->where('status_aprovacao', TemaPapStatus::PENDENTE->value)
             ->whereHas(
                 'turma.cursoClasseTurno.cursoClasse',
                 fn ($query) => $query->whereIn('curso_tutelado_id', $cursoTuteladoIds)
@@ -177,10 +178,10 @@ class AprovacaoTemaService
                 'aprovado_por_nome' => $isExternalActor ? $user->nome : null,
                 'data_aprovacao' => now(),
                 'comentario_aprovacao' => $comentario,
-                ...($novoEstado === 'aprovado' ? ['status' => 'em-andamento'] : []),
+                ...($novoEstado === TemaPapStatus::APROVADO->value ? ['status' => 'em-andamento'] : []),
             ]);
 
-            if ($novoEstado === 'aprovado') {
+            if ($novoEstado === TemaPapStatus::APROVADO->value) {
                 app(TrabalhoPapService::class)->inicializar($grupoPap);
             }
 
@@ -192,6 +193,7 @@ class AprovacaoTemaService
                 'utilizador_nome' => $isExternalActor ? $user->nome : null,
                 'estado_anterior' => $estadoAnterior,
                 'tema' => $grupoPap->tema_grupo,
+                'estudo_caso' => $grupoPap->estudo_caso,
                 'problema' => $grupoPap->problema,
                 'objectivo_geral' => $grupoPap->objectivo_geral,
                 'objectivos_especificos' => $grupoPap->objectivos_especificos,
@@ -203,8 +205,8 @@ class AprovacaoTemaService
             $grupoPap->refresh(); // garante data_aprovacao e comentario_aprovacao frescos
 
             match ($novoEstado) {
-                'aprovado' => $this->notificarTemaAprovado($grupoPap),
-                'reprovado' => $this->notificarTemaReprovado($grupoPap),
+                TemaPapStatus::APROVADO->value => $this->notificarTemaAprovado($grupoPap),
+                TemaPapStatus::REPROVADO->value => $this->notificarTemaReprovado($grupoPap),
                 GrupoPap::APROVACAO_MELHORIA_COORDENACAO => $this->notificarMelhoriasSolicitadas($grupoPap, 'coordenacao'),
                 default => null,
             };
@@ -234,8 +236,10 @@ class AprovacaoTemaService
             $estadoAnterior = $grupoPap->status_aprovacao;
 
             $grupoPap->update([
-                'nome_grupo' => $dados['nome_grupo'],
                 'tema_grupo' => $dados['tema_grupo'],
+                'estudo_caso' => array_key_exists('estudo_caso', $dados)
+                    ? $dados['estudo_caso']
+                    : $grupoPap->estudo_caso,
                 'problema' => $dados['problema'] ?? null,
                 'objectivo_geral' => $dados['objectivo_geral'] ?? null,
                 'objectivos_especificos' => $dados['objectivos_especificos'] ?? null,
@@ -249,6 +253,7 @@ class AprovacaoTemaService
                 'utilizador_id' => $user->id,
                 'estado_anterior' => $estadoAnterior,
                 'tema' => $grupoPap->tema_grupo,
+                'estudo_caso' => $grupoPap->estudo_caso,
                 'problema' => $grupoPap->problema,
                 'objectivo_geral' => $grupoPap->objectivo_geral,
                 'objectivos_especificos' => $grupoPap->objectivos_especificos,

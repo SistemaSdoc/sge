@@ -1,8 +1,13 @@
 import { Head, useForm } from '@inertiajs/react';
+import {
+  index,
+  store,
+} from '@/actions/App/Http/Controllers/Central/DisciplinaController';
+import { setMobileHeader } from '@/utils/mobile-header';
 import { DisciplinaForm } from './components/disciplina-form';
-import { store } from '@/actions/App/Http/Controllers/Central/DisciplinaController';
 
 export default function Create() {
+  setMobileHeader({ title: 'Adicionar disciplina', backUrl: index().url });
   const { post, data, setData, processing, errors } = useForm({
     nome: '',
     sigla: '',

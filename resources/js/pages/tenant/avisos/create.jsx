@@ -1,6 +1,10 @@
 import { useForm } from '@inertiajs/react';
 import { AvisoForm } from './components/aviso-form';
-import { store } from '@/actions/App/Http/Controllers/Tenant/AvisoController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/AvisoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create() {
   const { post, data, setData, processing, errors } = useForm({
@@ -10,6 +14,11 @@ export default function Create() {
     data: '',
     ativo: true,
     destinatario: '',
+  });
+
+  setMobileHeader({
+    title: 'Adicionar aviso',
+    backUrl: mobileHeaderParent().url,
   });
 
   return (

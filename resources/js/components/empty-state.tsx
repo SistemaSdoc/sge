@@ -161,7 +161,7 @@ export function EmptyState({
                 onClick={action?.onClick}
                 variant={action?.variant || 'default'}
                 size={buttonSizeClasses[effectiveVariant]}
-                className="w-full max-w-xs md:w-auto"
+                className="w-full max-w-xs hover:cursor-pointer md:w-auto"
               >
                 {action?.label}
               </Button>

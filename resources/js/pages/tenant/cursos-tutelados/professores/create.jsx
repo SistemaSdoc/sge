@@ -1,9 +1,13 @@
 import { Form } from '@inertiajs/react';
 import { router, usePage } from '@inertiajs/react';
-import { store } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoProfessorController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoProfessorController';
 import { show } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoController';
 import ProfessorForm from './components/professor-form';
 import { useState } from 'react';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create() {
   const { professores, instituicaoId, cursoTuteladoId } = usePage().props;
@@ -13,6 +17,13 @@ export default function Create() {
   const [opap, setOpap] = useState(false);
   const [grupo_disciplinar, setGrupoDisciplinar] = useState('nenhum');
 
+  setMobileHeader({
+    title: 'Adicionar professor',
+    backUrl: mobileHeaderParent.url({
+      instituicao: instituicaoId,
+      cursoTutelado: cursoTuteladoId,
+    }),
+  });
   return (
     <Form
       {...store.form({

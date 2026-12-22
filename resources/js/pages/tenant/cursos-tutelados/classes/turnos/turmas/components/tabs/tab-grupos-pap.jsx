@@ -24,7 +24,7 @@ import { useTableSearch } from '@/hooks/use-table-search';
 import {
   create,
   show,
-} from '@/actions/App/Http/Controllers/Tenant/GrupoPapController';
+} from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import exportarListaGruposPap from '@/actions/App/Actions/Tenant/Turma/ExportarListaGruposPap';
 import {
   DropdownMenu,
@@ -198,16 +198,7 @@ export function TabGruposPAP({
                         return;
                       }
 
-                      router.visit(
-                        show({
-                          instituicao: params.instituicao.id,
-                          cursoTutelado: params.cursoTutelado.id,
-                          cursoClasse: params.cursoClasse.id,
-                          cursoClasseTurno: params.cursoClasseTurno.id,
-                          turma: params.turma,
-                          grupoPap: grupo.id,
-                        }),
-                      );
+                      router.visit(show(grupo.id).url);
                     }}
                   >
                     <TableCell className="px-4 font-medium">

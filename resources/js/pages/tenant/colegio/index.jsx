@@ -1,5 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { ColegioTable } from './components/colegio-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ instituicao, colegios, filters }) {
   const handlePageChange = (page) => {
@@ -11,9 +13,15 @@ export default function Index({ instituicao, colegios, filters }) {
     );
   };
 
+  setMobileHeader({
+    title: 'Colégios Tutelados',
+    backUrl: mobileHeaderParent().url,
+  });
+
   return (
     <>
-      <Head title="Turnos" />
+      <Head title="Colégios Tutelados" />
+
       <ColegioTable
         instituicao={instituicao}
         colegios={colegios}

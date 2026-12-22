@@ -3,8 +3,11 @@ import LancamentosRecursoTable from '../notas/components/lancamentos-recurso-tab
 import { index as indexRecurso } from '@/actions/App/Http/Controllers/Tenant/NotaDisciplinaRecursoController';
 import { usePagination } from '@/hooks/use-pagination';
 import { Header } from './components/lancamentos-recurso-header';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/disciplinas';
 
 export default function Create() {
+  const mobileHeaderPage = usePage().props;
   const {
     alunos,
     pode_lancar_recurso,
@@ -37,6 +40,12 @@ export default function Create() {
   };
 
   if (!alunos?.data || alunos.data.length === 0) {
+    setMobileHeader({
+      title: 'Lançar nota de recurso',
+      backUrl: mobileHeaderDestination.url(
+        mobileHeaderPage.params ?? mobileHeaderPage,
+      ),
+    });
     return (
       <div className="flex justify-center py-20">
         <span className="text-sm text-muted-foreground">

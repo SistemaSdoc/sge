@@ -20,6 +20,9 @@ import {
 } from '@/components/ui/table';
 import { EmptyState } from '@/components/empty-state';
 import { pdf } from '@/actions/App/Http/Controllers/Tenant/RelatorioPropinaController';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/relatorios';
 
 const formatCurrency = (value) => {
   const amount = Number(value ?? 0);
@@ -39,6 +42,10 @@ export default function RelatorioPropinasTurma({
   resumo,
   geradoEm,
 }) {
+  setMobileHeader({
+    title: `Situação de propinas — ${turma.nome}`,
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 p-6">
       <Head title={`Situação de propinas — ${turma.nome}`} />

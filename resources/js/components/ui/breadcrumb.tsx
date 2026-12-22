@@ -3,6 +3,100 @@ import { Slot } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
+import type { BreadcrumbItem as BreadcrumbItemData } from "@/types/navigation"
+
+type BreadcrumbCapture = (id: string, items: BreadcrumbItemData[]) => void
+
+const BreadcrumbCaptureContext = React.createContext<BreadcrumbCapture | null>(
+  null
+)
+
+function BreadcrumbCaptureProvider({
+  children,
+  onCapture,
+}: {
+  children: React.ReactNode
+  onCapture: BreadcrumbCapture
+}) {
+  return (
+    <BreadcrumbCaptureContext.Provider value={onCapture}>
+      {children}
+    </BreadcrumbCaptureContext.Provider>
+  )
+}
+
+function extractBreadcrumbText(children: React.ReactNode): string {
+  return React.Children.toArray(children)
+    .map((child) => {
+      if (typeof child === "string" || typeof child === "number") {
+        return String(child)
+      }
+
+      if (React.isValidElement<{ children?: React.ReactNode }>(child)) {
+        return extractBreadcrumbText(child.props.children)
+      }
+
+      return ""
+    })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+function extractBreadcrumbHref(
+  children: React.ReactNode
+): BreadcrumbItemData["href"] {
+  for (const child of React.Children.toArray(children)) {
+    if (
+      !React.isValidElement<{
+        children?: React.ReactNode
+        href?: BreadcrumbItemData["href"]
+      }>(child)
+    ) {
+      continue
+    }
+
+    if (child.props.href !== undefined) {
+      return child.props.href
+    }
+
+    const nestedHref = extractBreadcrumbHref(child.props.children)
+
+    if (nestedHref !== undefined) {
+      return nestedHref
+    }
+  }
+
+  return undefined
+}
+
+function extractBreadcrumbItems(
+  children: React.ReactNode
+): BreadcrumbItemData[] {
+  return React.Children.toArray(children).flatMap((child) => {
+    if (!React.isValidElement<{ children?: React.ReactNode }>(child)) {
+      return []
+    }
+
+    if (child.type === React.Fragment) {
+      return extractBreadcrumbItems(child.props.children)
+    }
+
+    if (child.type !== BreadcrumbItem) {
+      return []
+    }
+
+    const title = extractBreadcrumbText(child.props.children)
+
+    if (!title) {
+      return []
+    }
+
+    const href = extractBreadcrumbHref(child.props.children)
+
+    return [{ title, ...(href === undefined ? {} : { href }) }]
+  })
+}
 
 function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
   return (
@@ -15,7 +109,30 @@ function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
   )
 }
 
-function BreadcrumbList({ className, ...props }: React.ComponentProps<"ol">) {
+function BreadcrumbList({
+  children,
+  className,
+  ...props
+}: React.ComponentProps<"ol">) {
+  const capture = React.useContext(BreadcrumbCaptureContext)
+  const captureId = React.useId()
+  const items: BreadcrumbItemData[] = capture
+    ? extractBreadcrumbItems(children)
+    : []
+  const itemsRef = React.useRef(items)
+  itemsRef.current = items
+  const signature = JSON.stringify(items)
+
+  React.useEffect(() => {
+    if (!capture) {
+      return
+    }
+
+    capture(captureId, itemsRef.current)
+
+    return () => capture(captureId, [])
+  }, [capture, captureId, signature])
+
   return (
     <ol
       data-slot="breadcrumb-list"
@@ -24,7 +141,9 @@ function BreadcrumbList({ className, ...props }: React.ComponentProps<"ol">) {
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </ol>
   )
 }
 
@@ -112,6 +231,7 @@ function BreadcrumbEllipsis({
 }
 
 export {
+  BreadcrumbCaptureProvider,
   Breadcrumb,
   BreadcrumbList,
   BreadcrumbItem,

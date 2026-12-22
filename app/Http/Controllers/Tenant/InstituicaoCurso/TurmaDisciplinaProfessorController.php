@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tenant\InstituicaoCurso;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\InstituicaoCurso\StoreProfessorRequest;
 use App\Models\Central\AnoLectivo;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ClasseTurnoDisciplina;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
@@ -14,7 +15,9 @@ use App\Models\Tenant\Professor;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Rules\CentralAnoLectivoExists;
+use App\Services\Tenant\TenantAuditLogger;
 use App\Traits\NotificaProfessor;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -30,7 +33,7 @@ class TurmaDisciplinaProfessorController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        ClasseTurnoDisciplina $classeTurnoDisciplina
+        ClasseTurnoDisciplina $classeTurnoDisciplina,
     ) {
         Gate::authorize('definirProfessor', new TurmaDisciplinaProfessor);
 
@@ -76,7 +79,8 @@ class TurmaDisciplinaProfessorController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        ClasseTurnoDisciplina $classeTurnoDisciplina
+        ClasseTurnoDisciplina $classeTurnoDisciplina,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('definirProfessor', new TurmaDisciplinaProfessor);
 
@@ -100,7 +104,19 @@ class TurmaDisciplinaProfessorController extends Controller
             ?? request('ano_lectivo_id')
             ?? AnoLectivo::activo()?->id;
 
-        DB::transaction(function () use ($request, $classeTurnoDisciplina, $turma) {
+        $previousProfessorId = TurmaDisciplinaProfessor::query()
+            ->where('classe_turno_disciplina_id', $classeTurnoDisciplina->id)
+            ->where('turma_id', $turma->id)
+            ->whereNotNull('professor_id')
+            ->value('professor_id');
+
+        DB::transaction(function () use (
+            $request,
+            $classeTurnoDisciplina,
+            $turma,
+            $auditLogger,
+            $previousProfessorId,
+        ): void {
             $turmaDisciplinaProfessor = TurmaDisciplinaProfessor::query()
                 ->where('classe_turno_disciplina_id', $classeTurnoDisciplina->id)
                 ->where('turma_id', $turma->id)
@@ -126,6 +142,18 @@ class TurmaDisciplinaProfessorController extends Controller
             }
 
             $classeTurnoDisciplina->update(['tem_professor' => true]);
+            $auditLogger->record(
+                $request,
+                $request->user(),
+                AuditEvent::ACTION_TEACHER_ASSIGNED,
+                $classeTurnoDisciplina,
+                'Professor atribuído à disciplina',
+                [
+                    'previous_professor_id' => $previousProfessorId,
+                    'professor_id' => $request->input('professor_id'),
+                    'turma_id' => $turma->id,
+                ],
+            );
         });
 
         $anoLectivoParam = $anoLectivoId ? ['ano_lectivo_id' => $anoLectivoId] : [];
@@ -144,12 +172,14 @@ class TurmaDisciplinaProfessorController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
-        ClasseTurnoDisciplina $classeTurnoDisciplina
+        ClasseTurnoDisciplina $classeTurnoDisciplina,
+        TenantAuditLogger $auditLogger,
     ) {
         $relacao = TurmaDisciplinaProfessor::query()
             ->where('turma_id', $turma->id)
@@ -164,13 +194,24 @@ class TurmaDisciplinaProfessorController extends Controller
                 'message' => 'Não é possível desassociar este professor porque já existe histórico académico.',
             ]);
         }
-        DB::transaction(function () use ($relacao, $classeTurnoDisciplina): void {
+        DB::transaction(function () use ($request, $relacao, $classeTurnoDisciplina, $auditLogger): void {
             $relacao->pautaStatuses()->delete();
             $relacao->delete();
 
             if (! $classeTurnoDisciplina->turmaDisciplinaProfessores()->whereNotNull('professor_id')->exists()) {
                 $classeTurnoDisciplina->update(['tem_professor' => false]);
             }
+            $auditLogger->record(
+                $request,
+                $request->user(),
+                AuditEvent::ACTION_TEACHER_UNASSIGNED,
+                $classeTurnoDisciplina,
+                'Professor desassociado da disciplina',
+                [
+                    'professor_id' => $relacao->professor_id,
+                    'turma_id' => $relacao->turma_id,
+                ],
+            );
         });
 
         return back()->with('success', 'Professor desassociado com sucesso.');

@@ -1,12 +1,17 @@
 import { useForm } from '@inertiajs/react';
 import { TurnoForm } from './components/turno-form';
-import { update } from '@/actions/App/Http/Controllers/Tenant/TurnoController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/TurnoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({ can = {}, turno }) {
   const { put, data, setData, processing, errors } = useForm({
     nome: turno.nome,
   });
 
+  setMobileHeader({ title: 'Editar turno', backUrl: mobileHeaderParent().url });
   return (
     <TurnoForm
       title="Editar Turno"
