@@ -148,7 +148,6 @@ class PautaRecursoGenerator
         return TurmaAluno::with([
             'aluno.inscricao.candidato:id,nome',
             'notas.turmaDisciplinaProfessor.classeTurnoDisciplina.disciplina',
-            'turma.turmaDisciplinaProfessor.classeTurnoDisciplina.disciplina',
             'turma.cursoClasseTurno.cursoClasse.classe',
             'turma.cursoClasseTurno.cursoClasse.cursoTutelado',
         ])

@@ -1,6 +1,5 @@
 import { CircleAlert } from 'lucide-react';
 import { router } from '@inertiajs/react';
-// import { challenge } from '@/routes/tenant/dashboard/notes/two-factor';
 import { Button } from '@/components/ui/button';
 import {
   Item,
@@ -65,7 +64,12 @@ export function HistoricoPendenteAlert({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => iniciarHistoricoFn(semTurma[0])}
+            onClick={() => {
+              const returnTo = new URL(window.location.href);
+              returnTo.searchParams.set('iniciar_historico', '1');
+
+              iniciarHistoricoFn(`${returnTo.pathname}${returnTo.search}`);
+            }}
           >
             Iniciar lançamento
             {semTurma.length > 1

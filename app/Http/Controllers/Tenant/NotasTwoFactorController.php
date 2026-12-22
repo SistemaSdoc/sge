@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\User;
-use App\Notifications\Tenant\NotesAccessCodeNotification;
+// use App\Notifications\Tenant\NotesAccessCodeNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,8 +15,11 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
-use Throwable;
+// use Throwable;
 
+/**
+ * Gere o desafio por e-mail para utilizadores autenticados que acedem às áreas protegidas de notas.
+ */
 class NotasTwoFactorController extends Controller
 {
     private const SESSION_KEY = 'notes_access.challenge';
@@ -50,6 +53,7 @@ class NotasTwoFactorController extends Controller
             return $this->redirectToNotesDestination($request);
         }
 
+        // Reutiliza um desafio válido da mesma sessão; caso contrário, inicia o envio de um código.
         $sendError = null;
         $sendErrorType = null;
 
@@ -106,6 +110,7 @@ class NotasTwoFactorController extends Controller
             ]);
         }
 
+        // O reenvio respeita o intervalo entre pedidos e o limite total por utilizador e tenant.
         $challengeIsActive = is_array($challenge)
             && ($challenge['expires_at'] ?? 0) > now()->timestamp
             && ($challenge['scope'] ?? null) === $scope
@@ -164,6 +169,7 @@ class NotasTwoFactorController extends Controller
             ]);
         }
 
+        // Conta também tentativas incorretas para limitar a verificação deste código.
         $attempts = (int) ($challenge['attempts'] ?? 0) + 1;
 
         if ($attempts > self::MAX_ATTEMPTS) {
@@ -184,6 +190,7 @@ class NotasTwoFactorController extends Controller
         }
 
         $session->forget(self::SESSION_KEY);
+        // Após validar o código, concede autorização temporária somente para este escopo.
         $session->put(self::AUTHORIZATION_KEY.'.'.$scope, [
             'expires_at' => now()->addMinutes(self::CODE_LIFETIME_MINUTES)->timestamp,
             'user_id' => $user->getAuthIdentifier(),
@@ -226,6 +233,7 @@ class NotasTwoFactorController extends Controller
 
         $code = (string) random_int(100000, 999999);
 
+        /* 2FA de notas desativado temporariamente; dispatch preservado para reativação.
         try {
             $user->notify(new NotesAccessCodeNotification($code));
         } catch (Throwable $exception) {
@@ -235,9 +243,11 @@ class NotasTwoFactorController extends Controller
                 'send' => ['Não foi possível enviar o código. Tente novamente.'],
             ]);
         }
+        */
 
         RateLimiter::hit($limiterKey, self::SEND_WINDOW_SECONDS);
 
+        // Guarda o hash, nunca o código em texto simples, junto à identidade e ao escopo do desafio.
         $request->session()->put(self::SESSION_KEY, [
             'hash' => Hash::make($code),
             'expires_at' => now()->addMinutes(self::CODE_LIFETIME_MINUTES)->timestamp,
@@ -306,6 +316,7 @@ class NotasTwoFactorController extends Controller
     {
         $destination = $request->session()->pull(self::RETURN_TO_KEY);
 
+        // Só retorna a destinos internos; exports usam navegação completa para descarregar o ficheiro.
         if (is_string($destination) && $this->isInternalDestination($destination)) {
             $path = parse_url($destination, PHP_URL_PATH);
 

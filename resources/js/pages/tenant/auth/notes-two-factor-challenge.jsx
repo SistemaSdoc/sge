@@ -1,3 +1,4 @@
+/* Temporariamente desativado junto com as rotas 2FA de notas; preservar para reativação.
 import { Form, Head, setLayoutProps } from '@inertiajs/react';
 import { REGEXP_ONLY_DIGITS } from 'input-otp';
 import { CircleAlert, MailCheck } from 'lucide-react';
@@ -198,4 +199,9 @@ export default function NotesTwoFactorChallenge({
       </div>
     </>
   );
+}
+*/
+
+export default function NotesTwoFactorChallenge() {
+  return null;
 }

@@ -1,6 +1,7 @@
 import { Form } from '@inertiajs/react';
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import AlunoForm from './components/aluno-form';
 import {
   update,
@@ -76,6 +77,11 @@ export default function Edit() {
       method="patch"
       transform={(data) => ({ ...data, turma_id: turmaId })}
       onSuccess={() => router.visit(index({}))}
+      onError={(errors) => {
+        if (errors.turma_id) {
+          toast.error(errors.turma_id);
+        }
+      }}
     >
       {({ errors, processing }) => (
         <AlunoForm

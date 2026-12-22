@@ -10,19 +10,36 @@ trait CarregaDisciplinas
 {
     private function carregarDisciplinas(Turma $turma): Collection
     {
-        return TurmaDisciplinaProfessor::with('classeTurnoDisciplina.disciplina')
+        return TurmaDisciplinaProfessor::with([
+            'classeTurnoDisciplina.disciplina',
+            'professor.user:id,nome',
+        ])
             ->where('turma_id', $turma->id)
+            ->orderBy('created_at')
             ->get()
-            ->unique('classe_turno_disciplina_id')
-            ->map(fn ($tdp) => [
-                'id' => $tdp->classeTurnoDisciplina?->disciplina?->id,
-                'classe_turno_disciplina_id' => $tdp->classe_turno_disciplina_id,
-                'sigla' => $tdp->classeTurnoDisciplina?->disciplina?->sigla,
-                'nome' => $tdp->classeTurnoDisciplina?->disciplina?->nome,
-                'tdp_id' => $tdp->id,
-                'professor' => $tdp->professor ? [  // ✅ adicionar
-                    'id' => $tdp->professor->id,
-                    'nome' => $tdp->professor->user?->nome,
+            ->groupBy('classe_turno_disciplina_id')
+            ->map(function ($atribuicoes): array {
+                $tdpDasNotas = $atribuicoes->first();
+                $professor = $atribuicoes
+                    ->first(fn ($atribuicao) => $atribuicao->professor !== null)
+                    ?->professor;
+
+                return [
+                    'tdp' => $tdpDasNotas,
+                    'tdp_ids' => $atribuicoes->pluck('id')->all(),
+                    'professor' => $professor,
+                ];
+            })
+            ->map(fn (array $dados) => [
+                'id' => $dados['tdp']->classeTurnoDisciplina?->disciplina?->id,
+                'classe_turno_disciplina_id' => $dados['tdp']->classe_turno_disciplina_id,
+                'sigla' => $dados['tdp']->classeTurnoDisciplina?->disciplina?->sigla,
+                'nome' => $dados['tdp']->classeTurnoDisciplina?->disciplina?->nome,
+                'tdp_id' => $dados['tdp']->id,
+                'tdp_ids' => $dados['tdp_ids'],
+                'professor' => $dados['professor'] ? [
+                    'id' => $dados['professor']->id,
+                    'nome' => $dados['professor']->user?->nome,
                 ] : null,
             ])
             ->filter(fn ($d) => $d['id'] !== null)

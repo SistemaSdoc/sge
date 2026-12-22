@@ -4,8 +4,10 @@ namespace App\Actions\Tenant\Aluno;
 
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\Turma;
+use App\Models\Tenant\TurmaAluno;
 use App\Traits\NotificaAluno;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class UpdateAluno
 {
@@ -44,18 +46,40 @@ class UpdateAluno
         if ($validated['turma_id'] ?? null) {
             $turmaAtual = $aluno->turmas()->wherePivot('activo', true)->first();
 
-            if (! $turmaAtual || $turmaAtual->id !== (int) $validated['turma_id']) {
+            if (! $turmaAtual || $turmaAtual->id !== $validated['turma_id']) {
                 $turma = Turma::findOrFail($validated['turma_id']);
 
                 if ($turmaAtual) {
-                    $aluno->turmas()->updateExistingPivot($turmaAtual->id, [
-                        'activo' => false,
-                    ]);
+                    $turmaAlunoAntiga = TurmaAluno::where('turma_id', $turmaAtual->id)
+                        ->where('aluno_id', $aluno->id)
+                        ->first();
+
+                    $temHistorico = $turmaAlunoAntiga && (
+                        $turmaAlunoAntiga->notas()->exists()
+                        || $turmaAlunoAntiga->is_historico
+                        || $turmaAlunoAntiga->resultado !== null
+                    );
+
+                    if ($temHistorico) {
+                        $totalNotas = $turmaAlunoAntiga->notas()->count();
+
+                        throw ValidationException::withMessages([
+                            'turma_id' => sprintf(
+                                'Este aluno já possui %d nota(s) lançada(s) na turma %s. Para transferência com histórico, contacte o administrador.',
+                                $totalNotas,
+                                $turmaAtual->nome,
+                            ),
+                        ]);
+                    } else {
+                        // Sem registos → matrícula errada, apagar a linha
+                        $aluno->turmas()->detach($turmaAtual->id);
+                    }
                 }
 
                 $aluno->turmas()->syncWithoutDetaching([
                     $validated['turma_id'] => [
                         'activo' => true,
+                        'situacao' => 'activo',
                     ],
                 ]);
 
