@@ -71,7 +71,6 @@ const ORDEM_ESTADOS = [
 
 // ─── Regras de cada pedido ───────────────────────────────────────────────────
 const emitidoPelaTutela = (solicitacao) =>
-  Boolean(solicitacao.tutela_externa) &&
   TIPOS_EMITIDOS_PELA_TUTELA.includes(solicitacao.tipo_documento);
 
 const timestamp = (solicitacao) =>
@@ -91,12 +90,11 @@ const rotuloEstado = (status) =>
 // ─── Página ──────────────────────────────────────────────────────────────────
 export default function ColegioSolicitacoesDocumentosPage() {
   const {
-    solicitacoes: solicitacoesProp,
+    solicitacoes = [],
     anos_lectivos: anosLectivos = [],
     url_novo_pedido,
     navegacao_documentos = [],
   } = usePage().props;
-  const solicitacoes = Array.isArray(solicitacoesProp) ? solicitacoesProp : [];
   const { confirm } = useDialog();
   usePoll(10000, { only: ['solicitacoes'] });
 

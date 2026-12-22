@@ -194,7 +194,11 @@ Route::middleware([
         ->prefix('dashboard')
         ->name('tenant.dashboard.')
         ->group(function () {
-
+            require base_path('routes/modules/confirmar-matriculas.php');
+            require base_path('routes/modules/solicitacoes-documentos.php');
+            require base_path('routes/modules/acess-management.php');
+            require base_path('routes/modules/historico-aluno.php');
+            require base_path('routes/modules/certificado.php');
             require base_path('routes/modules/confirmar-matriculas.php');
             require base_path('routes/modules/acess-management.php');
             require base_path('routes/modules/certificado.php');

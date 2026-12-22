@@ -102,7 +102,9 @@ export default function SolicitacoesDocumentosPage() {
   const [novoAberto, setNovoAberto] = useState(false);
   const [chaveFormulario, setChaveFormulario] = useState(0);
   const [detalhe, setDetalhe] = useState(null);
-  const [dividaModalAberto, setDividaModalAberto] = useState(Boolean(flashDivida));
+  const [dividaModalAberto, setDividaModalAberto] = useState(
+    Boolean(flashDivida),
+  );
   const [pesquisa, setPesquisa] = useState('');
   const [estado, setEstado] = useState('todos');
   const [pagina, setPagina] = useState(1);
@@ -181,10 +183,6 @@ export default function SolicitacoesDocumentosPage() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4 p-4 md:p-6">
-      <Head title="Os meus pedidos" />
-
-      <h1 className="text-xl font-semibold sm:text-2xl">Os meus pedidos</h1>
-
       {errors.length > 0 && (
         <AlertError errors={errors} title="Erro ao gerir pedido" />
       )}
@@ -192,9 +190,9 @@ export default function SolicitacoesDocumentosPage() {
       <Card className="gap-0">
         <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <CardTitle>Pedidos ({filtrados.length})</CardTitle>
+            <CardTitle>Pedidos de Documentos</CardTitle>
             <CardDescription>
-              Acompanhe todos os seus pedidos.
+              Acompanhe todos os seus pedidos de documentos.
             </CardDescription>
           </div>
           <Button className="gap-1" onClick={abrirNovoPedido}>
@@ -251,7 +249,7 @@ export default function SolicitacoesDocumentosPage() {
             title={
               semPedidos
                 ? 'Ainda não fez nenhum pedido'
-                  : 'Nenhum pedido corresponde aos filtros'
+                : 'Nenhum pedido corresponde aos filtros'
             }
             description={
               semPedidos
@@ -366,10 +364,14 @@ export default function SolicitacoesDocumentosPage() {
               <DialogTitle>Pedido registado com dívidas pendentes</DialogTitle>
               <DialogDescription>
                 O pedido de {flashDivida?.tipo_documento ?? 'documento'} foi
-                enviado. Tens {flashDivida?.total_pendencias ?? totalDividasPendentes}{' '}
-                {Number(flashDivida?.total_pendencias ?? totalDividasPendentes) === 1
+                enviado. Tens{' '}
+                {flashDivida?.total_pendencias ?? totalDividasPendentes}{' '}
+                {Number(
+                  flashDivida?.total_pendencias ?? totalDividasPendentes,
+                ) === 1
                   ? 'dívida pendente'
-                  : 'dívidas pendentes'}.
+                  : 'dívidas pendentes'}
+                .
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-2 border border-amber-500/30 bg-amber-50 p-3 text-sm text-amber-900">
@@ -378,9 +380,9 @@ export default function SolicitacoesDocumentosPage() {
                 pendentes.
               </p>
               <p>
-                Depois da confirmação do pagamento, poderá regularizar
-                o emolumento deste pedido. O documento não poderá ser emitido enquanto
-                existir dívida pendente.
+                Depois da confirmação do pagamento, poderá regularizar o
+                emolumento deste pedido. O documento não poderá ser emitido
+                enquanto existir dívida pendente.
               </p>
             </div>
             <DialogFooter className="sm:justify-end">

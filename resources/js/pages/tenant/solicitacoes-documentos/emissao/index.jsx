@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Download, Printer } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -7,7 +7,6 @@ import {
   devolverPelaTutela,
   emitir,
   emitirSelecionados,
-  imprimirEmitidos,
   marcarComoLevantado,
   marcarComoPagoAction,
   processarDecisao,
@@ -19,7 +18,6 @@ import TablePagination from '@/components/table-pagination';
 import { TableSearch } from '@/components/table-search';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { imprimirPdf } from '@/lib/imprimir-pdf';
 import {
   Card,
   CardDescription,
@@ -174,7 +172,10 @@ const estadoDe = (pedido) => {
     return 'levantado';
   }
 
-  if (pedido.estado_pagamento !== 'pago' && pedido.can_marcar_pago) {
+  if (
+    pedido.estado_pagamento !== 'pago' &&
+    pedido.can_marcar_pago
+  ) {
     return 'aguarda_pagamento';
   }
 
@@ -250,14 +251,13 @@ function Passos({ estado }) {
 // ─── Página ──────────────────────────────────────────────────────────────────
 export default function EmissaoSolicitacoesDocumentosPage() {
   const {
-    solicitacoes: solicitacoesProp,
+    solicitacoes = [],
     instituicao_tipo: instituicaoTipo,
     instituicoes_tuteladas_filtro: instituicoesTuteladasFiltro = [],
     cursos_tutelados_filtro = [],
     cursos_instituicao_filtro: cursosInstituicaoFiltro = [],
     navegacao_documentos = [],
   } = usePage().props;
-  const solicitacoes = Array.isArray(solicitacoesProp) ? solicitacoesProp : [];
   const { confirm } = useDialog();
 
   const [pedidoDetalhe, setPedidoDetalhe] = useState(null);
@@ -265,8 +265,6 @@ export default function EmissaoSolicitacoesDocumentosPage() {
   const [motivo, setMotivo] = useState('');
   const [pagina, setPagina] = useState(1);
   const [selecionados, setSelecionados] = useState([]);
-  const [impressaoAberta, setImpressaoAberta] = useState(false);
-  const [impressaoSelecionados, setImpressaoSelecionados] = useState([]);
   const [emissaoEmCurso, setEmissaoEmCurso] = useState(false);
   const [filtros, setFiltros] = useState({
     pesquisa: '',
@@ -481,7 +479,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
     paginaActual * POR_PAGINA,
   );
   const idsEmitirNaPagina = visiveis
-    .filter((pedido) => permissoes(pedido).emitir && (!pendenciaDe(pedido) || !eEspelho(pedido)))
+    .filter((pedido) => permissoes(pedido).emitir && !pendenciaDe(pedido))
     .map((pedido) => pedido.id);
   const todosSelecionados =
     idsEmitirNaPagina.length > 0 &&
@@ -533,9 +531,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
             preserveScroll: true,
             onSuccess: () => {
               setSelecionados([]);
-              toast.success(
-                `${quantidade} documento(s) enviados para emissão.`,
-              );
+              toast.success(`${quantidade} documento(s) enviados para emissão.`);
             },
             onError: (err) => {
               setSelecionados([]);
@@ -556,36 +552,6 @@ export default function EmissaoSolicitacoesDocumentosPage() {
     setSelecionados(checked ? idsEmitirNaPagina : []);
   }
 
-  const documentosProntosImpressao = visiveis.filter(
-    (pedido) => pedido.pode_imprimir && pedido.pdf_url && pedido.documento_gerado,
-  );
-
-  function abrirImpressao(pedido = null) {
-    const ids = pedido
-      ? [pedido.id]
-      : documentosProntosImpressao.map((documento) => documento.id);
-
-    setImpressaoSelecionados(ids);
-    setImpressaoAberta(true);
-  }
-
-  async function imprimirSelecionados() {
-    const parametros = new URLSearchParams();
-    impressaoSelecionados.forEach((id) => parametros.append('ids[]', id));
-
-    const aviso = toast.loading('A preparar os documentos...');
-
-    try {
-      await imprimirPdf(`${imprimirEmitidos().url}?${parametros}`);
-    } catch (erro) {
-      toast.error('Não foi possível imprimir.', {
-        description: erro instanceof Error ? erro.message : undefined,
-      });
-    } finally {
-      toast.dismiss(aviso);
-    }
-  }
-
   function handleDecisao(pedido, decisao) {
     const aprovado = decisao === 'aprovado';
 
@@ -598,7 +564,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
       confirmFn: () =>
         router.post(
           processarDecisao(pedido.id).url,
-          { decisao },
+          { decisao },  
           {
             preserveScroll: true,
             onError: (err) =>
@@ -707,16 +673,14 @@ export default function EmissaoSolicitacoesDocumentosPage() {
 
         {permitido.decisao && (
           <>
-            {permitido.aprovar && (
-              <Button
-                type="button"
-                size={tamanho}
-                className={texto}
-                onClick={() => handleDecisao(pedido, 'aprovado')}
-              >
-                Aprovar
-              </Button>
-            )}
+            {permitido.aprovar && <Button
+              type="button"
+              size={tamanho}
+              className={texto}
+              onClick={() => handleDecisao(pedido, 'aprovado')}
+            >
+              Aprovar
+            </Button>}
             <Button
               type="button"
               size={tamanho}
@@ -734,7 +698,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
             type="button"
             size={tamanho}
             className={texto}
-            disabled={Boolean(pendencia) && eEspelho(pedido)}
+            disabled={Boolean(pendencia)}
             title={pendencia ?? undefined}
             onClick={() => {
               fecharDetalhe();
@@ -776,28 +740,13 @@ export default function EmissaoSolicitacoesDocumentosPage() {
           </Button>
         )}
 
-        {completo && pedido.pode_imprimir && pedido.pdf_url && (
-          <>
-            <Button
-              type="button"
-              size={tamanho}
-              variant="outline"
-              className="gap-1"
-              onClick={() => {
-                fecharDetalhe();
-                abrirImpressao(pedido);
-              }}
-            >
-              <Printer className="size-3" />
-              Imprimir
-            </Button>
-            <Button asChild size={tamanho} variant="outline" className="gap-1">
-              <a href={pedido.pdf_url} download>
-                <Download className="size-3" />
-                PDF
-              </a>
-            </Button>
-          </>
+        {completo && pedido.pdf_url && (
+          <Button asChild size={tamanho} variant="outline" className="gap-1">
+            <a href={pedido.pdf_url} download>
+              <Download className="size-3" />
+              PDF
+            </a>
+          </Button>
         )}
       </div>
     );
@@ -922,29 +871,16 @@ export default function EmissaoSolicitacoesDocumentosPage() {
             <CardTitle>Pedidos ({filtrados.length})</CardTitle>
             <CardDescription>{resumo}</CardDescription>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {documentosProntosImpressao.length > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => abrirImpressao()}
-              >
-                <Printer className="size-4" />
-                Imprimir prontos ({documentosProntosImpressao.length})
-              </Button>
-            )}
-            {selecionados.length > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleEmitirSelecionados}
-                disabled={emissaoEmCurso}
-              >
-                Emitir seleccionados ({selecionados.length})
-              </Button>
-            )}
-          </div>
+          {selecionados.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleEmitirSelecionados}
+              disabled={emissaoEmCurso}
+            >
+              Emitir seleccionados ({selecionados.length})
+            </Button>
+          )}
         </CardHeader>
 
         <TableSearch
@@ -1103,62 +1039,6 @@ export default function EmissaoSolicitacoesDocumentosPage() {
       </Card>
 
       {/* ─── Detalhes do pedido ─────────────────────────────────────────── */}
-      <Dialog open={impressaoAberta} onOpenChange={setImpressaoAberta}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Imprimir documentos prontos</DialogTitle>
-            <DialogDescription>
-              Selecione os documentos que pretende imprimir.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="max-h-72 space-y-2 overflow-y-auto">
-            {documentosProntosImpressao.map((pedido) => (
-              <label
-                key={pedido.id}
-                className="flex items-start gap-3 border p-3"
-              >
-                <Checkbox
-                  checked={impressaoSelecionados.includes(pedido.id)}
-                  onCheckedChange={(checked) =>
-                    setImpressaoSelecionados((atuais) =>
-                      checked
-                        ? [...new Set([...atuais, pedido.id])]
-                        : atuais.filter((id) => id !== pedido.id),
-                    )
-                  }
-                />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">
-                    {pedido.aluno}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    {pedido.tipo_label} · Processo{' '}
-                    {pedido.numero_processo ?? 'a gerar'}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setImpressaoAberta(false)}>
-              Cancelar
-            </Button>
-            <Button
-              disabled={impressaoSelecionados.length === 0}
-              onClick={() => {
-                imprimirSelecionados();
-                setImpressaoAberta(false);
-              }}
-            >
-              <Printer className="size-4" />
-              Imprimir seleccionados ({impressaoSelecionados.length})
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       {pedidoDetalhe && (
         <PedidoDialog
           pedido={pedidoDetalhe}

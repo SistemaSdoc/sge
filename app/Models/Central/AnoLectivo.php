@@ -14,7 +14,12 @@ class AnoLectivo extends Model
 
     protected array $searchable = ['nome', 'estado'];
 
-    protected $table = 'ano_lectivos';
+public function getTable()
+{
+    $central = config('tenancy.database.central_connection');
+
+    return config("database.connections.{$central}.database") . '.ano_lectivos';
+}
 
     protected $fillable = [
         'ano_inicio',

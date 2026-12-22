@@ -31,6 +31,14 @@ final class GrupoMenuDocumentosFinancas
                 can: fn () => $gate->allows('documentos.viewAny'),
             ),
             new ItemMenu(
+                key: 'meus-pedidos',
+                title: 'Meus Pedidos',
+                shortTitle: 'Pedidos',
+                href: url('/dashboard/solicitacoes-documentos'),
+                icon: 'FileText',
+                can: fn () => $user->hasRole('Aluno'),
+            ),
+            new ItemMenu(
                 key: 'itens-pagaveis',
                 title: 'Emolumentos Escolares',
                 href: route('tenant.dashboard.itens-pagaveis.index'),
