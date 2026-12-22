@@ -49,24 +49,6 @@ export function TipoDocumentoForm({
           <CardContent>
             <FieldGroup>
               <FieldSet>
-                {editing ? (
-                  <Field>
-                    <FieldLabel>Código</FieldLabel>
-                    <Input value={codigo} disabled />
-                  </Field>
-                ) : (
-                  <Field data-invalid={Boolean(errors.codigo)}>
-                    <FieldLabel htmlFor="codigo">Código estável</FieldLabel>
-                    <Input
-                      id="codigo"
-                      value={data.codigo}
-                      onChange={(event) => setData('codigo', event.target.value)}
-                      placeholder="Ex.: declaracao_escolar"
-                    />
-                    {errors.codigo && <FieldError>{errors.codigo}</FieldError>}
-                  </Field>
-                )}
-
                 <Field data-invalid={Boolean(errors.nome)}>
                   <FieldLabel htmlFor="nome">Nome</FieldLabel>
                   <Input
@@ -77,6 +59,26 @@ export function TipoDocumentoForm({
                   />
                   {errors.nome && <FieldError>{errors.nome}</FieldError>}
                 </Field>
+
+                {editing ? (
+                  <Field>
+                    <FieldLabel>Código</FieldLabel>
+                    <Input value={codigo} disabled />
+                  </Field>
+                ) : (
+                  <Field data-invalid={Boolean(errors.codigo)}>
+                    <FieldLabel htmlFor="codigo">Código</FieldLabel>
+                    <Input
+                      id="codigo"
+                      value={data.codigo}
+                      onChange={(event) =>
+                        setData('codigo', event.target.value)
+                      }
+                      placeholder="Ex.: declaracao_escolar"
+                    />
+                    {errors.codigo && <FieldError>{errors.codigo}</FieldError>}
+                  </Field>
+                )}
 
                 <Field data-invalid={Boolean(errors.categoria)}>
                   <FieldLabel>Categoria</FieldLabel>
@@ -91,12 +93,16 @@ export function TipoDocumentoForm({
                       <SelectGroup>
                         <SelectLabel>Notas do documento</SelectLabel>
                         {Object.entries(categorias).map(([value, label]) => (
-                          <SelectItem key={value} value={value}>{label}</SelectItem>
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
                         ))}
                       </SelectGroup>
                     </SelectContent>
                   </Select>
-                  {errors.categoria && <FieldError>{errors.categoria}</FieldError>}
+                  {errors.categoria && (
+                    <FieldError>{errors.categoria}</FieldError>
+                  )}
                 </Field>
 
                 <Field data-invalid={Boolean(errors.descricao)}>
@@ -104,10 +110,14 @@ export function TipoDocumentoForm({
                   <Textarea
                     id="descricao"
                     value={data.descricao ?? ''}
-                    onChange={(event) => setData('descricao', event.target.value)}
+                    onChange={(event) =>
+                      setData('descricao', event.target.value)
+                    }
                     rows={3}
                   />
-                  {errors.descricao && <FieldError>{errors.descricao}</FieldError>}
+                  {errors.descricao && (
+                    <FieldError>{errors.descricao}</FieldError>
+                  )}
                 </Field>
 
                 <Field data-invalid={Boolean(errors.ativo)}>

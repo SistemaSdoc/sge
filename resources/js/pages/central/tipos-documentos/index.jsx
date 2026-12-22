@@ -23,7 +23,7 @@ import TablePagination from '@/components/table-pagination';
 import { TableSearch } from '@/components/table-search';
 import { useTableSearch } from '@/hooks/use-table-search';
 
-export default function Index({ tiposDocumentos, filters, categorias }) {
+export default function Index({ tiposDocumentos, filters, categorias = {} }) {
   const { search, onChange, submit, applied } = useTableSearch(
     filters?.search,
     { only: ['tiposDocumentos', 'filters'] },

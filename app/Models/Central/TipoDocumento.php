@@ -2,6 +2,7 @@
 
 namespace App\Models\Central;
 
+use App\Enums\TipoDocumentoCodigo;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Stancl\Tenancy\Database\Concerns\CentralConnection;
@@ -9,6 +10,11 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
 class TipoDocumento extends Model
 {
     use CentralConnection, HasUuids;
+
+    public static function codigosSuportados(): array
+    {
+        return TipoDocumentoCodigo::suportados();
+    }
 
     public const CATEGORIAS = [
         'com_notas' => 'Com notas',

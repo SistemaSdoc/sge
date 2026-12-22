@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenant;
 
+use App\Enums\TipoDocumentoCodigo;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
@@ -13,7 +14,10 @@ use Symfony\Component\Process\Process;
 
 class DocumentoPdfService
 {
-    public const TIPOS_SUPORTADOS = ['certificado', 'declaracao', 'declaracao_com_notas'];
+    public static function tiposSuportados(): array
+    {
+        return TipoDocumentoCodigo::suportados();
+    }
 
     public function __construct(
         private readonly DeclaracaoSemNotaService $declaracaoSemNotaService,
@@ -55,7 +59,10 @@ class DocumentoPdfService
         }
 
         if (
-            in_array($tipo, ['declaracao', 'declaracao_com_notas'], true)
+            in_array($tipo, [
+                TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value,
+                TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value,
+            ], true)
             && ! TurmaAluno::query()
                 ->where('aluno_id', $aluno->id)
                 ->where('turma_id', $turma->id)
@@ -67,9 +74,9 @@ class DocumentoPdfService
         }
 
         $pdf = match ($tipo) {
-            'certificado' => $this->gerarCertificado($aluno, $turma, $instituicaoEmissora, $urlVerificacao),
-            'declaracao' => $this->gerarDeclaracaoSemNotas($aluno, $turma, $efeito),
-            'declaracao_com_notas' => $this->gerarDeclaracaoComNotas(
+            TipoDocumentoCodigo::CERTIFICADO->value => $this->gerarCertificado($aluno, $turma, $instituicaoEmissora, $urlVerificacao),
+            TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value => $this->gerarDeclaracaoSemNotas($aluno, $turma, $efeito),
+            TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value => $this->gerarDeclaracaoComNotas(
                 $aluno,
                 $turma,
                 $efeito,

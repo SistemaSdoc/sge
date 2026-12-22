@@ -9,7 +9,7 @@ use App\Models\Central\TipoDocumento;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\Documento;
 use App\Models\Tenant\ItemPagavel;
-use App\Services\Tenant\DocumentoPdfService;
+use App\Enums\TipoDocumentoCodigo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -211,7 +211,7 @@ class ItemPagavelController extends Controller
     {
         return TipoDocumento::query()
             ->where('ativo', true)
-            ->whereIn('codigo', DocumentoPdfService::TIPOS_SUPORTADOS)
+            ->whereIn('codigo', TipoDocumentoCodigo::suportados())
             ->orderBy('nome')
             ->get(['codigo', 'nome', 'categoria'])
             ->map(fn ($tipo): array => [

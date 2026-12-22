@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Tenant\ItemPagavel;
 
-use App\Models\Central\TipoDocumento;
-use App\Services\Tenant\DocumentoPdfService;
+use App\Enums\TipoDocumentoCodigo;
+use App\Models\Central\TipoDocumento as TipoDocumentoCatalogo;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -35,8 +35,8 @@ class StoreItemPagavelRequest extends FormRequest
             'subtipo' => [
                 Rule::requiredIf($this->input('tipo') === 'documento'),
                 'nullable',
-                Rule::in(DocumentoPdfService::TIPOS_SUPORTADOS),
-                Rule::exists(TipoDocumento::class, 'codigo')->where('ativo', true),
+                Rule::in(TipoDocumentoCodigo::suportados()),
+                Rule::exists(TipoDocumentoCatalogo::class, 'codigo')->where('ativo', true),
                 Rule::unique('documentos', 'subtipo')
                     ->where('instituicao_id', auth()->user()->instituicao_id),
             ],
@@ -50,8 +50,8 @@ class StoreItemPagavelRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->input('subtipo') === 'declaracao_sem_notas') {
-            $this->merge(['subtipo' => 'declaracao']);
+        if ($this->input('subtipo') === TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value) {
+            $this->merge(['subtipo' => TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value]);
         }
     }
 

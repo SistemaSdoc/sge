@@ -15,7 +15,7 @@ class EncaminharCertificadosParaTutela
     {
         $solicitacoes = SolicitacaoDocumento::query()
             ->where('instituicao_origem_id', $instituicaoOrigemId)
-            ->whereIn('tipo_documento', SolicitacaoDocumento::TIPOS_EMITIDOS_PELA_TUTELA)
+            ->whereIn('tipo_documento', SolicitacaoDocumento::tiposEmitidosPelaTutela())
             ->whereNotNull('data_aprovacao')
             ->where('estado_pagamento', 'pago')
             ->whereIn('status', [

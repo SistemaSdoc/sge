@@ -33,7 +33,7 @@ return new class extends Migration
             $table->uuid('instituicao_emissora_id')->nullable()->index();
 
             // Os tipos base estão em config/documentos.php — mantido aqui por compatibilidade
-            $table->enum('tipo_documento', ['declaracao', 'historico', 'certificado', 'declaracao_com_notas'])->default('declaracao');
+            $table->enum('tipo_documento', ['declaracao_sem_notas', 'historico', 'certificado', 'declaracao_com_notas'])->default('declaracao_sem_notas');
             $table->text('motivo');
             $table->text('observacoes')->nullable();
 

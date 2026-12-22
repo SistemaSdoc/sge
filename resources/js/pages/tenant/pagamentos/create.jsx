@@ -12,6 +12,7 @@ export default function Create({
   itemPagavelInicialId,
   solicitacaoDocumentoInicialId,
   voltarParaPedidosDocumento,
+  avisoEmolumentoPedido,
 }) {
   return (
     <>
@@ -28,6 +29,7 @@ export default function Create({
         itemPagavelInicialId={itemPagavelInicialId}
         solicitacaoDocumentoInicialId={solicitacaoDocumentoInicialId}
         voltarParaPedidosDocumento={voltarParaPedidosDocumento}
+        avisoEmolumentoPedido={avisoEmolumentoPedido}
       />
     </>
   );

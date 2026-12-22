@@ -52,10 +52,11 @@ import PedidoDialog from '@/components/solicitacoes-documentos/pedido-dialog';
 const POR_PAGINA = 10;
 
 const TIPOS_LABEL = {
-  declaracao: 'Declaração Escolar sem Notas',
+  declaracao_sem_notas: 'Declaração sem notas',
+  declaracao: 'Declaração sem notas (legado)',
   historico: 'Histórico Académico',
   certificado: 'Certificado de Habilitações',
-  declaracao_com_notas: 'Declaração Escolar com Notas',
+  declaracao_com_notas: 'Declaração com notas',
 };
 
 const getTipoLabel = (tipo) => TIPOS_LABEL[tipo] ?? tipo;
@@ -76,7 +77,7 @@ function EstadoBadge({ status }) {
 
 export default function SolicitacoesDocumentosPage() {
   const {
-    solicitacoes = [],
+    solicitacoes: solicitacoesProp,
     tipos = [],
     classes_disponiveis: classesDisponiveis = [],
     pode_certificado: podeCertificado = false,
@@ -89,6 +90,7 @@ export default function SolicitacoesDocumentosPage() {
     total_dividas_pendentes: totalDividasPendentes = 0,
     user = null,
   } = usePage().props;
+  const solicitacoes = Array.isArray(solicitacoesProp) ? solicitacoesProp : [];
 
   const page = usePage();
   const flashDivida =

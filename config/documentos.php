@@ -9,12 +9,12 @@ return [
     // dinâmicos (ex.: Certificado) consoante regras de elegibilidade.
     'types_base' => [
         [
-            'value' => 'declaracao',
-            'label' => 'Declaração Escolar sem Notas',
+            'value' => 'declaracao_sem_notas',
+            'label' => 'Declaração sem notas',
         ],
         [
             'value' => 'declaracao_com_notas',
-            'label' => 'Declaração Escolar com Notas',
+            'label' => 'Declaração com notas',
         ],
         [
             'value' => 'historico',

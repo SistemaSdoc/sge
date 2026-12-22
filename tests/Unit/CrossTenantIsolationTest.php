@@ -1642,7 +1642,13 @@ test('aluno de curso tutelado externo pode encaminhar documentos emitidos pela t
             ->where('solicitacao_origem_id', $declaracao->getKey())
             ->firstOrFail());
 
-        expect($pedidoTutoraDeclaracao->classe_id)->toBe($declaracao->classe_id)
+        $bloqueioTutela = $this->tenantTutor->run(function () use ($pedidoTutoraDeclaracao): ?string {
+            return app(ElegibilidadeDocumentoService::class)
+                ->bloqueioAprovacao($pedidoTutoraDeclaracao);
+        });
+
+        expect($bloqueioTutela)->not->toBe('Não é possível aprovar este pedido sem os dados académicos do aluno.')
+            ->and($pedidoTutoraDeclaracao->classe_id)->toBe($declaracao->classe_id)
             ->and($pedidoTutoraDeclaracao->tipo_documento)->toBe('declaracao_com_notas')
             ->and($pedidoTutoraDeclaracao->estado_pagamento)->toBe('pago')
             ->and($pedidoTutoraDeclaracao->status)->toBe(SolicitacaoDocumento::STATUS_PAGO)

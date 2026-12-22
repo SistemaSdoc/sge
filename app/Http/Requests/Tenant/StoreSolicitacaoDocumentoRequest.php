@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Tenant;
 
+use App\Enums\TipoDocumentoCodigo;
 use App\Models\Central\TipoDocumento;
 use App\Models\Tenant\AnoLectivo;
 use App\Models\Tenant\SolicitacaoDocumento;
@@ -52,7 +53,8 @@ class StoreSolicitacaoDocumentoRequest extends FormRequest
                 return;
             }
 
-            if ($tipo === 'declaracao_com_notas') {
+            if ($tipo === TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value) {
+                $elegibilidade = app(ElegibilidadeDocumentoService::class);
                 $classeId = $this->input('classe_id');
 
                 if (blank($classeId)) {
@@ -61,7 +63,7 @@ class StoreSolicitacaoDocumentoRequest extends FormRequest
                     return;
                 }
 
-                $elegibilidade = new ElegibilidadeDocumentoService;
+                $elegibilidade = app(ElegibilidadeDocumentoService::class);
                 $classesDisponiveis = $elegibilidade->classesDisponiveisParaDeclaracao($aluno);
                 $idsPermitidos = collect($classesDisponiveis)->pluck('id')->all();
 
@@ -70,8 +72,8 @@ class StoreSolicitacaoDocumentoRequest extends FormRequest
                 }
             }
 
-            if ($tipo === 'certificado') {
-                $elegibilidade = new ElegibilidadeDocumentoService;
+            if ($tipo === TipoDocumentoCodigo::CERTIFICADO->value) {
+                $elegibilidade = app(ElegibilidadeDocumentoService::class);
                 $motivoBloqueio = $elegibilidade->motivoBloqueioCertificado($aluno);
 
                 if ($motivoBloqueio !== null) {
@@ -99,7 +101,7 @@ class StoreSolicitacaoDocumentoRequest extends FormRequest
     {
         return $this->cachedTiposPermitidos ??= TipoDocumento::query()
             ->where('ativo', true)
-            ->whereIn('codigo', SolicitacaoDocumento::TIPOS_SUPORTADOS)
+            ->whereIn('codigo', SolicitacaoDocumento::tiposSuportados())
             ->pluck('codigo')
             ->all();
     }

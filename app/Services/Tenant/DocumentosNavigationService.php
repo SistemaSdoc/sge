@@ -2,7 +2,6 @@
 
 namespace App\Services\Tenant;
 
-use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\User;
 
 class DocumentosNavigationService
@@ -37,14 +36,7 @@ class DocumentosNavigationService
 
         // "Pedidos para emitir": a única página onde se emite a partir de um pedido.
         // Substitui "Solicitações da tutela" e "Emissão de pedidos".
-        if (
-            $user->instituicao?->tipo === 'instituto'
-            || (
-                $user->instituicao?->tipo === 'colegio'
-                && $user->hasPermissionTo('documentos.viewAny')
-                && $this->temTutelaPropria($user)
-            )
-        ) {
+        if ($user->instituicao?->tipo === 'instituto') {
             $links[] = [
                 'key' => 'emissao',
                 'label' => 'Pedidos para emitir',
@@ -53,7 +45,13 @@ class DocumentosNavigationService
         }
 
         // "Emissão directa": emitir sem que ninguém tenha pedido.
-        if ($user->instituicao_id !== null && $user->hasPermissionTo('documentos.viewAny')) {
+        $podeVerEmissaoDirecta = $user->instituicao?->tipo === 'instituto'
+            || (
+                $user->instituicao_id !== null
+                && $user->hasPermissionTo('documentos.viewAny')
+            );
+
+        if ($podeVerEmissaoDirecta) {
             $links[] = [
                 'key' => 'direct',
                 'label' => 'Emissão directa',
@@ -67,15 +65,4 @@ class DocumentosNavigationService
         );
     }
 
-    private function temTutelaPropria(User $user): bool
-    {
-        return $user->instituicao?->tipo === 'colegio'
-            && CursoTutelado::query()
-                ->where('tipo_tutela', 'propria')
-                ->whereHas(
-                    'instituicaoCurso',
-                    fn ($query) => $query->where('instituicao_id', $user->instituicao_id),
-                )
-                ->exists();
-    }
 }

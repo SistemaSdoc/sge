@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use Database\Seeders\Central\AnoLectivoSeeder;
+use Database\Seeders\Central\TipoDocumentoSeeder;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -12,6 +13,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             // AnoLectivoSeeder::class,
             // PAPÉIS E PERMISSÕES
+            TipoDocumentoSeeder::class,
             RoleSeeder::class,
             PermissionSeeder::class,
             RolePermissionSeeder::class,

@@ -1,4 +1,4 @@
-import { LayersIcon } from 'lucide-react';
+import { Download, LayersIcon, Printer } from 'lucide-react';
 
 import { EmptyState } from '@/components/empty-state';
 import { TableSearch } from '@/components/table-search';
@@ -151,15 +151,24 @@ export function ColegioSolicitacoesTable({
                         Ver detalhes
                       </Button>
                       {pedido.pode_imprimir && pedido.pdf_url && (
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          className="text-[10px]"
-                          onClick={() => onAbrirImpressao(pedido)}
-                        >
-                          Imprimir
-                        </Button>
+                        <>
+                          <Button asChild size="xs" variant="outline" className="text-[10px]">
+                            <a href={pedido.pdf_url} download>
+                              <Download className="size-3" />
+                              PDF
+                            </a>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            className="text-[10px]"
+                            onClick={() => onAbrirImpressao(pedido)}
+                          >
+                            <Printer className="size-3" />
+                            Imprimir
+                          </Button>
+                        </>
                       )}
                       {accoes.slice(0, 2).map((accao) => (
                         <BotaoAccao key={accao.chave} accao={accao} />

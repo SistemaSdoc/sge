@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenant;
 
+use App\Enums\TipoDocumentoCodigo;
 use App\Enums\TutelaStatus;
 use App\Models\Central\Tenant;
 use App\Models\Tenant\Aluno;
@@ -12,10 +13,13 @@ use App\Models\Tenant\SolicitacaoDocumento;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
+use App\Services\Tenant\Tutela\TutelaPropriaService;
 use Illuminate\Support\Collection;
 
 class ElegibilidadeDocumentoService
 {
+    public function __construct(private readonly TutelaPropriaService $tutelaPropria) {}
+
     /**
      * Devolve apenas as classes já concluídas que podem ser solicitadas
      * como declaração, excluindo a classe atual e as classes futuras.
@@ -75,7 +79,27 @@ class ElegibilidadeDocumentoService
 
     public function bloqueioAprovacao(SolicitacaoDocumento $solicitacao): ?string
     {
-        if (! in_array($solicitacao->tipo_documento, SolicitacaoDocumento::TIPOS_EMITIDOS_PELA_TUTELA, true)) {
+        if ($solicitacao->eEspelhoNaTutela()) {
+            $tenantOrigem = Tenant::query()->find($solicitacao->tenant_origem_id);
+
+            if (! $tenantOrigem) {
+                return 'Não foi possível localizar o colégio que originou este pedido.';
+            }
+
+            return $tenantOrigem->runSafely(function () use ($solicitacao): ?string {
+                $pedidoOriginal = SolicitacaoDocumento::query()
+                    ->whereKey($solicitacao->solicitacao_origem_id)
+                    ->first();
+
+                if (! $pedidoOriginal) {
+                    return 'Não foi possível localizar o pedido original no colégio.';
+                }
+
+                return $this->bloqueioAprovacao($pedidoOriginal);
+            });
+        }
+
+        if (! in_array($solicitacao->tipo_documento, SolicitacaoDocumento::tiposEmitidosPelaTutela(), true)) {
             return null;
         }
 
@@ -88,7 +112,7 @@ class ElegibilidadeDocumentoService
             return 'Não é possível aprovar este pedido sem os dados académicos do aluno.';
         }
 
-        if ($solicitacao->tipo_documento === 'declaracao_com_notas') {
+        if ($solicitacao->tipo_documento === TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value) {
             if (
                 blank($solicitacao->classe_id)
                 || ! $this->alunoTemTurmaNaClasse($solicitacao->aluno, (string) $solicitacao->classe_id)
@@ -99,11 +123,15 @@ class ElegibilidadeDocumentoService
             return null;
         }
 
-        if (! $solicitacao->turma) {
+        $turma = $solicitacao->turma
+            ?? $solicitacao->aluno->turmaActual()->first()
+            ?? $solicitacao->aluno->turmas()->orderByDesc('created_at')->first();
+
+        if (! $turma) {
             return 'Não é possível aprovar o certificado: o pedido não tem turma associada para validar as notas.';
         }
 
-        $classe = $solicitacao->turma->cursoClasseTurno?->cursoClasse?->classe;
+        $classe = $turma->cursoClasseTurno?->cursoClasse?->classe;
 
         if (! $classe?->emite_certificado) {
             return 'Não é possível aprovar o certificado: a turma do aluno não está configurada para emitir certificados.';
@@ -160,7 +188,7 @@ class ElegibilidadeDocumentoService
      *
      * @return array{tenant_tutor_id: ?string, curso_tutelado_shared_id: ?string, instituicao_tutora_id: string, tutela_externa: bool}|null
      */
-    public function contextoCertificado(Aluno $aluno, string $tipoDocumento = 'certificado'): ?array
+    public function contextoCertificado(Aluno $aluno, string $tipoDocumento = TipoDocumentoCodigo::CERTIFICADO->value): ?array
     {
         $cursoTutelado = $this->obterCursoTutelado($aluno);
 
@@ -171,7 +199,7 @@ class ElegibilidadeDocumentoService
         $classes = $this->obterClassesDoCurso($cursoTutelado);
 
         $classeAtual = $this->obterClasseAtual($aluno);
-        $exigeClasseFinal = $tipoDocumento === 'certificado';
+        $exigeClasseFinal = $tipoDocumento === TipoDocumentoCodigo::CERTIFICADO->value;
 
         if (! $classeAtual) {
             return null;
@@ -273,6 +301,18 @@ class ElegibilidadeDocumentoService
         });
 
         return $destino;
+    }
+
+    public function cursoTemTutelaPropria(Aluno $aluno): bool
+    {
+        return $this->tutelaPropria->cursoTemTutelaPropria(
+            $this->obterCursoTutelado($aluno),
+        );
+    }
+
+    public function solicitacaoTemCursoComTutelaPropria(SolicitacaoDocumento $solicitacao): bool
+    {
+        return $this->tutelaPropria->solicitacaoTemTutelaPropria($solicitacao);
     }
 
     protected function obterCursoTutelado(Aluno $aluno): ?CursoTutelado

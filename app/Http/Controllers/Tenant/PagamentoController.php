@@ -291,13 +291,27 @@ class PagamentoController extends Controller
         });
 
         $itemPagavelInicialId = null;
+        $avisoEmolumentoPedido = null;
         if ($aluno && $request->filled('solicitacao_documento_id')) {
-            $itemPagavelInicialId = $itensPagaveis
-                ->first(fn (ItemPagavel $item) => $item->tipo === 'documento'
-                    && $item->consultaSolicitacaoDocumentoPendente($aluno->id, $instituicaoId)
-                        ->whereKey($request->query('solicitacao_documento_id'))
-                        ->exists())
-                ?->id;
+            $solicitacaoPedido = SolicitacaoDocumento::query()
+                ->whereKey($request->query('solicitacao_documento_id'))
+                ->where('aluno_id', $aluno->id)
+                ->where('instituicao_origem_id', $instituicaoId)
+                ->first();
+
+            if ($solicitacaoPedido) {
+                $itemPagavelInicial = $itensPagaveis
+                    ->first(fn (ItemPagavel $item) => $item->tipo === 'documento'
+                        && $item->consultaSolicitacaoDocumentoPendente($aluno->id, $instituicaoId)
+                            ->whereKey($solicitacaoPedido->id)
+                            ->exists());
+
+                $itemPagavelInicialId = $itemPagavelInicial?->id;
+
+                if (! $itemPagavelInicial) {
+                    $avisoEmolumentoPedido = 'Não existe emolumento cadastrado para '.$solicitacaoPedido->tipoLabel.'. Cadastre o emolumento correspondente antes de registar o pagamento.';
+                }
+            }
         }
 
         Log::info('PagamentoController@create - total de itens retornados', [
@@ -346,6 +360,7 @@ class PagamentoController extends Controller
         return Inertia::render('tenant/pagamentos/create', [
             'alunos' => $alunos,
             'itensPagaveis' => $itensPagaveis,
+            'avisoEmolumentoPedido' => $avisoEmolumentoPedido,
             'paidRecord' => $paidRecord,
             'pendenciasComMulta' => $pendenciasComMulta,
             'pendenciasAluno' => $pendencias,

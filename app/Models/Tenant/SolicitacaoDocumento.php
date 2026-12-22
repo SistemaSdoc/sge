@@ -2,6 +2,7 @@
 
 namespace App\Models\Tenant;
 
+use App\Enums\TipoDocumentoCodigo;
 use App\Jobs\Tenant\SolicitacaoDocumento\SincronizarEstadoCertificado;
 use App\Jobs\Tenant\SolicitacaoDocumento\SincronizarEstadoCertificadoNaTutela;
 use App\Models\Central\CursoTuteladoShared;
@@ -34,9 +35,15 @@ class SolicitacaoDocumento extends Model
 
     public const STATUS_ENTREGUE = 'entregue';
 
-    public const TIPOS_SUPORTADOS = ['declaracao', 'historico', 'certificado', 'declaracao_com_notas'];
+    public static function tiposSuportados(): array
+    {
+        return TipoDocumentoCodigo::suportados();
+    }
 
-    public const TIPOS_EMITIDOS_PELA_TUTELA = ['certificado', 'declaracao_com_notas'];
+    public static function tiposEmitidosPelaTutela(): array
+    {
+        return TipoDocumentoCodigo::emitidosPelaTutela();
+    }
 
     protected $table = 'solicitacoes_documentos';
 
@@ -263,7 +270,7 @@ class SolicitacaoDocumento extends Model
 
     public function emitidoPelaTutela(): bool
     {
-        return in_array($this->tipo_documento, self::TIPOS_EMITIDOS_PELA_TUTELA, true);
+        return in_array($this->tipo_documento, self::tiposEmitidosPelaTutela(), true);
     }
 
     public function pagamentoConfirmado(): bool
@@ -521,11 +528,21 @@ class SolicitacaoDocumento extends Model
         $this->sincronizarEstadoComTenantTutora();
 
         $this->notificarStatus(
-            'Certificado disponível para levantamento',
-            'O teu certificado já está disponível para levantamento no colégio.',
+            $this->tituloDocumentoDisponivel(),
+            $this->mensagemDocumentoDisponivel(),
             'aluno',
             route('tenant.dashboard.solicitacoes-documentos.index')
         );
+    }
+
+    private function tituloDocumentoDisponivel(): string
+    {
+        return mb_ucfirst(mb_strtolower((string) $this->tipoLabel)).' disponível para levantamento';
+    }
+
+    private function mensagemDocumentoDisponivel(): string
+    {
+        return 'O teu '.mb_strtolower((string) $this->tipoLabel).' já está disponível para levantamento no colégio.';
     }
 
     /**
@@ -748,9 +765,9 @@ class SolicitacaoDocumento extends Model
 
         // Fallback antigo
         return match ($this->tipo_documento) {
-            'declaracao' => 'Declaração',
+            TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value => 'Declaração sem notas',
             'historico' => 'Histórico',
-            'declaracao_com_notas' => 'Declaração com notas',
+            TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value => 'Declaração com notas',
             default => ucfirst((string) $this->tipo_documento),
         };
     }

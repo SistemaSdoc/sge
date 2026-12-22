@@ -143,7 +143,7 @@ it('calculates the responsible institution for the remaining workflow', function
     $pedidoLocal = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $instituto->id,
         'instituicao_tutora_id' => $instituto->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Necessário para matrícula',
         'status' => 'pendente',
     ]);
@@ -151,7 +151,7 @@ it('calculates the responsible institution for the remaining workflow', function
     $pedidoColégio = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $colegio->id,
         'instituicao_tutora_id' => $instituto->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Necessário para matrícula',
         'status' => 'pendente',
     ]);
@@ -180,7 +180,7 @@ it('includes pending document requests in dashboard actions', function () {
     SolicitacaoDocumento::create([
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Necessário para matrícula',
         'status' => 'pendente',
     ]);
@@ -196,7 +196,7 @@ it('includes pending document requests in dashboard actions', function () {
     SolicitacaoDocumento::create([
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Necessário para matrícula',
         'status' => 'entregue',
     ]);
@@ -374,7 +374,7 @@ it('emits an approved document and stores a generated pdf', function () {
         'instituicao_tutora_id' => $tutora->id,
         'instituicao_aprovadora_id' => $tutora->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Necessário para matrícula',
         'observacoes' => 'Pedido de teste',
         'status' => 'aprovado',
@@ -414,7 +414,7 @@ it('does not emit documents approved only by the origin institution', function (
         'instituicao_tutora_id' => $tutora->id,
         'instituicao_aprovadora_id' => $colegio->id,
         'instituicao_emissora_id' => $colegio->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Necessário para matrícula',
         'observacoes' => 'Pedido de teste',
         'status' => 'aprovado',
@@ -494,7 +494,7 @@ it('allows a college without tutelage to issue a declaration without grades', fu
         'instituicao_tutora_id' => $colegio->id,
         'instituicao_aprovadora_id' => $colegio->id,
         'instituicao_emissora_id' => $colegio->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Comprovativo de matrícula',
         'status' => 'aprovado',
         'data_aprovacao' => now(),
@@ -527,7 +527,7 @@ it('emits multiple selected requests through the same per-request emission flow'
             'instituicao_tutora_id' => $instituto->id,
             'instituicao_aprovadora_id' => $instituto->id,
             'instituicao_emissora_id' => $instituto->id,
-            'tipo_documento' => 'declaracao',
+            'tipo_documento' => 'declaracao_sem_notas',
             'motivo' => $motivo,
             'status' => 'aprovado',
             'data_aprovacao' => now(),
@@ -656,7 +656,7 @@ it('routes document requests to the course tutora institution', function () {
     $this->actingAs($user);
 
     $request = StoreSolicitacaoDocumentoRequest::create('/dashboard/solicitacoes-documentos', 'POST', [
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Necessário para matrícula',
         'observacoes' => 'Pedido automático de teste',
     ]);
@@ -675,7 +675,7 @@ it('routes document requests to the course tutora institution', function () {
         'instituicao_tutora_id' => $tutoraInstitution->id,
         'instituicao_aprovadora_id' => $tutoraInstitution->id,
         'instituicao_emissora_id' => $originInstitution->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'status' => 'pendente',
     ]);
 
@@ -774,7 +774,7 @@ it('separates local and tutored requests on tutela page', function () {
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_aprovadora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Pedido local',
         'status' => 'pendente',
         'numero_processo' => '00003/2026',
@@ -1499,7 +1499,7 @@ it('does not forward certificates without an active shared tutor', function () {
         'instituicao_origem_id' => $colegio->id,
         'instituicao_tutora_id' => $instituto->id,
         'instituicao_emissora_id' => $colegio->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Declaração pendente',
         'status' => 'pendente',
     ]);
@@ -1590,7 +1590,7 @@ it('requires payment before the college can approve a document request', functio
         'instituicao_origem_id' => $colegio->id,
         'instituicao_tutora_id' => $colegio->id,
         'instituicao_emissora_id' => $colegio->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Declaração para matrícula',
         'status' => 'pendente',
         'estado_pagamento' => 'pendente',
@@ -1622,7 +1622,7 @@ it('allows the college to approve a document request after payment is confirmed'
         'instituicao_origem_id' => $colegio->id,
         'instituicao_tutora_id' => $colegio->id,
         'instituicao_emissora_id' => $colegio->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Declaração para matrícula',
         'status' => 'pago',
         'estado_pagamento' => 'pago',

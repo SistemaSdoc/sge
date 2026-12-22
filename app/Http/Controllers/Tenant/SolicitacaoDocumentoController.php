@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Enums\TipoDocumentoCodigo;
 use App\Actions\Tenant\SolicitacaoDocumento\EmitirSolicitacaoDocumento;
 use App\Actions\Tenant\SolicitacaoDocumento\EncaminharCertificadosParaTutela;
 use App\Actions\Tenant\SolicitacaoDocumento\SolicitarCertificadoTutela;
@@ -43,6 +44,7 @@ class SolicitacaoDocumentoController extends Controller
     public function __construct(
         private readonly DocumentosNavigationService $documentosNavigation,
         private readonly VerificadorPropinaService $verificadorPropina,
+        private readonly ElegibilidadeDocumentoService $elegibilidade,
     ) {}
 
     // =======================================================================
@@ -61,7 +63,7 @@ class SolicitacaoDocumentoController extends Controller
             'ano_lectivo' => $anoLectivoAtual,
         ] = $this->contextoAcademico($aluno);
 
-        $elegibilidade = new ElegibilidadeDocumentoService;
+        $elegibilidade = $this->elegibilidade;
         $bloqueioCertificado = $aluno
             ? $elegibilidade->motivoBloqueioCertificado($aluno)
             : 'Não foi possível identificar os dados académicos do aluno.';
@@ -69,8 +71,8 @@ class SolicitacaoDocumentoController extends Controller
 
         $tipos = TipoDocumento::query()
             ->where('ativo', true)
-            ->whereIn('codigo', SolicitacaoDocumento::TIPOS_SUPORTADOS)
-            ->when(! $podeCertificado, fn (Builder $query) => $query->where('codigo', '!=', 'certificado'))
+            ->whereIn('codigo', SolicitacaoDocumento::tiposSuportados())
+            ->when(! $podeCertificado, fn (Builder $query) => $query->where('codigo', '!=', TipoDocumentoCodigo::CERTIFICADO->value))
             ->orderBy('nome')
             ->get(['codigo', 'nome', 'categoria'])
             ->map(fn ($tipo): array => [
@@ -113,11 +115,11 @@ class SolicitacaoDocumentoController extends Controller
         }
 
         if ($bloqueioCertificado) {
-            $bloqueiosTipo['certificado'] = ['mensagem' => $bloqueioCertificado];
+            $bloqueiosTipo[TipoDocumentoCodigo::CERTIFICADO->value] = ['mensagem' => $bloqueioCertificado];
         }
 
         if ($classesDisponiveis === []) {
-            $bloqueiosTipo['declaracao_com_notas'] = [
+            $bloqueiosTipo[TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value] = [
                 'mensagem' => 'Não há uma turma do aluno numa classe concluída disponível para emitir a declaração com notas.',
             ];
         }
@@ -165,16 +167,16 @@ class SolicitacaoDocumentoController extends Controller
 
         $emitidoPelaTutela = in_array(
             $validated['tipo_documento'],
-            SolicitacaoDocumento::TIPOS_EMITIDOS_PELA_TUTELA,
+            SolicitacaoDocumento::tiposEmitidosPelaTutela(),
             true,
         );
         $contextoTutela = $emitidoPelaTutela
-            ? (new ElegibilidadeDocumentoService)->contextoCertificado($aluno, $validated['tipo_documento'])
+            ? $this->elegibilidade->contextoCertificado($aluno, $validated['tipo_documento'])
             : null;
 
         $validated['curso_id'] = $cursoAtual?->id;
         $validated['turma_id'] = $turmaAtual?->id;
-        $validated['classe_id'] = $validated['tipo_documento'] === 'declaracao_com_notas'
+        $validated['classe_id'] = $validated['tipo_documento'] === TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value
             ? $validated['classe_id']
             : $classeAtual?->id;
         $validated['ano_lectivo_id'] = $anoLectivoAtual?->id;
@@ -538,6 +540,16 @@ class SolicitacaoDocumentoController extends Controller
         $this->resolverCursoTuteladoLegado($solicitacoes);
 
         $solicitacoes = $solicitacoes
+            ->when(
+                $user?->instituicao?->tipo === 'colegio',
+                fn (EloquentCollection $colecao): EloquentCollection => $colecao->filter(function (SolicitacaoDocumento $solicitacao): bool {
+                    if ($solicitacao->tipo_documento !== TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value) {
+                        return true;
+                    }
+
+                    return $this->elegibilidade->solicitacaoTemCursoComTutelaPropria($solicitacao);
+                }),
+            )
             ->map(fn (SolicitacaoDocumento $solicitacao) => $this->mapearParaEmissao($solicitacao));
 
         $opcoesTutela = $this->opcoesTutelaParaFiltro();
@@ -674,7 +686,7 @@ class SolicitacaoDocumentoController extends Controller
                 ]);
             }
 
-            $bloqueio = (new ElegibilidadeDocumentoService)->bloqueioAprovacao($solicitacao);
+            $bloqueio = $this->elegibilidade->bloqueioAprovacao($solicitacao);
 
             if ($bloqueio) {
                 throw ValidationException::withMessages(['decisao' => $bloqueio]);
@@ -893,8 +905,19 @@ class SolicitacaoDocumentoController extends Controller
                 && $instituicaoId === $solicitacao->instituicao_tutora_id
                 && $solicitacao->emitidoPelaTutela(),
             default => $instituicaoId !== null
-                && $instituicaoId === $solicitacao->instituicao_emissora_id
-                && $solicitacao->tipo_documento === 'declaracao',
+                && (
+                    $instituicaoId === $solicitacao->instituicao_emissora_id
+                    || (
+                        $solicitacao->instituicao_emissora_id === null
+                        && $instituicaoId === $solicitacao->instituicao_origem_id
+                        && $instituicaoId === $solicitacao->instituicao_tutora_id
+                    )
+                )
+                && in_array($solicitacao->tipo_documento, [
+                    TipoDocumentoCodigo::CERTIFICADO->value,
+                    TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value,
+                    TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value,
+                ], true),
         };
     }
 
@@ -907,7 +930,6 @@ class SolicitacaoDocumentoController extends Controller
             'ids.*' => ['required', 'uuid', 'distinct'],
         ])['ids'];
 
-        $this->garantirAcessoEmissao($this->tenantUser());
         set_time_limit(300);
 
         $solicitacoes = SolicitacaoDocumento::query()
@@ -938,7 +960,7 @@ class SolicitacaoDocumentoController extends Controller
                     file_put_contents($caminho, $emitirSolicitacao->gerarPdf($solicitacao));
                     $ficheiros[] = $caminho;
                 } catch (\Throwable $e) {
-                    $mensagem = $e instanceof \Illuminate\Validation\ValidationException
+                    $mensagem = $e instanceof ValidationException
                         ? collect($e->errors())->flatten()->implode(' ')
                         : 'Não foi possível gerar o PDF deste documento.';
 
@@ -1285,14 +1307,8 @@ class SolicitacaoDocumentoController extends Controller
             return;
         }
 
-        $temTutelaPropria = $user?->instituicao?->tipo === 'colegio'
-            && CursoTutelado::query()
-                ->where('tipo_tutela', 'propria')
-                ->whereHas(
-                    'instituicaoCurso',
-                    fn (Builder $query) => $query->where('instituicao_id', $user->instituicao_id)
-                )
-                ->exists();
+        $temTutelaPropria = app(\App\Services\Tenant\Tutela\TutelaPropriaService::class)
+            ->instituicaoTemTutelaPropria($user);
 
         abort_unless(
             $temTutelaPropria,
@@ -1309,7 +1325,10 @@ class SolicitacaoDocumentoController extends Controller
     {
         $emCurso = $aluno->solicitacoesDocumentos()
             ->where('tipo_documento', $tipoDocumento)
-            ->whereNotIn('status', ['entregue', 'rejeitado'])
+            ->where(function (Builder $query): void {
+                $query->whereNull('data_levantamento')
+                    ->whereNotIn('status', ['entregue', 'rejeitado']);
+            })
             ->exists();
 
         if ($emCurso) {
@@ -1469,6 +1488,7 @@ class SolicitacaoDocumentoController extends Controller
             'created_at_iso' => $solicitacao->created_at?->toIso8601String(),
             'data_pedido' => $solicitacao->created_at?->toDateString(),
             'fluxo_status' => $solicitacao->fluxo_status,
+            'pendencia' => $this->elegibilidade->bloqueioAprovacao($solicitacao),
         ];
     }
 
@@ -1488,8 +1508,9 @@ class SolicitacaoDocumentoController extends Controller
             ])
             ->where(function (Builder $query) use ($instituicaoId): void {
                 $query->where('instituicao_emissora_id', $instituicaoId)
+                    ->orWhere('instituicao_origem_id', $instituicaoId)
                     ->orWhere(function (Builder $query) use ($instituicaoId): void {
-                        $query->whereIn('tipo_documento', SolicitacaoDocumento::TIPOS_EMITIDOS_PELA_TUTELA)
+                        $query->whereIn('tipo_documento', SolicitacaoDocumento::tiposEmitidosPelaTutela())
                             ->where('instituicao_tutora_id', $instituicaoId);
                     });
             });

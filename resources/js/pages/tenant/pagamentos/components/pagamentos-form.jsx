@@ -1,6 +1,8 @@
 import { router, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   Combobox,
   ComboboxContent,
@@ -53,6 +55,10 @@ function agruparPendencias(pendencias) {
       grupo.meses.push(Number(pendencia.mes));
     }
 
+    grupo.nome = grupo.nome ?? pendencia.nome;
+    grupo.frequencia = grupo.frequencia ?? pendencia.frequencia;
+    grupo.valor_base = grupo.valor_base ?? pendencia.valor_base;
+
     grupos.set(chave, grupo);
   });
 
@@ -89,6 +95,7 @@ export function PagamentosForm({
   itemPagavelInicialId,
   solicitacaoDocumentoInicialId,
   voltarParaPedidosDocumento = false,
+  avisoEmolumentoPedido,
 }) {
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
@@ -286,14 +293,48 @@ export function PagamentosForm({
 
   const hasErrors = Object.keys(errors).length > 0;
   const dividasAgrupadas = agruparPendencias(pendenciasAluno);
-  const itensExibidos = temDividasPendentes
+  const itensExibidos = solicitacaoDocumentoInicialId
+    ? [
+        ...temDividasPendentes
+          ? dividasAgrupadas
+              .map((divida) => ({
+                ...divida,
+                item:
+                  itensPagaveis.find(
+                    (item) => item.id === divida.item_pagavel_id,
+                  ) ?? {
+                    id: divida.item_pagavel_id,
+                    nome: divida.nome ?? 'Propina',
+                    frequencia: divida.frequencia ?? 'mensal',
+                    tipo: 'financeiro',
+                    valor: divida.valor_base ?? 0,
+                  },
+              }))
+              .filter((divida) => divida.item)
+          : [],
+        ...itensPagaveis
+          .filter(
+            (item) =>
+              item.id === itemPagavelInicialId &&
+              item.tem_solicitacao_documento_pendente,
+          )
+          .map((item) => ({ item, ano: currentYear, meses: [] })),
+      ]
+    : temDividasPendentes
     ? [
         ...dividasAgrupadas
           .map((divida) => ({
             ...divida,
-            item: itensPagaveis.find(
-              (item) => item.id === divida.item_pagavel_id,
-            ),
+            item:
+              itensPagaveis.find(
+                (item) => item.id === divida.item_pagavel_id,
+              ) ?? {
+                id: divida.item_pagavel_id,
+                nome: divida.nome ?? 'Propina',
+                frequencia: divida.frequencia ?? 'mensal',
+                tipo: 'financeiro',
+                valor: divida.valor_base ?? 0,
+              },
           }))
           .filter((divida) => divida.item),
         ...itensPagaveis
@@ -326,6 +367,14 @@ export function PagamentosForm({
           Selecione o aluno, escolha os itens a pagar e confirme o pagamento.
         </p>
       </header>
+
+      {avisoEmolumentoPedido && (
+        <Alert variant="warning">
+          <AlertCircle />
+          <AlertTitle>Emolumento não cadastrado</AlertTitle>
+          <AlertDescription>{avisoEmolumentoPedido}</AlertDescription>
+        </Alert>
+      )}
 
       {hasErrors && (
         <div
@@ -427,6 +476,11 @@ export function PagamentosForm({
               Selecione primeiro um aluno para ativar os itens.
             </p>
           )}
+          {solicitacaoDocumentoInicialId && itensExibidos.length === 0 && (
+            <p className="text-xs text-muted-foreground">
+              Nenhum emolumento deste pedido disponível.
+            </p>
+          )}
           {itensExibidos.map(({ item, ano, meses }) => {
             const entry = data.itens.find(
               (e) =>
@@ -463,7 +517,7 @@ export function PagamentosForm({
           <CartSummary
             student={aluno}
             entries={data.itens}
-            feeItems={itensPagaveis}
+            feeItems={solicitacaoDocumentoInicialId ? itensExibidos.map(({ item }) => item) : itensPagaveis}
             processing={processing}
             temDividasPendentes={temDividasPendentes}
             onRemove={handleRemove}

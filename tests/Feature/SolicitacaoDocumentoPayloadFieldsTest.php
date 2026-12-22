@@ -16,6 +16,7 @@ use App\Services\Tenant\CertificadosEmissaoService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -120,7 +121,7 @@ it('student listing contains only student-facing status fields', function () {
         'aluno_id' => $aluno->id,
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Teste payload',
         'status' => 'pendente',
     ]);
@@ -308,7 +309,7 @@ it('shows a readable message when PDF generation fails', function () {
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Declaração sem notas',
         'numero_processo' => '002/2026',
         'status' => 'pronto',
@@ -319,7 +320,7 @@ it('shows a readable message when PDF generation fails', function () {
     $gerador->shouldReceive('gerarPdf')
         ->once()
         ->withArgs(fn (SolicitacaoDocumento $pedido): bool => $pedido->is($solicitacao))
-        ->andThrow(\Illuminate\Validation\ValidationException::withMessages([
+        ->andThrow(ValidationException::withMessages([
             'documento' => 'Faltam dados académicos para gerar a declaração.',
         ]));
     $this->app->instance(EmitirSolicitacaoDocumento::class, $gerador);
@@ -347,7 +348,7 @@ it('shows the student name instead of the request id when batch printing fails',
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Declaração sem notas',
         'aluno_nome_snapshot' => 'Maria Exemplo',
         'status' => 'pronto',
@@ -358,7 +359,7 @@ it('shows the student name instead of the request id when batch printing fails',
     $gerador->shouldReceive('gerarPdf')
         ->once()
         ->withArgs(fn (SolicitacaoDocumento $pedido): bool => $pedido->is($solicitacao))
-        ->andThrow(\Illuminate\Validation\ValidationException::withMessages([
+        ->andThrow(ValidationException::withMessages([
             'documento' => 'Todas as notas finais devem estar lançadas antes de emitir o certificado.',
         ]));
     $this->app->instance(EmitirSolicitacaoDocumento::class, $gerador);
@@ -408,6 +409,118 @@ it('emits a tutored certificate without requiring a manual registry number', fun
         ->assertRedirect();
 });
 
+it('allows an institute to download an issued legacy internal declaration without an emitter id', function () {
+    $instituicao = Instituicao::create([
+        'nome' => 'Instituto Interno',
+        'sigla' => 'II',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $instituicao->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_emissora_id' => null,
+        'tipo_documento' => 'declaracao_sem_notas',
+        'motivo' => 'Declaração interna sem notas',
+        'numero_processo' => '003/2026',
+        'status' => 'pronto',
+        'data_emissao' => now(),
+    ]);
+
+    $gerador = Mockery::mock(EmitirSolicitacaoDocumento::class);
+    $gerador->shouldReceive('gerarPdf')
+        ->once()
+        ->withArgs(fn (SolicitacaoDocumento $pedido): bool => $pedido->is($solicitacao))
+        ->andReturn('%PDF-1.7 declaração interna');
+    $this->app->instance(EmitirSolicitacaoDocumento::class, $gerador);
+
+    $this->actingAs($user, 'tenant')
+        ->get(route('tenant.dashboard.solicitacoes-documentos.pdf', $solicitacao))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+});
+
+it('allows an institute to download an issued internal declaration with notes', function () {
+    $instituicao = Instituicao::create([
+        'nome' => 'Instituto Declaração',
+        'sigla' => 'ID',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $instituicao->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_emissora_id' => $instituicao->id,
+        'tipo_documento' => 'declaracao_com_notas',
+        'motivo' => 'Declaração interna com notas',
+        'numero_processo' => '004/2026',
+        'status' => 'pronto',
+        'data_emissao' => now(),
+    ]);
+
+    $gerador = Mockery::mock(EmitirSolicitacaoDocumento::class);
+    $gerador->shouldReceive('gerarPdf')
+        ->once()
+        ->withArgs(fn (SolicitacaoDocumento $pedido): bool => $pedido->is($solicitacao))
+        ->andReturn('%PDF-1.7 declaração com notas');
+    $this->app->instance(EmitirSolicitacaoDocumento::class, $gerador);
+
+    $this->actingAs($user, 'tenant')
+        ->get(route('tenant.dashboard.solicitacoes-documentos.pdf', $solicitacao))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    $this->get('/dashboard/solicitacoes-documentos/emissao')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/solicitacoes-documentos/emissao/index')
+            ->where('solicitacoes.0.id', $solicitacao->id)
+            ->where('solicitacoes.0.pode_imprimir', true)
+            ->where('solicitacoes.0.pdf_url', route('tenant.dashboard.solicitacoes-documentos.pdf', $solicitacao))
+        );
+});
+
+it('allows an institute to print and download an internally emitted certificate', function () {
+    $instituicao = Instituicao::create([
+        'nome' => 'Instituto Certificado Interno',
+        'sigla' => 'ICI',
+        'tipo' => 'instituto',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $instituicao->id]);
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $instituicao->id,
+        'instituicao_tutora_id' => $instituicao->id,
+        'instituicao_emissora_id' => $instituicao->id,
+        'tipo_documento' => 'certificado',
+        'motivo' => 'Certificado interno',
+        'numero_processo' => '005/2026',
+        'status' => 'pronto',
+        'data_emissao' => now(),
+    ]);
+
+    $this->actingAs($user, 'tenant')
+        ->get('/dashboard/solicitacoes-documentos/emissao')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/solicitacoes-documentos/emissao/index')
+            ->where('solicitacoes.0.id', $solicitacao->id)
+            ->where('solicitacoes.0.pode_imprimir', true)
+            ->where('solicitacoes.0.pdf_url', route('tenant.dashboard.solicitacoes-documentos.pdf', $solicitacao))
+        );
+});
+
 it('does not allow another institution to download an issued PDF', function () {
     $instituicaoEmissora = Instituicao::create([
         'nome' => 'Instituto Emissor',
@@ -443,6 +556,39 @@ it('does not allow another institution to download an issued PDF', function () {
 
     $this->get('/dashboard/solicitacoes-documentos/'.$solicitacao->id.'/pdf')
         ->assertNotFound();
+});
+
+it('allows a college to print a locally emitted declaration with notes', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio Declarações',
+        'sigla' => 'CD',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $user = User::factory()->create(['instituicao_id' => $colegio->id]);
+    $user->assignRole(Role::findOrCreate('Director', 'tenant'));
+
+    $solicitacao = SolicitacaoDocumento::create([
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $colegio->id,
+        'instituicao_emissora_id' => $colegio->id,
+        'tipo_documento' => 'declaracao_com_notas',
+        'motivo' => 'Declaração local com notas',
+        'status' => 'pronto',
+        'data_emissao' => now(),
+    ]);
+
+    $this->actingAs($user, 'tenant')
+        ->get('/dashboard/solicitacoes-documentos/colegio')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('tenant/solicitacoes-documentos/colegio/index')
+            ->where('solicitacoes.0.id', $solicitacao->id)
+            ->where('solicitacoes.0.tutela_externa', false)
+            ->where('solicitacoes.0.pode_imprimir', true)
+            ->where('solicitacoes.0.pdf_url', route('tenant.dashboard.solicitacoes-documentos.pdf', $solicitacao))
+        );
 });
 
 it('colegio listing includes fields and flags', function () {
@@ -559,7 +705,7 @@ it('treats legacy tutor deliveries as received by the college until student coll
     SolicitacaoDocumento::create([
         'instituicao_origem_id' => $colegio->id,
         'instituicao_tutora_id' => $colegio->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Declaração pendente',
         'status' => 'pendente',
         'created_at' => now()->subDay(),
@@ -610,7 +756,7 @@ it('treats legacy tutor deliveries as received by the college until student coll
     $pedidoLocal = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $colegio->id,
         'instituicao_emissora_id' => $colegio->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Documento emitido pelo colégio',
         'status' => 'pronto',
         'data_emissao' => now(),
@@ -637,7 +783,7 @@ it('filters institute history by the selected origin and includes lifted local r
     $pedidoProprio = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $instituto->id,
         'instituicao_emissora_id' => $instituto->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Pedido interno levantado',
         'status' => 'entregue',
         'data_levantamento' => now(),
@@ -645,7 +791,7 @@ it('filters institute history by the selected origin and includes lifted local r
     $pedidoProprioPendente = SolicitacaoDocumento::create([
         'instituicao_origem_id' => $instituto->id,
         'instituicao_emissora_id' => $instituto->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Pedido interno pendente',
         'status' => 'pendente',
     ]);
@@ -730,7 +876,7 @@ it('emissao listing exposes actions according to the request state', function ()
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Para emissão',
         'status' => 'pago',
         'estado_pagamento' => 'pago',
@@ -769,7 +915,7 @@ it('emissao index excludes approved requests that are not yet paid', function ()
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Aprovada sem pagamento',
         'status' => 'aprovado',
         'estado_pagamento' => 'pendente',
@@ -817,7 +963,7 @@ it('includes local institute requests awaiting decision or payment in the emissi
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Pedido local pendente',
         'status' => 'pendente',
         'created_at' => now()->subMinute(),
@@ -845,6 +991,7 @@ it('includes local institute requests awaiting decision or payment in the emissi
             ->where('solicitacoes.0.id', $pedidoAguardaDecisao->id)
             ->where('solicitacoes.0.origem', 'Instituto Pedidos')
             ->where('solicitacoes.0.can_decidir', true)
+            ->where('solicitacoes.0.pendencia', null)
             ->where('solicitacoes.1.id', $pedidoAguardaPagamento->id)
             ->where('solicitacoes.1.aluno_id', $aluno->id)
             ->where('solicitacoes.1.pagamento_pendente', true)
@@ -988,7 +1135,7 @@ it('resolves the tutelado course for legacy institute requests without the cours
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Pedido interno já levantado',
         'status' => 'entregue',
         'data_levantamento' => now(),
@@ -1030,7 +1177,7 @@ it('tutela listing includes tuteladas and keeps local requests in emission', fun
         'aluno_id' => null,
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Local',
         'status' => 'pendente',
     ]);
@@ -1047,7 +1194,7 @@ it('tutela listing includes tuteladas and keeps local requests in emission', fun
         'aluno_id' => null,
         'instituicao_origem_id' => $colegio->id,
         'instituicao_tutora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Tutelada',
         'status' => 'pendente',
         'data_encaminhamento' => now(),
@@ -1083,7 +1230,7 @@ it('allows deleting a delivered request only after delivery is recorded', functi
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Delete teste',
         'status' => 'entregue',
         'data_levantamento' => now(),
@@ -1117,7 +1264,7 @@ it('pendente request shows no payment/ready action flags', function () {
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Pendente teste',
         'status' => 'pendente',
     ]);
@@ -1134,7 +1281,7 @@ it('pendente request shows no payment/ready action flags', function () {
         'instituicao_origem_id' => $outraInstituicao->id,
         'instituicao_tutora_id' => $outraInstituicao->id,
         'instituicao_emissora_id' => $outraInstituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Pedido pendente de outra instituição',
         'status' => 'pendente',
     ]);
@@ -1171,7 +1318,7 @@ it('pending request where current institute user is responsible can be paid befo
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Pendente - responsável',
         'status' => 'pendente',
         'estado_pagamento' => 'pendente',
@@ -1210,7 +1357,7 @@ it('aprovado request where current user is NOT responsible -> can_marcar_pago fa
         'instituicao_origem_id' => $instituicao->id,
         'instituicao_tutora_id' => $instituicao->id,
         'instituicao_emissora_id' => $instituicao->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Aprovado - outro',
         'status' => 'aprovado',
         'estado_pagamento' => 'pendente',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Enums\TipoDocumentoCodigo;
 use App\Http\Controllers\Controller;
 use App\Models\Central\Tenant;
 use App\Models\Tenant\Aluno;
@@ -13,6 +14,7 @@ use App\Services\Tenant\CertificadosEmissaoService;
 use App\Services\Tenant\DocumentoEmitidoService;
 use App\Services\Tenant\DocumentoPdfService;
 use App\Services\Tenant\DocumentosNavigationService;
+use App\Services\Tenant\Tutela\TutelaPropriaService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,6 +33,7 @@ class DocumentosController extends Controller
         private readonly DocumentoEmitidoService $documentoEmitidoService,
         private readonly CertificadosEmissaoService $certificadosEmissaoService,
         private readonly DocumentosNavigationService $documentosNavigation,
+        private readonly TutelaPropriaService $tutelaPropria,
     ) {}
 
     // ── Listagem ──────────────────────────────────────────────────────────
@@ -106,7 +109,49 @@ class DocumentosController extends Controller
         $documentos = ItemPagavel::where('instituicao_id', $user->instituicao_id)
             ->where('tipo', 'documento')
             ->where('ativo', 1)
-            ->whereDoesntHave('documento', fn ($query) => $query->where('subtipo', 'certificado'))
+            ->whereDoesntHave('documento', fn ($query) => $query->where('subtipo', TipoDocumentoCodigo::CERTIFICADO->value))
+            ->when(
+                $user->instituicao?->tipo === 'colegio',
+                function (Builder $query) use ($user): void {
+                    $temTutelaPropria = $this->tutelaPropria
+                        ->instituicaoTemTutelaPropria($user);
+                    $idsCursosProprios = $this->tutelaPropria
+                        ->idsCursosPropriosDaInstituicao((string) $user->instituicao_id);
+
+                    if (! $temTutelaPropria) {
+                        $query->whereDoesntHave(
+                            'documento',
+                            fn (Builder $documentoQuery) => $documentoQuery
+                                ->where('subtipo', TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value),
+                        );
+
+                        return;
+                    }
+
+                    $query->where(function (Builder $tipoQuery) use ($idsCursosProprios): void {
+                        $tipoQuery->whereDoesntHave(
+                            'documento',
+                            fn (Builder $documentoQuery) => $documentoQuery
+                                ->where('subtipo', TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value),
+                        )->orWhere(function (Builder $declaracaoQuery) use ($idsCursosProprios): void {
+                            $declaracaoQuery
+                                ->whereHas(
+                                    'documento',
+                                    fn (Builder $documentoQuery) => $documentoQuery
+                                        ->where('subtipo', TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value),
+                                )
+                                ->where(function (Builder $cursoQuery) use ($idsCursosProprios): void {
+                                    $cursoQuery->whereNull('curso_classe_id')
+                                        ->orWhereHas(
+                                            'cursoClasse',
+                                            fn (Builder $cursoClasseQuery) => $cursoClasseQuery
+                                                ->whereIn('curso_tutelado_id', $idsCursosProprios),
+                                        );
+                                });
+                        });
+                    });
+                },
+            )
             ->with('documento')
             ->orderBy('created_at', 'desc')
             ->get(['id', 'nome', 'curso_classe_id', 'valor'])
@@ -159,11 +204,25 @@ class DocumentosController extends Controller
         $alunos = Aluno::query()
             ->where('instituicao_id', $user->instituicao_id)
             ->when(
-                $subtipo === 'certificado',
+                $subtipo === TipoDocumentoCodigo::CERTIFICADO->value,
                 fn ($query) => $query->whereHas(
                     'turmaActual.cursoClasseTurno.cursoClasse.classe',
                     fn ($classeQuery) => $classeQuery->where('nome', 'like', '13%')
                 )
+            )
+            ->when(
+                $subtipo === TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value
+                && $user->instituicao?->tipo === 'colegio',
+                function ($query) use ($user): void {
+                    $idsCursosProprios = $this->tutelaPropria
+                        ->idsCursosPropriosDaInstituicao((string) $user->instituicao_id);
+
+                    $query->whereHas(
+                        'turmaActual.cursoClasseTurno.cursoClasse',
+                        fn ($cursoQuery) => $cursoQuery
+                            ->whereIn('curso_tutelado_id', $idsCursosProprios),
+                    );
+                },
             )
             ->where(function ($query) use ($q) {
                 $query->where('matricula', 'like', "%{$q}%")
@@ -327,24 +386,22 @@ class DocumentosController extends Controller
 
         $efeito = $request->input('efeito');
         $tipoDocumento = match ($documento->subtipo) {
-            'declaracao' => 'declaracao',
-            'declaracao_sem_notas' => 'declaracao',
+            TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value => TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value,
             default => $documento->subtipo,
         };
         $pdf = $this->documentoPdfService->gerar($aluno, $turma, $tipoDocumento, $efeito);
-        if ($tipoDocumento === 'certificado') {
+        if ($tipoDocumento === TipoDocumentoCodigo::CERTIFICADO->value) {
             $this->documentoEmitidoService->registar(
-                tipo: 'certificado',
+                tipo: TipoDocumentoCodigo::CERTIFICADO->value,
                 aluno: $aluno,
                 turma: $turma,
             );
         }
 
         $prefixoFicheiro = match ($documento->subtipo) {
-            'certificado' => 'Certificado',
-            'declaracao' => 'Declaracao_Sem_Notas',
-            'declaracao_sem_notas' => 'Declaracao_Sem_Notas',
-            'declaracao_com_notas' => 'Declaracao_Com_Notas',
+            TipoDocumentoCodigo::CERTIFICADO->value => 'Certificado',
+            TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value => 'Declaracao_Sem_Notas',
+            TipoDocumentoCodigo::DECLARACAO_COM_NOTAS->value => 'Declaracao_Com_Notas',
             default => 'Documento',
         };
         $filename = $prefixoFicheiro.'_'.Str::slug($candidato->nome).'.pdf';
@@ -621,7 +678,7 @@ class DocumentosController extends Controller
         $pdf = $this->documentoPdfService->gerar(
             $aluno,
             $turma,
-            'certificado',
+            TipoDocumentoCodigo::CERTIFICADO->value,
             null,
             $instituicaoEmissora,
             $urlVerificacao,
@@ -629,7 +686,7 @@ class DocumentosController extends Controller
 
         if ($registarEmissao) {
             $this->documentoEmitidoService->registar(
-                tipo: 'certificado',
+                tipo: TipoDocumentoCodigo::CERTIFICADO->value,
                 aluno: $aluno,
                 turma: $turma,
                 usarUtilizadorAutenticado: $instituicaoEmissora === null,

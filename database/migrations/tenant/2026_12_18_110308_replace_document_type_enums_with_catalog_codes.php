@@ -13,16 +13,13 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('solicitacoes_documentos', function (Blueprint $table) {
-            $table->string('tipo_documento', 100)->default('declaracao')->change();
+            $table->string('tipo_documento', 100)->default('declaracao_sem_notas')->change();
         });
 
         Schema::table('documentos', function (Blueprint $table) {
             $table->string('subtipo', 100)->change();
         });
 
-        DB::table('documentos')
-            ->where('subtipo', 'declaracao_sem_notas')
-            ->update(['subtipo' => 'declaracao']);
     }
 
     /**
@@ -31,27 +28,23 @@ return new class extends Migration
     public function down(): void
     {
         $tiposPedidoNaoSuportados = DB::table('solicitacoes_documentos')
-            ->whereNotIn('tipo_documento', ['declaracao', 'historico', 'certificado', 'declaracao_com_notas'])
+            ->whereNotIn('tipo_documento', ['declaracao_sem_notas', 'historico', 'certificado', 'declaracao_com_notas'])
             ->exists();
         $tiposConfiguradosNaoSuportados = DB::table('documentos')
-            ->whereNotIn('subtipo', ['declaracao', 'declaracao_com_notas', 'certificado'])
+            ->whereNotIn('subtipo', ['declaracao_sem_notas', 'declaracao_com_notas', 'certificado'])
             ->exists();
 
         if ($tiposPedidoNaoSuportados || $tiposConfiguradosNaoSuportados) {
             throw new RuntimeException('Não é possível reverter enquanto existirem tipos de documento personalizados.');
         }
 
-        DB::table('documentos')
-            ->where('subtipo', 'declaracao')
-            ->update(['subtipo' => 'declaracao_sem_notas']);
-
         Schema::table('solicitacoes_documentos', function (Blueprint $table) {
             $table->enum('tipo_documento', [
-                'declaracao',
+                'declaracao_sem_notas',
                 'historico',
                 'certificado',
                 'declaracao_com_notas',
-            ])->default('declaracao')->change();
+            ])->default('declaracao_sem_notas')->change();
         });
 
         Schema::table('documentos', function (Blueprint $table) {

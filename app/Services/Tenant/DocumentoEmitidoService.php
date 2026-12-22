@@ -60,7 +60,7 @@ class DocumentoEmitidoService
     public function contarTodosTipos(int $dias = 30): array
     {
         $rotulos = [
-            'declaracao' => 'Declarações',
+            'declaracao_sem_notas' => 'Declarações',
             'certificado' => 'Certificados',
             'pauta' => 'Pautas',
         ];

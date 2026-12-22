@@ -2,6 +2,7 @@
 
 use App\Models\Central\TipoDocumento;
 use App\Models\Central\User;
+use Database\Seeders\Central\TipoDocumentoSeeder;
 use Spatie\Permission\Models\Role;
 
 function centralTipoDocumentoAdmin(): User
@@ -56,6 +57,26 @@ it('allows superadmins to create, edit, and deactivate document types without ch
         ->and($tipoDocumento->fresh()->nome)->toBe('Nome alterado')
         ->and($tipoDocumento->fresh()->categoria)->toBe('com_notas')
         ->and($tipoDocumento->fresh()->ativo)->toBeFalse();
+});
+
+it('seeds only supported document codes including declaration without notes', function (): void {
+    (new TipoDocumentoSeeder)->run();
+
+    expect(TipoDocumento::query()->where('codigo', 'declaracao_sem_notas')->exists())->toBeTrue()
+        ->and(TipoDocumento::query()->where('codigo', 'declaracao_com_notas')->exists())->toBeTrue()
+        ->and(TipoDocumento::query()->where('codigo', 'declaracao')->exists())->toBeFalse();
+});
+
+it('provides document type categories on the central index', function (): void {
+    $admin = centralTipoDocumentoAdmin();
+
+    $this->actingAs($admin, 'web')
+        ->get(route('central.dashboard.tipos-documentos.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('central/tipos-documentos/index')
+            ->where('categorias.nao_aplicavel', 'Não aplicável')
+        );
 });
 
 it('forbids users without the superadmin role from viewing document types', function (): void {

@@ -250,13 +250,14 @@ function Passos({ estado }) {
 // ─── Página ──────────────────────────────────────────────────────────────────
 export default function EmissaoSolicitacoesDocumentosPage() {
   const {
-    solicitacoes = [],
+    solicitacoes: solicitacoesProp,
     instituicao_tipo: instituicaoTipo,
     instituicoes_tuteladas_filtro: instituicoesTuteladasFiltro = [],
     cursos_tutelados_filtro = [],
     cursos_instituicao_filtro: cursosInstituicaoFiltro = [],
     navegacao_documentos = [],
   } = usePage().props;
+  const solicitacoes = Array.isArray(solicitacoesProp) ? solicitacoesProp : [];
   const { confirm } = useDialog();
 
   const [pedidoDetalhe, setPedidoDetalhe] = useState(null);
@@ -480,7 +481,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
     paginaActual * POR_PAGINA,
   );
   const idsEmitirNaPagina = visiveis
-    .filter((pedido) => permissoes(pedido).emitir && !pendenciaDe(pedido))
+    .filter((pedido) => permissoes(pedido).emitir && (!pendenciaDe(pedido) || !eEspelho(pedido)))
     .map((pedido) => pedido.id);
   const todosSelecionados =
     idsEmitirNaPagina.length > 0 &&
@@ -733,7 +734,7 @@ export default function EmissaoSolicitacoesDocumentosPage() {
             type="button"
             size={tamanho}
             className={texto}
-            disabled={Boolean(pendencia)}
+            disabled={Boolean(pendencia) && eEspelho(pedido)}
             title={pendencia ?? undefined}
             onClick={() => {
               fecharDetalhe();

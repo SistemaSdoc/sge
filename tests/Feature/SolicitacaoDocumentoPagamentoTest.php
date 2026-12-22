@@ -90,7 +90,7 @@ it('secretaria can mark a solicitacao as paid and student receives notification'
         'instituicao_tutora_id' => $colegio->id,
         'instituicao_aprovadora_id' => $colegio->id,
         'instituicao_emissora_id' => $colegio->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Teste pagamento',
         'status' => 'pendente',
         'numero_processo' => '00010/2026',
@@ -201,6 +201,49 @@ it('institute cannot manually confirm payment for a college request', function (
         ->assertUnprocessable();
 
     expect($solicitacao->fresh()->estado_pagamento)->toBe('pendente');
+});
+
+it('activates the declaration fee for the legacy declaration code', function () {
+    $colegio = Instituicao::create([
+        'nome' => 'Colégio Compatibilidade',
+        'sigla' => 'CC',
+        'tipo' => 'colegio',
+        'status' => 1,
+    ]);
+
+    $alunoUser = User::factory()->create(['instituicao_id' => $colegio->id]);
+    $alunoUser->assignRole(Role::findOrCreate('Aluno', 'tenant'));
+    $aluno = createCompleteSolicitacaoDocumentoTestAluno($alunoUser);
+
+    $itemPagavel = ItemPagavel::create([
+        'instituicao_id' => $colegio->id,
+        'nome' => 'Declaração sem notas',
+        'tipo' => 'documento',
+        'valor' => 2500,
+        'frequencia' => 'unico',
+        'ativo' => true,
+    ]);
+    Documento::create([
+        'item_pagavel_id' => $itemPagavel->id,
+        'instituicao_id' => $colegio->id,
+        'subtipo' => 'declaracao_sem_notas',
+        'ativo' => true,
+    ]);
+
+    SolicitacaoDocumento::create([
+        'aluno_id' => $aluno->id,
+        'instituicao_origem_id' => $colegio->id,
+        'instituicao_tutora_id' => $colegio->id,
+        'instituicao_emissora_id' => $colegio->id,
+        'tipo_documento' => 'declaracao_sem_notas',
+        'motivo' => 'Pedido legado de declaração',
+        'status' => 'pendente',
+        'estado_pagamento' => 'pendente',
+    ]);
+
+    expect($itemPagavel
+        ->consultaSolicitacaoDocumentoPendente($aluno->id, $colegio->id)
+        ->exists())->toBeTrue();
 });
 
 it('allows a previously paid document fee to be used for a new request', function () {
@@ -465,7 +508,7 @@ it('allows a previously paid document fee to be used for a new request', functio
     ]);
 });
 
-it('blocks creating a second active request for the same document type', function () {
+it('allows a new request after the previous document was delivered or rejected', function () {
     $colegio = Instituicao::create([
         'nome' => 'Colégio Duplicado',
         'sigla' => 'CD',
@@ -517,21 +560,21 @@ it('blocks creating a second active request for the same document type', functio
         'instituicao_tutora_id' => $colegio->id,
         'instituicao_aprovadora_id' => $colegio->id,
         'instituicao_emissora_id' => $colegio->id,
-        'tipo_documento' => 'declaracao',
+        'tipo_documento' => 'declaracao_sem_notas',
         'motivo' => 'Teste duplicado',
-        'status' => 'pendente',
+        'status' => 'entregue',
+        'data_levantamento' => now(),
         'numero_processo' => '00011/2026',
         'data_solicitacao' => now(),
     ]);
 
     $response = $this->actingAs($alunoUser)
         ->post(route('tenant.dashboard.solicitacoes-documentos.store'), [
-            'tipo_documento' => 'declaracao',
+            'tipo_documento' => 'declaracao_sem_notas',
             'motivo' => 'Solicito novamente',
             'observacoes' => 'Pedido duplicado',
         ]);
 
-    $response->assertRedirect(route('tenant.dashboard.solicitacoes-documentos.index'))
-        ->assertSessionHas('info', 'Este pedido já foi registado. Consulte a lista dos seus pedidos.');
-    expect($aluno->solicitacoesDocumentos()->where('tipo_documento', 'declaracao')->whereNotIn('status', ['entregue', 'rejeitado'])->count())->toBe(1);
+    $response->assertRedirect(route('tenant.dashboard.solicitacoes-documentos.index'));
+    expect($aluno->solicitacoesDocumentos()->where('tipo_documento', 'declaracao_sem_notas'->count())->toBe(2);
 });

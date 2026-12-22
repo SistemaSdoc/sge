@@ -100,6 +100,23 @@ class StorePagamentoRequest extends FormRequest
                 }
 
                 $item->load('documento');
+
+                if (
+                    $item->tipo === 'documento'
+                    && $this->filled('solicitacao_documento_id')
+                    && $item->consultaSolicitacaoDocumentoPendente(
+                        $this->input('aluno_id'),
+                        $item->instituicao_id,
+                    )->whereKey($this->input('solicitacao_documento_id'))->doesntExist()
+                ) {
+                    $validator->errors()->add(
+                        "itens.$index.item_pagavel_id",
+                        'Este emolumento não corresponde ao pedido de documento seleccionado.'
+                    );
+
+                    continue;
+                }
+
                 $solicitacaoPendente = $item
                     ->consultaSolicitacaoDocumentoPendente(
                         $this->input('aluno_id'),

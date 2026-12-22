@@ -2,6 +2,7 @@
 
 namespace App\Models\Tenant;
 
+use App\Enums\TipoDocumentoCodigo;
 use App\Traits\HasSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -53,10 +54,14 @@ class ItemPagavel extends Model
             ? $this->documento?->subtipo
             : null;
 
+        $tiposDocumento = $tipoDocumento === TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value
+            ? [TipoDocumentoCodigo::DECLARACAO_SEM_NOTAS->value]
+            : [$tipoDocumento ?? '__sem_tipo_documento__'];
+
         return SolicitacaoDocumento::query()
             ->where('aluno_id', $alunoId)
             ->where('instituicao_origem_id', $instituicaoId)
-            ->where('tipo_documento', $tipoDocumento ?? '__sem_tipo_documento__')
+            ->whereIn('tipo_documento', $tiposDocumento)
             ->whereNotIn('status', [
                 SolicitacaoDocumento::STATUS_REJEITADO,
                 SolicitacaoDocumento::STATUS_ENTREGUE,

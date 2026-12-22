@@ -29,6 +29,7 @@ class TipoDocumentoController extends Controller
                 ->paginate(15)
                 ->withQueryString(),
             'filters' => $request->only('search'),
+            'categorias' => TipoDocumento::CATEGORIAS,
         ]);
     }
 
