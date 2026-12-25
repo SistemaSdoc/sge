@@ -77,6 +77,7 @@ use App\Http\Controllers\Tenant\RoleController;
 use App\Http\Controllers\Tenant\SolicitacaoEdicaoPautaController;
 use App\Http\Controllers\Tenant\SubmissaoProvaController;
 use App\Http\Controllers\Tenant\TurmaController;
+use App\Http\Controllers\Tenant\ImportarHistoricoController;
 use App\Http\Controllers\Tenant\TurnoController;
 use App\Http\Controllers\Tenant\UserController;
 use App\Http\Controllers\Tenant\UserPermissionController;
@@ -878,12 +879,30 @@ Route::middleware([
             Route::get('grelha-curricular', [GrelhaCurricularController::class, 'index'])
                 ->middleware('propina.em.dia')
                 ->name('grelha-curricular.index');
+Route::prefix('historico/importar')
+    ->name('historico.importar.')
+    ->group(function () {
+        Route::get(
+            '/novo',
+            [ImportarHistoricoController::class, 'indexPage']
+        )->name('index');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Pautas - Solicitações de Edição
-            |--------------------------------------------------------------------------
-            */
+        Route::post('/preparar', [ImportarHistoricoController::class, 'preparar'])
+            ->name('preparar');
+
+        Route::get('/{batch}/previa', [ImportarHistoricoController::class, 'previa'])
+            ->name('previa');
+
+        Route::post('/{batch}/confirmar', [ImportarHistoricoController::class, 'confirmar'])
+            ->name('confirmar');
+
+        Route::post('/{batch}/cancelar', [ImportarHistoricoController::class, 'cancelar'])
+            ->name('cancelar');
+
+        Route::post('linha/{row}/resolver', [ImportarHistoricoController::class, 'resolverLinha']);
+        Route::get('{batch}/relatorio', [ImportarHistoricoController::class, 'relatorio']);
+        Route::get('linha/{row}/opcoes', [ImportarHistoricoController::class, 'opcoesResolver']);
+    });
 
             Route::get('pautas/solicitacoes', [SolicitacaoEdicaoPautaController::class, 'index'])
                 ->name('pautas.solicitacoes.index');

@@ -1,14 +1,19 @@
+
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { TabAlunos } from './components/tabs/tab-alunos';
 import { TabRecurso } from './components/tabs/tab-recurso';
 import { TabGruposPAP } from './components/tabs/tab-grupos-pap';
 import { TabDisciplinas } from './components/tabs/tab-disciplinas';
+
 import { destroy } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
 import { show as showCursoClasse } from '@/actions/App/Http/Controllers/Tenant/CursoClasseController';
+
 import { Header } from './components/turma-header';
 import { TurmaTabsList } from './components/tabs/tab-list';
+
 import { usePagination } from '@/hooks/use-pagination';
 import { useDialog } from '@/hooks/use-dialog';
+
 import { router } from '@inertiajs/react';
 import { setMobileHeader } from '@/utils/mobile-header';
 
@@ -33,7 +38,7 @@ export default function Show({
   anosLectivos,
   anoLectivoSelecionado,
 }) {
-  const { deleteConfirm } = useDialog();
+  const { deleteConfirm, openForm, closeDialog } = useDialog();
 
   const alunosPagination = usePagination('alunos');
   const disciplinasPagination = usePagination('disciplinas');
@@ -47,6 +52,7 @@ export default function Show({
     cursoClasseTurno,
     turma: turma.data.id,
   };
+
   const mobileHeaderParams = {
     instituicao: instituicao.id,
     cursoTutelado: cursoTutelado.id.id,
@@ -55,6 +61,7 @@ export default function Show({
 
   const classe = turma.data.classe;
   const totalRecurso = pautaRecurso?.disciplinas?.total ?? 0;
+
   const tituloTurma = [
     cursoClasse?.nome,
     cursoClasseTurno?.nome,
@@ -78,11 +85,32 @@ export default function Show({
     });
   };
 
+  const abrirImportacaoHistorico = () => {
+    openForm({
+      title: 'Importar Pauta Histórica',
+      description: `Importação para a turma ${turma.data.nome}`,
+      size: 'xl',
+      content: (
+        <ImportarHistoricoModal
+          turmaId={turma.data.id}
+          anoLectivoId={anoLectivoId}
+          turmaNome={turma.data.nome}
+          onCancel={closeDialog}
+          onSuccess={() => {
+            closeDialog();
+            router.reload();
+          }}
+        />
+      ),
+    });
+  };
+
   setMobileHeader({
     title: tituloTurma || 'Turma',
     backUrl: showCursoClasse(mobileHeaderParams).url,
     backMode: 'history',
   });
+
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
       <Header
@@ -97,11 +125,14 @@ export default function Show({
         anoLectivoId={anoLectivoId}
         anosLectivos={anosLectivos}
         deleteFn={handleDelete}
+        onImportarHistorico={abrirImportacaoHistorico}
       />
 
       <Tabs defaultValue="disciplinas" className="w-full min-w-0">
-        {/* Wrapper com scroll smooth no mobile */}
-        <TurmaTabsList classe={classe} totalRecurso={totalRecurso} />
+        <TurmaTabsList
+          classe={classe}
+          totalRecurso={totalRecurso}
+        />
 
         <TabsContent value="alunos" className="mt-2 min-w-0 space-y-4">
           <TabAlunos

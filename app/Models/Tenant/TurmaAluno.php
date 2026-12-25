@@ -5,6 +5,8 @@ namespace App\Models\Tenant;
 use App\Models\Central\AnoLectivo;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
 #[Fillable([
@@ -12,8 +14,8 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
     'aluno_id',
     'activo',
     'ano_lectivo_id',
-    'estado_matricula',
-    'resultado_academico',
+    'situacao',
+    'resultado',
     'is_historico',
 ])]
 class TurmaAluno extends Pivot
@@ -30,25 +32,31 @@ class TurmaAluno extends Pivot
     {
         return [
             'activo' => 'boolean',
+            'is_historico' => 'boolean',
         ];
     }
 
-    public function turma()
+    public function turma(): BelongsTo
     {
-        return $this->belongsTo(Turma::class);
+        return $this->belongsTo(Turma::class, 'turma_id');
     }
 
-    public function aluno()
+    public function aluno(): BelongsTo
     {
-        return $this->belongsTo(Aluno::class);
+        return $this->belongsTo(Aluno::class, 'aluno_id');
     }
 
-    public function notas()
+    public function notas(): HasMany
     {
         return $this->hasMany(Nota::class, 'turma_aluno_id', 'id');
     }
 
-    public function anoLectivo()
+    public function historicoNotas(): HasMany
+    {
+        return $this->hasMany(HistoricoNota::class, 'turma_aluno_id', 'id');
+    }
+
+    public function anoLectivo(): BelongsTo
     {
         return $this->belongsTo(AnoLectivo::class, 'ano_lectivo_id');
     }

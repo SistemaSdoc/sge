@@ -66,7 +66,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->make(ChannelManager::class)->extend(
             'mail',
-            fn ($app) => $app->make(InstitutionLogoMailChannel::class)
+            fn($app) => $app->make(InstitutionLogoMailChannel::class)
         );
 
         Inertia::handleExceptionsUsing(function (ExceptionResponse $response): ?ExceptionResponse {
@@ -93,7 +93,7 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define(
             'viewLogViewer',
-            fn (mixed $user): bool => $user instanceof CentralUser
+            fn(mixed $user): bool => $user instanceof CentralUser
                 && $user->hasAnyRole(['SuperAdmin', 'Developer']),
         );
 
@@ -147,6 +147,10 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('colegios.viewAny', [ColegioPolicy::class, 'viewAny']);
 
+        Gate::define(
+            'manageHistorico',
+            [\App\Policies\Tenant\HistoricoImportacaoPolicy::class, 'manage']
+        );
         Gate::before(function ($user, $ability, array $arguments) {
             if (in_array($ability, [
                 'downloadLogFile',
@@ -197,13 +201,13 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Password::defaults(
-            fn (): ?Password => app()->isProduction()
+            fn(): ?Password => app()->isProduction()
                 ? Password::min(12)
-                    ->mixedCase()
-                    ->letters()
-                    ->numbers()
-                    ->symbols()
-                    ->uncompromised()
+                ->mixedCase()
+                ->letters()
+                ->numbers()
+                ->symbols()
+                ->uncompromised()
                 : null,
         );
     }

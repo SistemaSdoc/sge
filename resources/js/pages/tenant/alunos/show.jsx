@@ -6,6 +6,7 @@ import { AlunoActivity } from './components/show/aluno-activity';
 import { HistoricoPendenteAlert } from './components/show/historico-pendente-alert';
 import { useDialog } from '@/hooks/use-dialog';
 import Preencher from '../preencher-historico/components/preencher-modal';
+import ImportarHistoricoModal from '../preencher-historico/components/importar-historico-modal';
 import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
 import { setMobileHeader } from '@/utils/mobile-header';
 import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/alunos';
@@ -46,6 +47,31 @@ export default function Show() {
     [anosLectivos, classesFaltando, closeDialog, openForm],
   );
 
+  // Novo — importar pauta histórica em lote
+  const abrirImportacao = useCallback(
+    (e) => {
+      e?.stopPropagation?.();
+      openForm({
+        title: 'Importar Pauta Histórica',
+        description: '',
+        size: 'xl',
+        content: (
+          <ImportarHistoricoModal
+            aluno={aluno}
+            classesPendentes={classesFaltando.filter((c) => !c.em_curso)}
+            anosLectivos={anosLectivos}
+            onClose={() => closeDialog()}
+            onSuccess={() => {
+              closeDialog();
+              router.reload();
+            }}
+          />
+        ),
+      });
+    },
+    [aluno, classesFaltando, anosLectivos, closeDialog, openForm],
+  );
+
   useEffect(() => {
     const url = new URL(window.location.href);
 
@@ -76,6 +102,31 @@ export default function Show() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
       <AlunoHeader aluno={aluno} />
+
+      {aluno.can?.manageHistorico && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={abrirImportacao}
+            className="inline-flex items-center gap-2 rounded-md border border-blue-600 px-4 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50"
+          >
+            <svg
+              className="h-4 w-4"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1M12 12V4m0 8l-4-4m4 4l4-4"
+              />
+            </svg>
+            Importar pauta histórica
+          </button>
+        </div>
+      )}
 
       {aluno.can?.manageHistorico && historicoPendente.length > 0 && (
         <HistoricoPendenteAlert
