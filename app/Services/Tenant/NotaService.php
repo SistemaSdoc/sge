@@ -15,6 +15,7 @@ class NotaService
 {
     public function __construct(
         private readonly RegraAcademicaService $regraAcademicaService,
+        private readonly CalculoNotaService $calculoNotaService,
     ) {}
 
     /**
@@ -221,11 +222,11 @@ class NotaService
         // MÉDIA FINAL
         // ──────────────────────────────────────────────
 
-        $mediaFinal = round((
-            $notas[1]->media_trimestral +
-            $notas[2]->media_trimestral +
-            $notas[3]->media_trimestral
-        ) / 3, 1, PHP_ROUND_HALF_UP);
+        $mediaFinal = $this->calculoNotaService->calcularMediaFinal(
+            (float) $notas[1]->media_trimestral,
+            (float) $notas[2]->media_trimestral,
+            (float) $notas[3]->media_trimestral,
+        );
 
         // ──────────────────────────────────────────────
         // SITUAÇÃO ANUAL DA DISCIPLINA
@@ -267,17 +268,11 @@ class NotaService
         ?float $npt
     ): ?float {
 
-        if (
-            is_null($mac) ||
-            is_null($npp) ||
-            is_null($npt)
-        ) {
-            return null;
-        }
-
-        $media = ($mac + $npp + $npt) / 3;
-
-        return round($media, 1, PHP_ROUND_HALF_UP);
+        return $this->calculoNotaService->calcularMediaTrimestral(
+            $mac,
+            $npp,
+            $npt,
+        );
     }
 
     // ──────────────────────────────────────────────
@@ -289,18 +284,10 @@ class NotaService
         int $faltas
     ): ?string {
 
-        if (is_null($media)) {
-            return null;
-        }
-
-        return match (true) {
-
-            $faltas >= Nota::FALTAS_EEF_TRIMESTRAL => 'EEF',
-
-            $media >= Nota::NOTA_MINIMA_APTO => 'APTO',
-
-            default => 'N/APTO',
-        };
+        return $this->calculoNotaService->situacaoTrimestral(
+            $media,
+            $faltas,
+        );
     }
 
     // ──────────────────────────────────────────────
@@ -312,13 +299,10 @@ class NotaService
         bool $temEEF
     ): string {
 
-        if ($temEEF) {
-            return 'EEF';
-        }
-
-        return $mediaFinal >= Nota::NOTA_MINIMA_APTO
-            ? 'APTO'
-            : 'N/APTO';
+        return $this->calculoNotaService->situacaoAnual(
+            $mediaFinal,
+            $temEEF,
+        );
     }
 
     // ──────────────────────────────────────────────

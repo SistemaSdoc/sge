@@ -60,4 +60,13 @@ class TurmaAluno extends Pivot
     {
         return $this->belongsTo(AnoLectivo::class, 'ano_lectivo_id');
     }
+    public function decisoesConselho(): HasMany
+{
+    return $this->hasMany(
+        ConselhoNotaDecisao::class,
+        'turma_aluno_id',
+        'id'
+    );
+}
+
 }

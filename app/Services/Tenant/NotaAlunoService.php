@@ -10,6 +10,7 @@ use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\Core\RegraAcademicaService;
+use App\Services\Tenant\ConselhoNotaResolverService;
 use Illuminate\Database\Eloquent\Collection;
 
 class NotaAlunoService
@@ -17,6 +18,7 @@ class NotaAlunoService
     public function __construct(
         private readonly AnoLectivoResolverService $anoLectivoResolverService,
         private readonly RegraAcademicaService $regraAcademicaService,
+        private readonly ConselhoNotaResolverService $conselhoNotaResolverService,
     ) {}
 
     public function notas(Aluno $aluno, ?string $classeId = null)
@@ -44,17 +46,42 @@ class NotaAlunoService
         }
 
         $disciplinasDaTurma = $this->disciplinasDaTurma($turmaAluno->turma);
-        $notasVisiveis = $this->notasVisiveis($turmaAluno);
-        $turmaAluno->setRelation('notas', $notasVisiveis);
-        $notasPorDisciplina = $notasVisiveis
+
+        // Consulta os registos originais, sem os alterar.
+        $notasOriginais = $this->notasVisiveis($turmaAluno);
+
+        // O resolver trabalha sobre cópias em memória. Nunca persiste as decisões.
+        $turmaAlunoOficial = $this->conselhoNotaResolverService->resolver($turmaAluno);
+
+        // Só são apresentadas notas oficiais correspondentes a pautas visíveis.
+        $idsVisiveis = $notasOriginais
+            ->pluck('id')
+            ->map(fn ($id) => (string) $id);
+
+        $notasOficiais = $turmaAlunoOficial->getRelation('notas')
+            ->filter(fn ($nota) => $idsVisiveis->contains((string) $nota->id))
+            ->values();
+
+        $originaisPorDisciplina = $notasOriginais
+            ->groupBy(fn ($nota) => $nota->turmaDisciplinaProfessor->classeTurnoDisciplina->disciplina->id);
+
+        $oficiaisPorDisciplina = $notasOficiais
             ->groupBy(fn ($nota) => $nota->turmaDisciplinaProfessor->classeTurnoDisciplina->disciplina->id);
 
         return [
             'notas' => $disciplinasDaTurma->map(
-                fn ($tdp) => $this->montarLinhaDisciplina($tdp, $notasPorDisciplina)
+                fn ($tdp) => $this->montarLinhaDisciplina(
+                    $tdp,
+                    $originaisPorDisciplina,
+                    $oficiaisPorDisciplina,
+                )
             )->values(),
             'resultado_final' => $incluirResultadoFinal
-                ? $this->resolverResultadoFinal($turmaAluno, $disciplinasDaTurma, $notasPorDisciplina)
+                ? $this->resolverResultadoFinal(
+                    $turmaAluno,
+                    $disciplinasDaTurma,
+                    $oficiaisPorDisciplina,
+                )
                 : null,
         ];
     }
@@ -188,21 +215,40 @@ class NotaAlunoService
         ];
     }
 
-    private function montarLinhaDisciplina($tdp, Collection $notasPorDisciplina): array
-    {
+    private function montarLinhaDisciplina(
+        $tdp,
+        \Illuminate\Support\Collection $originaisPorDisciplina,
+        \Illuminate\Support\Collection $oficiaisPorDisciplina,
+    ): array {
         $disciplina = $tdp->classeTurnoDisciplina->disciplina;
-        $notas = $notasPorDisciplina->get($disciplina->id, collect());
 
-        $notaPeriodo3 = $notas->firstWhere('periodo', 3);
+        $notasOriginais = $originaisPorDisciplina->get($disciplina->id, collect());
+        $notasOficiais = $oficiaisPorDisciplina->get($disciplina->id, collect());
+
+        $originalPeriodo3 = $notasOriginais->firstWhere('periodo', 3);
+        $oficialPeriodo3 = $notasOficiais->firstWhere('periodo', 3);
 
         return [
             'id' => $disciplina->id,
             'disciplina' => $disciplina->nome,
             'sigla' => $disciplina->sigla,
-            'trimestres' => $this->montarTrimestres($notas),
-            'total_faltas' => $notas->sum('faltas'),
-            'mediaFinal' => ArredondamentoHelper::roundToHalf($notaPeriodo3?->media_final),
-            'status' => $notaPeriodo3?->situacao_anual,
+
+            'trimestres' => $this->montarTrimestres($notasOriginais),
+            'trimestres_oficiais' => $this->montarTrimestres($notasOficiais),
+
+            'total_faltas' => $notasOriginais
+                ->whereIn('periodo', [1, 2, 3])
+                ->sum('faltas'),
+
+            'total_faltas_oficiais' => $notasOficiais
+                ->whereIn('periodo', [1, 2, 3])
+                ->sum('faltas'),
+
+            'mediaFinal' => ArredondamentoHelper::roundToHalf($originalPeriodo3?->media_final),
+            'mediaFinal_oficial' => ArredondamentoHelper::roundToHalf($oficialPeriodo3?->media_final),
+
+            'status' => $originalPeriodo3?->situacao_anual,
+            'status_oficial' => $oficialPeriodo3?->situacao_anual,
         ];
     }
 

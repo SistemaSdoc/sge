@@ -11,99 +11,75 @@ use Throwable;
 class PautaFinalReader
 {
     /**
-     * Mapeamento validado da folha FINAL.
+     * Folhas e colunas reais das pautas individuais.
      *
-     * @var array<string, array{
-     *     nome: string,
-     *     mt1: string,
-     *     mt2: string,
-     *     mt3: string,
-     *     mfd: string,
-     *     faltas_injustificadas: string
-     * }>
+     * As colunas são comuns às sete folhas com cabeçalho A/B.
+     * Base de Dados utiliza B/C para número/nome.
+     *
+     * @var array<string, array<string, string>>
      */
     private const DISCIPLINAS = [
         'portugues' => [
             'nome' => 'Língua Portuguesa',
-            'mt1' => 'D',
-            'mt2' => 'E',
-            'mt3' => 'F',
-            'mfd' => 'G',
-            'faltas_injustificadas' => 'H',
+            'folha' => 'L.POR',
         ],
         'ingles' => [
             'nome' => 'Inglês',
-            'mt1' => 'I',
-            'mt2' => 'J',
-            'mt3' => 'K',
-            'mfd' => 'L',
-            'faltas_injustificadas' => 'M',
+            'folha' => 'INGL',
         ],
         'matematica' => [
             'nome' => 'Matemática',
-            'mt1' => 'N',
-            'mt2' => 'O',
-            'mt3' => 'P',
-            'mfd' => 'Q',
-            'faltas_injustificadas' => 'R',
+            'folha' => 'MATE',
         ],
         'tlp' => [
             'nome' => 'TLP',
-            'mt1' => 'S',
-            'mt2' => 'T',
-            'mt3' => 'U',
-            'mfd' => 'V',
-            'faltas_injustificadas' => 'W',
+            'folha' => 'TLP',
         ],
         'tic' => [
             'nome' => 'TIC',
-            'mt1' => 'X',
-            'mt2' => 'Y',
-            'mt3' => 'Z',
-            'mfd' => 'AA',
-            'faltas_injustificadas' => 'AB',
+            'folha' => 'TIC',
         ],
         'oae' => [
             'nome' => 'OAE',
-            'mt1' => 'AC',
-            'mt2' => 'AD',
-            'mt3' => 'AE',
-            'mfd' => 'AF',
-            'faltas_injustificadas' => 'AG',
+            'folha' => 'OAE',
         ],
         'base_de_dados' => [
             'nome' => 'Base de Dados',
-            'mt1' => 'AJ',
-            'mt2' => 'AK',
-            'mt3' => 'AL',
-            'mfd' => 'AM',
-            'faltas_injustificadas' => 'AN',
+            'folha' => 'BD',
         ],
         'fai' => [
             'nome' => 'FAI',
-            'mt1' => 'AO',
-            'mt2' => 'AP',
-            'mt3' => 'AQ',
-            'mfd' => 'AR',
-            'faltas_injustificadas' => 'AS',
+            'folha' => 'FAI',
         ],
     ];
 
+    private const LINHA_INICIAL_ALUNOS = 11;
+
+    private const COLUNAS_NOTAS = [
+        'mac1' => 'D',
+        'npp1' => 'E',
+        'npt1' => 'F',
+        'mt1' => 'G',
+        'fi1' => 'H',
+
+        'mac2' => 'I',
+        'npp2' => 'J',
+        'npt2' => 'K',
+        'mt2' => 'L',
+        'fi2' => 'M',
+
+        'mac3' => 'N',
+        'npp3' => 'O',
+        'npt3' => 'P',
+        'mt3' => 'Q',
+
+        'mfd' => 'R',
+        'fi_anual' => 'S',
+        'resultado_disciplina' => 'T',
+    ];
+
     /**
-     * @return array{
-     *     folha_origem: string,
-     *     ano_lectivo_lido: ?string,
-     *     classe_lida: ?string,
-     *     curso_lido: ?string,
-     *     sala_lida: ?string,
-     *     disciplinas: array<string, array{
-     *         nome: string,
-     *         colunas: array<string, string>
-     *     }>,
-     *     alunos: list<array<string, mixed>>,
-     *     observacoes_documentais: list<array<string, mixed>>,
-     *     anomalias: list<array<string, mixed>>
-     * }
+     * @return array<string, mixed>
      */
     public function ler(string $caminho): array
     {
@@ -119,28 +95,273 @@ class PautaFinalReader
         $workbook = $reader->load($caminho);
 
         try {
-            $folha = $workbook->getSheetByName('FINAL');
+            $final = $workbook->getSheetByName('FINAL');
+            $referencia = $workbook->getSheetByName('L.POR');
 
-            if (! $folha instanceof Worksheet) {
+            if (! $final instanceof Worksheet) {
                 throw new RuntimeException(
                     'A folha FINAL não foi encontrada no ficheiro.'
                 );
             }
 
-            return $this->lerFolha($folha);
+            if (! $referencia instanceof Worksheet) {
+                throw new RuntimeException(
+                    'A folha L.POR não foi encontrada. Não é possível construir a referência dos alunos.'
+                );
+            }
+
+            $anomalias = [];
+            $observacoes = [];
+
+            $alunosReferencia = $this->lerAlunosReferencia(
+                $referencia,
+                $anomalias
+            );
+
+            $dadosDisciplinas = $this->lerDisciplinas(
+                $workbook,
+                $alunosReferencia,
+                $anomalias
+            );
+
+            return $this->lerFolhaFinal(
+                $final,
+                $alunosReferencia,
+                $dadosDisciplinas,
+                $anomalias,
+                $observacoes
+            );
         } finally {
             $workbook->disconnectWorksheets();
         }
     }
 
     /**
+     * Constrói a lista canónica de alunos a partir de L.POR.
+     *
+     * @param list<array<string, mixed>> $anomalias
+     * @return array<string, array<string, mixed>>
+     */
+    private function lerAlunosReferencia(
+        Worksheet $folha,
+        array &$anomalias
+    ): array {
+        $alunos = [];
+
+        for (
+            $linha = self::LINHA_INICIAL_ALUNOS;
+            $linha <= $folha->getHighestDataRow();
+            $linha++
+        ) {
+            $numero = $this->normalizarNumero(
+                $this->valorCalculado($folha, "A{$linha}")
+            );
+
+            $nome = $this->texto(
+                $this->valorCalculado($folha, "B{$linha}")
+            );
+
+            // Ignora linhas vazias e assinaturas.
+            if ($numero === null && $nome === null) {
+                continue;
+            }
+
+            if ($numero === null || $nome === null) {
+                $anomalias[] = [
+                    'tipo' => 'REFERENCIA_ALUNO_INCOMPLETA',
+                    'folha' => $folha->getTitle(),
+                    'linha_origem' => $linha,
+                    'numero_pauta' => $numero,
+                    'nome' => $nome,
+                ];
+
+                continue;
+            }
+
+            if (isset($alunos[$numero])) {
+                $anomalias[] = [
+                    'tipo' => 'NUMERO_PAUTA_REPETIDO_NA_REFERENCIA',
+                    'folha' => $folha->getTitle(),
+                    'numero_pauta' => $numero,
+                    'linhas_origem' => [
+                        $alunos[$numero]['linha_origem'],
+                        $linha,
+                    ],
+                ];
+
+                continue;
+            }
+
+            $alunos[$numero] = [
+                'numero_pauta' => $numero,
+                'nome' => $nome,
+                'linha_origem' => $linha,
+            ];
+        }
+
+        if ($alunos === []) {
+            throw new RuntimeException(
+                'A folha L.POR não contém alunos válidos para servir de referência.'
+            );
+        }
+
+        return $alunos;
+    }
+
+    /**
+     * Lê cada folha individual e indexa os registos pelo número de pauta.
+     *
+     * @param array<string, array<string, mixed>> $alunosReferencia
+     * @param list<array<string, mixed>> $anomalias
+     * @return array<string, array<string, array<string, mixed>>>
+     */
+    private function lerDisciplinas(
+        object $workbook,
+        array $alunosReferencia,
+        array &$anomalias
+    ): array {
+        $resultado = [];
+
+        foreach (self::DISCIPLINAS as $chave => $configuracao) {
+            $nomeFolha = $configuracao['folha'];
+            $folha = $workbook->getSheetByName($nomeFolha);
+
+            if (! $folha instanceof Worksheet) {
+                throw new RuntimeException(
+                    "A folha da disciplina {$nomeFolha} não foi encontrada."
+                );
+            }
+
+            $colunaNumero = $nomeFolha === 'BD' ? 'B' : 'A';
+            $colunaNome = $nomeFolha === 'BD' ? 'C' : 'B';
+
+            $registos = [];
+
+            for (
+                $linha = self::LINHA_INICIAL_ALUNOS;
+                $linha <= $folha->getHighestDataRow();
+                $linha++
+            ) {
+                $numero = $this->normalizarNumero(
+                    $this->valorCalculado(
+                        $folha,
+                        "{$colunaNumero}{$linha}"
+                    )
+                );
+
+                $nomeLido = $this->texto(
+                    $this->valorCalculado(
+                        $folha,
+                        "{$colunaNome}{$linha}"
+                    )
+                );
+
+                if ($numero === null && $nomeLido === null) {
+                    continue;
+                }
+
+                if ($numero === null) {
+                    // Linhas de assinatura ou observações.
+                    continue;
+                }
+
+                if (! isset($alunosReferencia[$numero])) {
+                    $anomalias[] = [
+                        'tipo' => 'ALUNO_NAO_EXISTE_NA_REFERENCIA',
+                        'folha' => $nomeFolha,
+                        'linha_origem' => $linha,
+                        'numero_pauta' => $numero,
+                        'aluno_nome_lido' => $nomeLido,
+                    ];
+
+                    continue;
+                }
+
+                if (isset($registos[$numero])) {
+                    $anomalias[] = [
+                        'tipo' => 'NUMERO_PAUTA_REPETIDO_NA_DISCIPLINA',
+                        'folha' => $nomeFolha,
+                        'linha_origem' => $linha,
+                        'numero_pauta' => $numero,
+                        'primeira_linha' => $registos[$numero]['linha_origem'],
+                    ];
+
+                    continue;
+                }
+
+                $alunoReferencia = $alunosReferencia[$numero];
+
+                if (
+                    $nomeLido !== null
+                    && $this->normalizarNome($nomeLido)
+                        !== $this->normalizarNome($alunoReferencia['nome'])
+                ) {
+                    $anomalias[] = [
+                        'tipo' => 'NOME_DIVERGENTE_NA_DISCIPLINA',
+                        'folha' => $nomeFolha,
+                        'linha_origem' => $linha,
+                        'numero_pauta' => $numero,
+                        'nome_referencia' => $alunoReferencia['nome'],
+                        'nome_lido' => $nomeLido,
+                        'formula_nome' => $this->formula(
+                            $folha,
+                            "{$colunaNome}{$linha}"
+                        ),
+                        'acao' => 'Foi mantido o nome canónico de L.POR.',
+                    ];
+                }
+
+                $campos = [];
+
+                foreach (self::COLUNAS_NOTAS as $campo => $coluna) {
+                    $campos[$campo] = $this->lerCampo(
+                        $folha,
+                        $coluna,
+                        $linha
+                    );
+                }
+
+                $registos[$numero] = [
+                    'linha_origem' => $linha,
+                    'numero_pauta' => $numero,
+                    'aluno_nome_lido' => $nomeLido,
+                    'campos' => $campos,
+                ];
+            }
+
+            foreach ($alunosReferencia as $numero => $aluno) {
+                if (! isset($registos[$numero])) {
+                    $anomalias[] = [
+                        'tipo' => 'ALUNO_AUSENTE_NA_DISCIPLINA',
+                        'folha' => $nomeFolha,
+                        'numero_pauta' => $numero,
+                        'aluno_nome' => $aluno['nome'],
+                    ];
+                }
+            }
+
+            $resultado[$chave] = $registos;
+        }
+
+        return $resultado;
+    }
+
+    /**
+     * Lê a folha FINAL e combina os resultados globais com as folhas individuais.
+     *
+     * @param array<string, array<string, mixed>> $alunosReferencia
+     * @param array<string, array<string, array<string, mixed>>> $dadosDisciplinas
+     * @param list<array<string, mixed>> $anomalias
+     * @param list<array<string, mixed>> $observacoes
      * @return array<string, mixed>
      */
-    private function lerFolha(Worksheet $folha): array
-    {
-        $anomalias = [];
-        $observacoes = [];
-
+    private function lerFolhaFinal(
+        Worksheet $folha,
+        array $alunosReferencia,
+        array $dadosDisciplinas,
+        array &$anomalias,
+        array &$observacoes
+    ): array {
         $ano = $this->extrairIdentificacao(
             $this->valorCalculado($folha, 'AT12'),
             'Ano'
@@ -151,7 +372,10 @@ class PautaFinalReader
             'Sala'
         );
 
-        $classe = $this->texto($this->valorCalculado($folha, 'C12'));
+        $classe = $this->texto(
+            $this->valorCalculado($folha, 'C12')
+        );
+
         $curso = $this->extrairIdentificacao(
             $this->valorCalculado($folha, 'F13'),
             'CURSO'
@@ -160,15 +384,20 @@ class PautaFinalReader
         $this->validarCabecalho($folha, $anomalias);
 
         $alunos = [];
-        $nomesEncontrados = [];
+        $numerosEncontrados = [];
         $ultimaLinha = $folha->getHighestDataRow();
 
         for ($linha = 17; $linha <= $ultimaLinha; $linha++) {
-            $numeroOriginal = $this->valorCalculado($folha, "B{$linha}");
-            $nomeOriginal = $this->valorCalculado($folha, "C{$linha}");
+            $numeroOriginal = $this->valorCalculado(
+                $folha,
+                "B{$linha}"
+            );
+
+            $nomeOriginal = $this->texto(
+                $this->valorCalculado($folha, "C{$linha}")
+            );
 
             $numeroTexto = $this->texto($numeroOriginal);
-            $nome = $this->texto($nomeOriginal);
 
             if (
                 $numeroTexto !== null
@@ -184,41 +413,97 @@ class PautaFinalReader
                 break;
             }
 
-            // As linhas de assinaturas não são registos de alunos.
-            if ($linha >= 65 && $numeroTexto === null) {
-                break;
-            }
+            $numero = $this->normalizarNumero($numeroOriginal);
 
-            if ($numeroTexto === null && $nome === null) {
+            if ($numero === null && $nomeOriginal === null) {
                 continue;
             }
 
-            if ($numeroTexto === null || $nome === null) {
+            if ($numero === null) {
                 $anomalias[] = [
                     'tipo' => 'IDENTIFICACAO_INCOMPLETA',
                     'linha_origem' => $linha,
                     'numero_pauta' => $numeroTexto,
-                    'aluno_nome_lido' => $nome,
+                    'aluno_nome_lido' => $nomeOriginal,
                 ];
 
                 continue;
             }
 
-            $chaveNome = mb_strtoupper(
-                preg_replace('/\s+/u', ' ', trim($nome)) ?? trim($nome)
-            );
-
-            if (isset($nomesEncontrados[$chaveNome])) {
+            if (! isset($alunosReferencia[$numero])) {
                 $anomalias[] = [
-                    'tipo' => 'NOME_REPETIDO',
-                    'aluno_nome_lido' => $nome,
+                    'tipo' => 'ALUNO_FINAL_NAO_EXISTE_NA_REFERENCIA',
+                    'linha_origem' => $linha,
+                    'numero_pauta' => $numero,
+                    'aluno_nome_lido' => $nomeOriginal,
+                ];
+
+                continue;
+            }
+
+            if (isset($numerosEncontrados[$numero])) {
+                $anomalias[] = [
+                    'tipo' => 'NUMERO_PAUTA_REPETIDO_NA_FINAL',
+                    'numero_pauta' => $numero,
                     'linhas_origem' => [
-                        $nomesEncontrados[$chaveNome],
+                        $numerosEncontrados[$numero],
                         $linha,
                     ],
                 ];
-            } else {
-                $nomesEncontrados[$chaveNome] = $linha;
+
+                continue;
+            }
+
+            $numerosEncontrados[$numero] = $linha;
+
+            $alunoReferencia = $alunosReferencia[$numero];
+
+            if (
+                $nomeOriginal !== null
+                && $this->normalizarNome($nomeOriginal)
+                    !== $this->normalizarNome($alunoReferencia['nome'])
+            ) {
+                $anomalias[] = [
+                    'tipo' => 'NOME_DIVERGENTE_NA_FINAL',
+                    'linha_origem' => $linha,
+                    'numero_pauta' => $numero,
+                    'nome_referencia' => $alunoReferencia['nome'],
+                    'nome_lido' => $nomeOriginal,
+                ];
+            }
+
+            $disciplinasAluno = [];
+
+            foreach (self::DISCIPLINAS as $chave => $configuracao) {
+                $registo = $dadosDisciplinas[$chave][$numero] ?? null;
+
+                if ($registo === null) {
+                    $disciplinasAluno[$chave] = $this->camposDisciplinaVazios(
+                        $configuracao['nome']
+                    );
+
+                    continue;
+                }
+
+                $disciplinasAluno[$chave] = array_merge(
+                    [
+                        'nome' => $configuracao['nome'],
+                    ],
+                    $registo['campos'],
+                    [
+                        // Compatibilidade com o serviço de importação actual.
+                        'faltas_injustificadas' => $registo['campos']['fi_anual'],
+                        'linha_origem' => $registo['linha_origem'],
+                    ]
+                );
+
+                $this->detectarEstadoEEF(
+                    $disciplinasAluno[$chave],
+                    $linha,
+                    $numero,
+                    $configuracao['nome'],
+                    $anomalias
+                );
             }
 
             $formulaNome = $this->formula($folha, "C{$linha}");
@@ -231,70 +516,38 @@ class PautaFinalReader
                 );
             }
 
-            $disciplinas = [];
-
-            foreach (self::DISCIPLINAS as $chave => $configuracao) {
-                $disciplinas[$chave] = [
-                    'nome' => $configuracao['nome'],
-                    'mt1' => $this->lerCampo(
-                        $folha,
-                        $configuracao['mt1'],
-                        $linha
-                    ),
-                    'mt2' => $this->lerCampo(
-                        $folha,
-                        $configuracao['mt2'],
-                        $linha
-                    ),
-                    'mt3' => $this->lerCampo(
-                        $folha,
-                        $configuracao['mt3'],
-                        $linha
-                    ),
-                    'mfd' => $this->lerCampo(
-                        $folha,
-                        $configuracao['mfd'],
-                        $linha
-                    ),
-                    'faltas_injustificadas' => $this->lerCampo(
-                        $folha,
-                        $configuracao['faltas_injustificadas'],
-                        $linha
-                    ),
-                ];
-
-                $mt1 = $disciplinas[$chave]['mt1']['valor'];
-
-                if (
-                    is_string($mt1)
-                    && mb_strtoupper(trim($mt1)) === 'EEF'
-                    && $disciplinas[$chave]['mt2']['valor'] === null
-                    && $disciplinas[$chave]['mt3']['valor'] === null
-                    && $disciplinas[$chave]['mfd']['valor'] === null
-                ) {
-                    $anomalias[] = [
-                        'tipo' => 'EEF_COMO_ESTADO',
-                        'linha_origem' => $linha,
-                        'numero_pauta' => $numeroTexto,
-                        'disciplina' => $configuracao['nome'],
-                        'coluna' => $configuracao['mt1'],
-                    ];
-                }
-            }
-
             $alunos[] = [
                 'linha_origem' => $linha,
-                'numero_pauta' => $numeroTexto,
+                'numero_pauta' => $numero,
                 'numero_pauta_formula' => $this->formula(
                     $folha,
                     "B{$linha}"
                 ),
-                'aluno_nome_lido' => $nome,
+                // O nome da folha L.POR é a referência canónica.
+                'aluno_nome_lido' => $alunoReferencia['nome'],
                 'aluno_nome_formula' => $formulaNome,
-                'disciplinas' => $disciplinas,
-                'resultado_final' => $this->lerCampo($folha, 'AT', $linha),
-                'quadro_honra' => $this->lerCampo($folha, 'AV', $linha),
+                'disciplinas' => $disciplinasAluno,
+                'resultado_final' => $this->lerCampo(
+                    $folha,
+                    'AT',
+                    $linha
+                ),
+                'quadro_honra' => $this->lerCampo(
+                    $folha,
+                    'AV',
+                    $linha
+                ),
             ];
+        }
+
+        foreach ($alunosReferencia as $numero => $aluno) {
+            if (! isset($numerosEncontrados[$numero])) {
+                $anomalias[] = [
+                    'tipo' => 'ALUNO_AUSENTE_NA_FINAL',
+                    'numero_pauta' => $numero,
+                    'aluno_nome' => $aluno['nome'],
+                ];
+            }
         }
 
         if ($alunos === []) {
@@ -321,6 +574,57 @@ class PautaFinalReader
             'observacoes_documentais' => $observacoes,
             'anomalias' => $anomalias,
         ];
+    }
+
+    /**
+     * @return array<string, array{valor: int|float|string|null, formula: ?string}>
+     */
+    private function camposDisciplinaVazios(string $nome): array
+    {
+        $campos = ['nome' => $nome];
+
+        foreach (self::COLUNAS_NOTAS as $campo => $_coluna) {
+            $campos[$campo] = [
+                'valor' => null,
+                'formula' => null,
+            ];
+        }
+
+        $campos['faltas_injustificadas'] = [
+            'valor' => null,
+            'formula' => null,
+        ];
+
+        return $campos;
+    }
+
+    /**
+     * @param array<string, mixed> $disciplina
+     * @param list<array<string, mixed>> $anomalias
+     */
+    private function detectarEstadoEEF(
+        array $disciplina,
+        int $linha,
+        string $numero,
+        string $nomeDisciplina,
+        array &$anomalias
+    ): void {
+        foreach (['mt1', 'mt2', 'mt3', 'mfd'] as $campo) {
+            $valor = $disciplina[$campo]['valor'] ?? null;
+
+            if (
+                is_string($valor)
+                && mb_strtoupper(trim($valor)) === 'EEF'
+            ) {
+                $anomalias[] = [
+                    'tipo' => 'EEF_COMO_ESTADO',
+                    'linha_origem' => $linha,
+                    'numero_pauta' => $numero,
+                    'disciplina' => $nomeDisciplina,
+                    'campo' => $campo,
+                ];
+            }
+        }
     }
 
     /**
@@ -369,13 +673,8 @@ class PautaFinalReader
         foreach (self::DISCIPLINAS as $chave => $configuracao) {
             $resultado[$chave] = [
                 'nome' => $configuracao['nome'],
-                'colunas' => [
-                    'mt1' => $configuracao['mt1'],
-                    'mt2' => $configuracao['mt2'],
-                    'mt3' => $configuracao['mt3'],
-                    'mfd' => $configuracao['mfd'],
-                    'faltas_injustificadas' => $configuracao['faltas_injustificadas'],
-                ],
+                'folha' => $configuracao['folha'],
+                'colunas' => self::COLUNAS_NOTAS,
             ];
         }
 
@@ -441,6 +740,32 @@ class PautaFinalReader
         return $texto === '' ? null : $texto;
     }
 
+    private function normalizarNumero(mixed $valor): ?string
+    {
+        if ($valor === null || $valor === '') {
+            return null;
+        }
+
+        if (! is_numeric($valor)) {
+            return null;
+        }
+
+        $numero = (float) $valor;
+
+        if ($numero <= 0 || floor($numero) !== $numero) {
+            return null;
+        }
+
+        return (string) (int) $numero;
+    }
+
+    private function normalizarNome(string $nome): string
+    {
+        $nome = mb_strtoupper(trim($nome), 'UTF-8');
+
+        return preg_replace('/\s+/u', ' ', $nome) ?? $nome;
+    }
+
     private function extrairIdentificacao(
         mixed $valor,
         string $rotulo
@@ -466,7 +791,7 @@ class PautaFinalReader
 
     private function normalizarRotulo(mixed $valor): string
     {
-        $texto = mb_strtoupper(trim((string) $valor));
+        $texto = mb_strtoupper(trim((string) $valor), 'UTF-8');
         $texto = str_replace(
             ['Á', 'À', 'Â', 'Ã', 'É', 'Ê', 'Í', 'Ó', 'Ô', 'Õ', 'Ú', 'Ç'],
             ['A', 'A', 'A', 'A', 'E', 'E', 'I', 'O', 'O', 'O', 'U', 'C'],
@@ -525,11 +850,18 @@ class PautaFinalReader
     ): void {
         $temValores = false;
 
-        for ($linha = 17; $linha <= min(64, $folha->getHighestDataRow()); $linha++) {
+        for (
+            $linha = 17;
+            $linha <= min(64, $folha->getHighestDataRow());
+            $linha++
+        ) {
             foreach ([$colunaInicial, $colunaFinal] as $coluna) {
-                if ($this->valorCalculado($folha, "{$coluna}{$linha}") !== null
-                    && $this->texto($this->valorCalculado($folha, "{$coluna}{$linha}")) !== null
-                ) {
+                $valor = $this->valorCalculado(
+                    $folha,
+                    "{$coluna}{$linha}"
+                );
+
+                if ($valor !== null && $this->texto($valor) !== null) {
                     $temValores = true;
                     break 2;
                 }

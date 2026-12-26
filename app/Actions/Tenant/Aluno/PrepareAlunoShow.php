@@ -4,12 +4,16 @@ namespace App\Actions\Tenant\Aluno;
 
 use App\Models\Central\AnoLectivo;
 use App\Models\Tenant\Aluno;
+use App\Models\Tenant\HistoricoNota;
+use App\Models\Tenant\HistoricoResultado;
+use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\User;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\PreencherHistoricoService;
+use App\Services\Tenant\NotaAlunoService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -19,6 +23,7 @@ class PrepareAlunoShow
     public function __construct(
         private readonly AnoLectivoResolverService $anoLectivoResolverService,
         private readonly PreencherHistoricoService $preencherHistoricoService,
+        private readonly NotaAlunoService $notaAlunoService,
     ) {}
 
     /**
@@ -85,6 +90,13 @@ class PrepareAlunoShow
                 ->values()
                 ->all();
         }
+
+        $dadosNotas = $this->notaAlunoService->dadosAluno(
+            $aluno,
+            $request->query('classe_id'),
+        );
+
+        $historico = $this->historicoAcademico($aluno);
 
         $anosLectivos = AnoLectivo::where('activo', false)
             ->orderBy('data_fim', 'desc')
@@ -160,6 +172,9 @@ class PrepareAlunoShow
                     'classe' => $turmaNoAno?->cursoClasseTurno?->cursoClasse?->classe?->nome,
                     'ano_lectivo' => $turmaNoAno?->anoLectivo?->nome,
                 ],
+                'notas' => $dadosNotas['notas'],
+                'resultado_final' => $dadosNotas['resultado_final'],
+                'historico' => $historico,
                 'can' => [
                     'view' => $user->can('view', $aluno),
                     'update' => $user->can('update', $aluno),
@@ -177,4 +192,82 @@ class PrepareAlunoShow
             'turmasPorTurno' => $turmasPorTurno,
         ];
     }
+
+    /**
+     * Histórico importado, agrupado por inscrição/classe do próprio aluno.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function historicoAcademico(Aluno $aluno): array
+    {
+        $notasHistoricas = HistoricoNota::query()
+            ->where('aluno_id', $aluno->id)
+            ->get(['id', 'turma_aluno_id']);
+
+        $resultadosHistoricos = HistoricoResultado::query()
+            ->where('aluno_id', $aluno->id)
+            ->get([
+                'id',
+                'turma_aluno_id',
+                'resultado_final',
+                'quadro_honra',
+            ]);
+
+        $inscricaoIds = $notasHistoricas->pluck('turma_aluno_id')
+            ->merge($resultadosHistoricos->pluck('turma_aluno_id'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($inscricaoIds->isEmpty()) {
+            return [];
+        }
+
+        $inscricoes = TurmaAluno::query()
+            ->where('aluno_id', $aluno->id)
+            ->whereIn('id', $inscricaoIds)
+            ->with([
+                'turma.cursoClasseTurno.cursoClasse.classe',
+                'turma.anoLectivo',
+            ])
+            ->get()
+            ->keyBy('id');
+
+        return $inscricaoIds
+            ->map(function ($inscricaoId) use ($inscricoes, $notasHistoricas, $resultadosHistoricos) {
+                $inscricao = $inscricoes->get($inscricaoId);
+
+                if (! $inscricao || ! $inscricao->turma) {
+                    return null;
+                }
+
+                $turma = $inscricao->turma;
+                $resultado = $resultadosHistoricos->firstWhere(
+                    'turma_aluno_id',
+                    $inscricaoId,
+                );
+
+                $nomeClasse = $turma->cursoClasseTurno
+                    ?->cursoClasse
+                    ?->classe
+                    ?->nome;
+
+                return [
+                    'id' => (string) $inscricaoId,
+                    'classe' => $nomeClasse ?? 'Classe não identificada',
+                    'ano_lectivo' => $turma->anoLectivo?->nome ?? 'Ano lectivo não identificado',
+                    'resultado' => $resultado?->resultado_final ?? $inscricao->resultado,
+                    'status' => $resultado?->resultado_final ?? $inscricao->situacao,
+                    'disciplinas_count' => $notasHistoricas
+                        ->where('turma_aluno_id', $inscricaoId)
+                        ->count(),
+                    'quadro_honra' => $resultado?->quadro_honra,
+                ];
+            })
+            ->filter()
+            ->sortByDesc('ano_lectivo')
+            ->values()
+            ->all();
+    }
+
 }

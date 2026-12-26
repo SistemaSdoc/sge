@@ -3,6 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { AlunoHeader } from './components/show/aluno-header';
 import { AlunoSidebar } from './components/show/aluno-sidebar';
 import { AlunoActivity } from './components/show/aluno-activity';
+import { AlunoNotas } from './components/show/aluno-notas';
 import { HistoricoPendenteAlert } from './components/show/historico-pendente-alert';
 import { useDialog } from '@/hooks/use-dialog';
 import Preencher from '../preencher-historico/components/preencher-modal';
@@ -141,6 +142,7 @@ export default function Show() {
           <AlunoSidebar aluno={aluno} />
         </div>
         <div className="space-y-6 lg:col-span-2">
+          <AlunoNotas aluno={aluno} />
           <AlunoActivity aluno={aluno} />
         </div>
       </div>
