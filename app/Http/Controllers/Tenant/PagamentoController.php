@@ -354,7 +354,7 @@ class PagamentoController extends Controller
             'itens_count' => count($request->input('itens', [])),
         ]);
 
-        $pagamento = DB::transaction(function () use ($request): Pagamento {
+        $pagamento = DB::transaction(function () use ($request, $auditLogger): Pagamento {
             $valorTotal = 0;
             $linhasParaCriar = [];
 

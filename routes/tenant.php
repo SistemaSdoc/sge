@@ -90,6 +90,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
+use App\Http\Controllers\Tenant\ConselhoNotaController;
 
 /*
 |--------------------------------------------------------------------------
@@ -879,30 +880,92 @@ Route::middleware([
             Route::get('grelha-curricular', [GrelhaCurricularController::class, 'index'])
                 ->middleware('propina.em.dia')
                 ->name('grelha-curricular.index');
-Route::prefix('historico/importar')
-    ->name('historico.importar.')
-    ->group(function () {
-        Route::get(
-            '/novo',
-            [ImportarHistoricoController::class, 'indexPage']
-        )->name('index');
+            Route::prefix('historico/importar')
+                ->name('historico.importar.')
+                ->group(function () {
+                    Route::get(
+                        '/novo',
+                        [ImportarHistoricoController::class, 'indexPage']
+                    )->name('index');
 
-        Route::post('/preparar', [ImportarHistoricoController::class, 'preparar'])
-            ->name('preparar');
+                    Route::post('/preparar', [ImportarHistoricoController::class, 'preparar'])
+                        ->name('preparar');
 
-        Route::get('/{batch}/previa', [ImportarHistoricoController::class, 'previa'])
-            ->name('previa');
+                    Route::get('/{batch}/previa', [ImportarHistoricoController::class, 'previa'])
+                        ->name('previa');
 
-        Route::post('/{batch}/confirmar', [ImportarHistoricoController::class, 'confirmar'])
-            ->name('confirmar');
+                    Route::post('/{batch}/confirmar', [ImportarHistoricoController::class, 'confirmar'])
+                        ->name('confirmar');
 
-        Route::post('/{batch}/cancelar', [ImportarHistoricoController::class, 'cancelar'])
-            ->name('cancelar');
+                    Route::post('/{batch}/cancelar', [ImportarHistoricoController::class, 'cancelar'])
+                        ->name('cancelar');
 
-        Route::post('linha/{row}/resolver', [ImportarHistoricoController::class, 'resolverLinha']);
-        Route::get('{batch}/relatorio', [ImportarHistoricoController::class, 'relatorio']);
-        Route::get('linha/{row}/opcoes', [ImportarHistoricoController::class, 'opcoesResolver']);
-    });
+                    Route::post('linha/{row}/resolver', [ImportarHistoricoController::class, 'resolverLinha']);
+                    Route::get('{batch}/relatorio', [ImportarHistoricoController::class, 'relatorio']);
+                    Route::get('linha/{row}/opcoes', [ImportarHistoricoController::class, 'opcoesResolver']);
+                });
+            Route::get('conselho-notas', [ConselhoNotaController::class, 'index'])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.index');
+
+            Route::get('conselho-notas/turmas/{turma}', [
+                ConselhoNotaController::class,
+                'show',
+            ])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.turmas.show');
+
+
+            Route::get('conselho-notas/turmas/{turma}/gestao', [
+                ConselhoNotaController::class,
+                'gestao',
+            ])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.turmas.gestao');
+
+            Route::post('conselho-notas/turmas/{turma}/notas/{nota}/alterar', [
+                ConselhoNotaController::class,
+                'alterar',
+            ])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.turmas.notas.alterar');
+
+            Route::post('conselho-notas/turmas/{turma}/decisoes/{decisao}/reverter', [
+                ConselhoNotaController::class,
+                'reverter',
+            ])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.turmas.decisoes.reverter');
 
             Route::get('pautas/solicitacoes', [SolicitacaoEdicaoPautaController::class, 'index'])
                 ->name('pautas.solicitacoes.index');
