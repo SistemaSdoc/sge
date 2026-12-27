@@ -37,6 +37,10 @@ class AuditEvent extends Model
 
     public const ACTION_GRADES_FINALIZED = 'grades.finalized';
 
+    public const ACTION_COUNCIL_NOTES_UPDATED = 'conselho_notes.updated';
+
+    public const ACTION_COUNCIL_NOTES_REVERSED = 'conselho_notes.reversed';
+
     public const ACTION_GRADE_EDIT_REQUESTED = 'grade_edit.requested';
 
     public const ACTION_GRADE_EDIT_APPROVED = 'grade_edit.approved';
@@ -206,6 +210,8 @@ class AuditEvent extends Model
         self::ACTION_LESSON_RESTORED => 'Aula reativada',
         self::ACTION_GRADES_UPDATED => 'Notas lançadas ou alteradas',
         self::ACTION_GRADES_FINALIZED => 'Pauta finalizada',
+        self::ACTION_COUNCIL_NOTES_UPDATED => 'Notas alteradas pelo Conselho',
+        self::ACTION_COUNCIL_NOTES_REVERSED => 'Decisão do Conselho revertida',
         self::ACTION_GRADE_EDIT_REQUESTED => 'Pedido de edição de pauta enviado',
         self::ACTION_GRADE_EDIT_APPROVED => 'Pedido de edição de pauta aprovado',
         self::ACTION_GRADE_EDIT_REJECTED => 'Pedido de edição de pauta rejeitado',
@@ -290,6 +296,7 @@ class AuditEvent extends Model
         'users' => 'Utilizadores e permissões',
         'lessons' => 'Aulas e sumários',
         'grades' => 'Notas e pautas',
+        'conselho_notes' => 'Conselho de Notas',
         'grade_edit' => 'Pedidos de edição de pauta',
         'exams' => 'Provas e prazos',
         'students' => 'Alunos',

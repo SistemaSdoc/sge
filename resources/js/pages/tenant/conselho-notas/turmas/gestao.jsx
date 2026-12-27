@@ -244,7 +244,6 @@ export default function GestaoConselhoNotas({
     );
 
     function seleccionarNota(nota) {
-        console.log('[ConselhoNotas] Clique em Alterar:', nota);
 
         setNotaSelecionada(nota);
         setCampoSelecionado('');
@@ -298,8 +297,7 @@ formularioAlteracao.post(
     {
         preserveScroll: true,
 
-        onSuccess: (page) => {
-            console.log('[ConselhoNotas] onSuccess:', page);
+        onSuccess: () => {
             cancelarAlteracao();
         },
 
@@ -307,9 +305,6 @@ formularioAlteracao.post(
             console.error('[ConselhoNotas] onError:', errors);
         },
 
-        onFinish: () => {
-            console.log('[ConselhoNotas] onFinish');
-        },
     },
 );
 }
@@ -894,7 +889,7 @@ formularioAlteracao.post(
                                                         <Badge variant="outline">
                                                             Revertida
                                                         </Badge>
-                                                    ) : (
+                                                    ) : decisao.pode_reverter ? (
                                                         <div className="flex flex-col gap-2">
                                                             <Badge variant="success">
                                                                 Activa
@@ -910,6 +905,10 @@ formularioAlteracao.post(
                                                                 Reverter
                                                             </Button>
                                                         </div>
+                                                    ) : (
+                                                        <Badge variant="outline">
+                                                            Substituída
+                                                        </Badge>
                                                     )}
                                                 </TableCell>
                                             </TableRow>

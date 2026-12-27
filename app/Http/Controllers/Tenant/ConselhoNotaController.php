@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Central\AnoLectivo;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ConselhoNotaDecisao;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\Instituicao;
@@ -15,10 +16,12 @@ use App\Models\Tenant\User;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\ConselhoNotaResolverService;
 use App\Services\Tenant\ConselhoNotaService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -590,7 +593,7 @@ class ConselhoNotaController extends Controller
          * Histórico imutável de decisões da turma.
          * A autorização de visualização é aplicada a cada decisão.
          */
-        $decisoes = ConselhoNotaDecisao::query()
+        $decisoesRegistadas = ConselhoNotaDecisao::query()
             ->whereIn('turma_disciplina_professor_id', $tdpIds)
             ->whereHas(
                 'nota',
@@ -617,6 +620,7 @@ class ConselhoNotaController extends Controller
                 'decisaoOrigem',
                 'reversoes',
             ])
+            ->orderByDesc('sequencia')
             ->orderByDesc('created_at')
             ->get()
             ->filter(function (ConselhoNotaDecisao $decisao) use (
@@ -634,6 +638,20 @@ class ConselhoNotaController extends Controller
                         $decisao,
                     );
             })
+            ->values();
+
+        // A última decisão é determinada por nota e campo,
+        // incluindo os registos de reversão.
+        $ultimasDecisoesPorCampo = $decisoesRegistadas
+            ->groupBy(
+                fn(ConselhoNotaDecisao $decisao) =>
+                    $decisao->nota_id . '|' . $decisao->campo,
+            )
+            ->map(
+                fn($grupo) => (string) $grupo->first()->getKey(),
+            );
+
+        $decisoes = $decisoesRegistadas
             ->map(fn(ConselhoNotaDecisao $decisao) => [
                 'id' => $decisao->id,
                 'nota_id' => $decisao->nota_id,
@@ -663,6 +681,11 @@ class ConselhoNotaController extends Controller
                 'tipo' => $decisao->tipo,
                 'decisao_origem_id' => $decisao->decisao_origem_id,
                 'foi_revertida' => $decisao->reversoes->isNotEmpty(),
+                'pode_reverter' => $decisao->tipo === 'alteracao'
+                    && $decisao->reversoes->isEmpty()
+                    && ($ultimasDecisoesPorCampo->get(
+                        $decisao->nota_id . '|' . $decisao->campo,
+                    ) === (string) $decisao->getKey()),
                 'responsavel' => $decisao->user?->name,
                 'created_at' => $decisao->created_at,
             ])
@@ -707,6 +730,7 @@ class ConselhoNotaController extends Controller
         Turma $turma,
         Nota $nota,
         ConselhoNotaService $service,
+        TenantAuditLogger $auditLogger,
     ): RedirectResponse {
         $this->authorize('conselhoNotas.viewAny');
 
@@ -729,12 +753,96 @@ class ConselhoNotaController extends Controller
             'motivo' => ['required', 'string', 'min:5', 'max:5000'],
         ]);
 
-        $service->alterarNota(
-            $nota,
-            $dados['alteracoes'],
-            $dados['motivo'],
+        DB::transaction(function () use (
+            $request,
             $user,
-        );
+            $turma,
+            $nota,
+            $service,
+            $auditLogger,
+            $dados,
+        ): void {
+            $decisoes = $service->alterarNota(
+                $nota,
+                $dados['alteracoes'],
+                $dados['motivo'],
+                $user,
+            );
+
+            $primeiraDecisao = $decisoes->first();
+
+            if (!$primeiraDecisao) {
+                throw new \RuntimeException(
+                    'O serviço não devolveu decisões para a alteração.'
+                );
+            }
+
+            $changes = [];
+
+            foreach ($decisoes as $decisao) {
+                $changes[$decisao->campo] = [
+                    'before' => $decisao->valor_anterior['valor'] ?? null,
+                    'after' => $decisao->valor_aprovado['valor'] ?? null,
+                ];
+            }
+
+            $changes['motivo'] = [
+                'before' => null,
+                'after' => $dados['motivo'],
+            ];
+
+            $changes['operacao_id'] = [
+                'before' => null,
+                'after' => $primeiraDecisao->operacao_id,
+            ];
+
+            $changes['decisoes_ids'] = [
+                'before' => null,
+                'after' => implode(', ', $decisoes->modelKeys()),
+            ];
+
+            $changes['periodo'] = [
+                'before' => null,
+                'after' => $primeiraDecisao->periodo,
+            ];
+
+            $changes['turma_aluno_id'] = [
+                'before' => null,
+                'after' => $primeiraDecisao->turma_aluno_id,
+            ];
+
+            $changes['turma_disciplina_professor_id'] = [
+                'before' => null,
+                'after' => $primeiraDecisao->turma_disciplina_professor_id,
+            ];
+
+            $nota->loadMissing(
+                'turmaDisciplinaProfessor.classeTurnoDisciplina.disciplina'
+            );
+
+            $disciplina = $nota->turmaDisciplinaProfessor
+                ?->classeTurnoDisciplina
+                ?->disciplina
+                ?->nome ?? 'Disciplina não identificada';
+
+            $subjectLabel = sprintf(
+                'Nota %s — Aluno #%s — Turma %s — Disciplina %s — Período %s',
+                $nota->id,
+                $nota->turma_aluno_id,
+                $turma->nome,
+                $disciplina,
+                $primeiraDecisao->periodo,
+            );
+
+            $auditLogger->record(
+                $request,
+                $user,
+                AuditEvent::ACTION_COUNCIL_NOTES_UPDATED,
+                $nota,
+                $subjectLabel,
+                $changes,
+            );
+        }, 3);
 
         return back()->with(
             'success',
@@ -751,6 +859,7 @@ class ConselhoNotaController extends Controller
         Turma $turma,
         ConselhoNotaDecisao $decisao,
         ConselhoNotaService $service,
+        TenantAuditLogger $auditLogger,
     ): RedirectResponse {
         $this->authorize('conselhoNotas.viewAny');
 
@@ -789,11 +898,84 @@ class ConselhoNotaController extends Controller
             'motivo' => ['required', 'string', 'min:5', 'max:5000'],
         ]);
 
-        $service->reverterDecisao(
-            $decisao->id,
-            $dados['motivo'],
+        DB::transaction(function () use (
+            $request,
             $user,
-        );
+            $turma,
+            $nota,
+            $decisao,
+            $service,
+            $auditLogger,
+            $dados,
+        ): void {
+            $reversao = $service->reverterDecisao(
+                $decisao->id,
+                $dados['motivo'],
+                $user,
+            );
+
+            $changes = [
+                $reversao->campo => [
+                    'before' => $reversao->valor_anterior['valor'] ?? null,
+                    'after' => $reversao->valor_aprovado['valor'] ?? null,
+                ],
+                'motivo' => [
+                    'before' => null,
+                    'after' => $dados['motivo'],
+                ],
+                'decisao_origem_id' => [
+                    'before' => null,
+                    'after' => $decisao->id,
+                ],
+                'decisao_reversao_id' => [
+                    'before' => null,
+                    'after' => $reversao->id,
+                ],
+                'operacao_id' => [
+                    'before' => null,
+                    'after' => $reversao->operacao_id,
+                ],
+                'periodo' => [
+                    'before' => null,
+                    'after' => $reversao->periodo,
+                ],
+                'turma_aluno_id' => [
+                    'before' => null,
+                    'after' => $reversao->turma_aluno_id,
+                ],
+                'turma_disciplina_professor_id' => [
+                    'before' => null,
+                    'after' => $reversao->turma_disciplina_professor_id,
+                ],
+            ];
+
+            $nota->loadMissing(
+                'turmaDisciplinaProfessor.classeTurnoDisciplina.disciplina'
+            );
+
+            $disciplina = $nota->turmaDisciplinaProfessor
+                ?->classeTurnoDisciplina
+                ?->disciplina
+                ?->nome ?? 'Disciplina não identificada';
+
+            $subjectLabel = sprintf(
+                'Nota %s — Aluno #%s — Turma %s — Disciplina %s — Período %s',
+                $nota->id,
+                $nota->turma_aluno_id,
+                $turma->nome,
+                $disciplina,
+                $reversao->periodo,
+            );
+
+            $auditLogger->record(
+                $request,
+                $user,
+                AuditEvent::ACTION_COUNCIL_NOTES_REVERSED,
+                $nota,
+                $subjectLabel,
+                $changes,
+            );
+        }, 3);
 
         return back()->with(
             'success',
