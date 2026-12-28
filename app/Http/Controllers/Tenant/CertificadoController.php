@@ -9,11 +9,9 @@ use App\Models\Tenant\Aluno;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
-use App\Models\Tenant\ElementoGrupoPap;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
-use App\Models\Tenant\TurmaAluno;
-use App\Models\Tenant\TurmaDisciplinaProfessor;
+use App\Services\Tenant\CertificadoService;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Writer\PngWriter;
 use Inertia\Inertia;
@@ -21,142 +19,10 @@ use Spatie\Browsershot\Browsershot;
 
 class CertificadoController extends Controller
 {
-    // =========================================================================
-    //  MÉTODO CENTRAL — toda a lógica de cálculo num único lugar
-    // =========================================================================
-    private function calcularDadosCertificado(Aluno $aluno, Turma $turma): array
-    {
-        $nomesPapEcs = ['prova de aptidão profissional', 'estágio curricular supervisionado'];
 
-        $turmasDoAluno = TurmaAluno::where('aluno_id', $aluno->id)
-            ->pluck('turma_id');
-
-        $tdps = TurmaDisciplinaProfessor::with('classeTurnoDisciplina.disciplina')
-            ->whereIn('turma_id', $turmasDoAluno)
-            ->get();
-
-        $porDisciplina = [];
-
-        foreach ($tdps as $tdp) {
-            $disciplina = $tdp->classeTurnoDisciplina?->disciplina;
-
-            if (! $disciplina) {
-                continue;
-            }
-
-            $turmaAluno = TurmaAluno::where('turma_id', $tdp->turma_id)
-                ->where('aluno_id', $aluno->id)
-                ->first();
-
-            if (! $turmaAluno) {
-                continue;
-            }
-
-            $nota = $turmaAluno->notas()
-                ->where('turma_disciplina_professor_id', $tdp->id)
-                ->whereNotNull('media_final')
-                ->first();
-
-            if (! $nota) {
-                continue;
-            }
-
-            $mediaFinal = (float) $nota->media_final;
-
-            // Verificar se existe nota de recurso (período 4)
-            $notaRecurso = $turmaAluno->notas()
-                ->where('turma_disciplina_professor_id', $tdp->id)
-                ->where('periodo', 4)
-                ->whereNotNull('media_trimestral')
-                ->first();
-
-            // Usar a maior entre média final e nota do recurso
-            if ($notaRecurso && (float) $notaRecurso->media_trimestral > $mediaFinal) {
-                $mediaFinal = (float) $notaRecurso->media_trimestral;
-            }
-
-            $mediaArredondada = round($mediaFinal * 2) / 2;
-            $id = $disciplina->id;
-
-            if (! isset($porDisciplina[$id])) {
-                $porDisciplina[$id] = [
-                    'disciplina' => $disciplina->nome,
-                    'componente' => $disciplina->componente ?? 'tecnica',
-                    'medias' => [],
-                ];
-            }
-
-            $porDisciplina[$id]['medias'][] = $mediaArredondada;
-        }
-
-        $notas = [];
-        $somaMedias = 0;
-        $totalDisciplinas = 0;
-        $notaEcs = null; // ← inicializar aqui
-
-        foreach ($porDisciplina as $item) {
-            $mediaFinal = round(
-                (array_sum($item['medias']) / count($item['medias'])) * 2
-            ) / 2;
-
-            $componente = $item['componente'];
-            $nomeDisc = strtolower($item['disciplina']);
-
-            // Capturar ECS para linha fixa
-            if (str_contains($nomeDisc, 'estágio')) {
-                $notaEcs = $mediaFinal;
-            }
-
-            // ← PAP e ECS NÃO entram na tabela de disciplinas
-            if (! in_array($nomeDisc, $nomesPapEcs)) {
-                $notas[$componente][] = [
-                    'disciplina' => $item['disciplina'],
-                    'media_final' => $mediaFinal,
-                    'extenso' => $this->numeroParaExtenso($mediaFinal),
-                ];
-
-                $somaMedias += $mediaFinal;
-                $totalDisciplinas++;
-            }
-        }
-
-        $mediaPC = $totalDisciplinas > 0
-            ? round(($somaMedias / $totalDisciplinas) * 2) / 2
-            : null;
-
-        // Nota PAP via ElementoGrupoPap (mantém igual)
-        $elementoPap = ElementoGrupoPap::whereHas(
-            'grupoPap',
-            fn ($q) => $q->whereIn('turma_id', $turmasDoAluno)
-        )->where('aluno_id', $aluno->id)->first();
-
-        $notaPap = $elementoPap?->nota_individual
-            ?? $elementoPap?->grupoPap?->nota_final
-            ?? null;
-
-        if ($notaPap !== null) {
-            $notaPap = round((float) $notaPap * 2) / 2;
-        }
-
-        $classificacaoFinal = null;
-        if ($mediaPC !== null && $notaPap !== null && $notaEcs !== null) {
-            $classificacaoFinal = round(
-                ((4 * $mediaPC) + $notaPap + $notaEcs) / 6 * 2
-            ) / 2;
-        }
-
-        return [
-            'notas' => $notas,
-            'media_pc' => $mediaPC,
-            'media_pc_extenso' => $this->numeroParaExtenso($mediaPC),
-            'nota_pap' => $notaPap,
-            'nota_pap_extenso' => $this->numeroParaExtenso($notaPap),
-            'nota_ecs' => $notaEcs,
-            'nota_ecs_extenso' => $this->numeroParaExtenso($notaEcs),
-            'classificacao_final' => $classificacaoFinal,
-            'classificacao_final_extenso' => $this->numeroParaExtenso($classificacaoFinal),
-        ];
-    }
+    public function __construct(
+        private readonly CertificadoService $certificadoService,
+    ) {}
 
     // =========================================================================
     //  SHOW — página de verificação via QR Code
@@ -188,7 +54,7 @@ class CertificadoController extends Controller
         $instituicaoCurso = $turmaAluno->cursoClasseTurno?->cursoClasse?->cursoTutelado?->instituicaoCurso;
 
         // ── Usa o mesmo cálculo do gerar() ───────────────────────────────
-        $calc = $this->calcularDadosCertificado($aluno, $turmaAluno);
+        $calc = $this->certificadoService->calcular($aluno, $turmaAluno);
 
         return Inertia::render('tenant/certificado/show', [
             'certificado' => [
@@ -236,7 +102,7 @@ class CertificadoController extends Controller
         $candidato = $aluno->inscricao->candidato;
 
         // ── Usa o mesmo cálculo do show() ────────────────────────────────
-        $calc = $this->calcularDadosCertificado($aluno, $turma);
+        $calc = $this->certificadoService->calcular($aluno, $turma);
 
         // QR Code
         // $url = 'http://192.168.1.211:8000/certificados/' . $aluno->id . '/verificar';
@@ -305,7 +171,7 @@ class CertificadoController extends Controller
         $instituicaoCurso = $cursoTutelado->instituicaoCurso;
         $candidato = $aluno->inscricao->candidato;
 
-        $calc = $this->calcularDadosCertificado($aluno, $turma);
+        $calc = $this->certificadoService->calcular($aluno, $turma);
 
         $url = 'http://192.168.1.175:8000/certificados/'.$aluno->id.'/verificar';
 
@@ -361,41 +227,5 @@ class CertificadoController extends Controller
             );
     }
 
-    // =========================================================================
-    //  HELPER — número → extenso
-    // =========================================================================
-    private function numeroParaExtenso(?float $numero): string
-    {
-        if ($numero === null) {
-            return '—';
-        }
 
-        $chave = (int) round($numero);
-
-        $mapa = [
-            0 => 'Zero',
-            1 => 'Um',
-            2 => 'Dois',
-            3 => 'Três',
-            4 => 'Quatro',
-            5 => 'Cinco',
-            6 => 'Seis',
-            7 => 'Sete',
-            8 => 'Oito',
-            9 => 'Nove',
-            10 => 'Dez',
-            11 => 'Onze',
-            12 => 'Doze',
-            13 => 'Treze',
-            14 => 'Catorze',
-            15 => 'Quinze',
-            16 => 'Dezasseis',
-            17 => 'Dezassete',
-            18 => 'Dezoito',
-            19 => 'Dezanove',
-            20 => 'Vinte',
-        ];
-
-        return ($mapa[$chave] ?? (string) $chave).' Valores';
-    }
 }

@@ -1,4 +1,3 @@
-import { useMemo, useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
@@ -8,7 +7,15 @@ import {
     RotateCcw,
     Save,
 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
+import {
+    alterar,
+    reverter,
+} from '@/actions/App/Http/Controllers/Tenant/ConselhoNotaController';
+import { EmptyState } from '@/components/empty-state';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     Card,
     CardContent,
@@ -17,12 +24,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import { EmptyState } from '@/components/empty-state';
-
 import {
     Select,
     SelectContent,
@@ -30,7 +32,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-
 import {
     Table,
     TableBody,
@@ -39,11 +40,10 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 
-import {
-    alterar,
-    reverter,
-} from '@/actions/App/Http/Controllers/Tenant/ConselhoNotaController';
+
+
 
 import { index as conselhoNotasIndex } from '@/routes/tenant/dashboard/conselho-notas';
 

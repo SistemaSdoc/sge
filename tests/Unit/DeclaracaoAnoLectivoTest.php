@@ -1,13 +1,13 @@
 <?php
 
-use App\Models\Aluno;
-use App\Models\AnoLectivo;
-use App\Models\CursoClasse;
-use App\Models\CursoClasseTurno;
-use App\Models\Inscricao;
-use App\Models\Turma;
-use App\Services\DeclaracaoComNotaService;
-use App\Services\DeclaracaoSemNotaService;
+use App\Models\Tenant\Aluno;
+use App\Models\Central\AnoLectivo;
+use App\Models\Tenant\CursoClasse;
+use App\Models\Tenant\CursoClasseTurno;
+use App\Models\Tenant\Inscricao;
+use App\Models\Tenant\Turma;
+use App\Services\Tenant\DeclaracaoComNotaService;
+use App\Services\Tenant\DeclaracaoSemNotaService;
 use Tests\TestCase;
 
 uses(TestCase::class);

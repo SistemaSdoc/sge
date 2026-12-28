@@ -1,6 +1,8 @@
-import { BookOpen } from 'lucide-react';
 import { router } from '@inertiajs/react';
+import { BookOpen } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
+import TablePagination from '@/components/table-pagination';
+import { TableSearch } from '@/components/table-search';
 import {
   Card,
   CardContent,
@@ -16,10 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import TablePagination from '@/components/table-pagination';
-import { TableSearch } from '@/components/table-search';
 import { useTableSearch } from '@/hooks/use-table-search';
-import { Link } from '@inertiajs/react';
 import { show as showTurma } from '@/routes/tenant/dashboard/conselho-notas/turmas';
 
 export function TurmasTable({

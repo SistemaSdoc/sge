@@ -174,17 +174,30 @@ class RegraAcademicaService
      */
     public function resolverSituacaoRecurso(TurmaAluno $turmaAluno): array
     {
-        $turmaAluno = $this->conselhoNotaResolverService->resolver($turmaAluno);
+        return $this->resolverSituacaoRecursoComMatricula($turmaAluno)['resultado'];
+    }
+
+    /**
+     * Resolve o recurso e devolve também a matrícula com as notas oficiais.
+     *
+     * @return array{resultado: array<string, mixed>, turma_aluno: TurmaAluno}
+     */
+    public function resolverSituacaoRecursoComMatricula(TurmaAluno $turmaAluno): array
+    {
+        $turmaAlunoResolvido = $this->conselhoNotaResolverService->resolver($turmaAluno);
 
         $avaliacaoRecurso = $this->recurso->avaliar(
-            turmaAluno: $turmaAluno,
+            turmaAluno: $turmaAlunoResolvido,
         );
 
-        return $this->resultado->construir(
-            $avaliacaoRecurso['situacao'],
-            $avaliacaoRecurso['mensagem'],
-            $avaliacaoRecurso['detalhes'],
-        );
+        return [
+            'resultado' => $this->resultado->construir(
+                $avaliacaoRecurso['situacao'],
+                $avaliacaoRecurso['mensagem'],
+                $avaliacaoRecurso['detalhes'],
+            ),
+            'turma_aluno' => $turmaAlunoResolvido,
+        ];
     }
 
     private function mediaFinalBase(TurmaAluno $turmaAluno, Nota $notaPeriodo3): float

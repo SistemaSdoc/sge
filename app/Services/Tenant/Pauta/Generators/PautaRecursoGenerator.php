@@ -28,16 +28,19 @@ class PautaRecursoGenerator
             ->get();
 
         $resultadosCache = [];
+        $turmaAlunosResolvidos = [];
         $idsEmRecurso = collect();
 
-        $alunosElegiveis = $turmaAlunos->filter(function (TurmaAluno $ta) use (&$resultadosCache, &$idsEmRecurso): bool {
-            $resultadoRecurso = $this->regraAcademicaService->resolverSituacaoRecurso($ta);
+        $alunosElegiveis = $turmaAlunos->filter(function (TurmaAluno $ta) use (&$resultadosCache, &$turmaAlunosResolvidos, &$idsEmRecurso): bool {
+            $resolucao = $this->regraAcademicaService->resolverSituacaoRecursoComMatricula($ta);
+            $resultadoRecurso = $resolucao['resultado'];
 
             if ($resultadoRecurso['detalhes'] === []) {
                 return false;
             }
 
             $resultadosCache[$ta->id] = $resultadoRecurso;
+            $turmaAlunosResolvidos[$ta->id] = $resolucao['turma_aluno'];
             $ids = collect($resultadoRecurso['detalhes'])
                 ->pluck('disciplina_id');
             $idsEmRecurso = $idsEmRecurso->merge($ids);
@@ -59,7 +62,7 @@ class PautaRecursoGenerator
         $linhasAlunos = $alunosElegiveis
             ->values()
             ->map(fn (TurmaAluno $ta, int $index) => $this->montarAluno(
-                $ta,
+                $turmaAlunosResolvidos[$ta->id],
                 $index + 1,
                 $disciplinas,
                 $resultadosCache[$ta->id],

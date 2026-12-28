@@ -26,6 +26,9 @@ const paddingAroundControl = [
 
 /** @type {import('eslint').Linter.Config[]} */
 export default [
+    {
+        files: ['**/*.{js,jsx,mjs,cjs}'],
+    },
     js.configs.recommended,
     reactHooks.configs.flat['recommended-latest'],
     ...typescript.configs.recommended,

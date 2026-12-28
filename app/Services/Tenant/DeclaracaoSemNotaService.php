@@ -10,6 +10,8 @@ use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use Carbon\Carbon;
+use RuntimeException;
+use Throwable;
 use ZipArchive;
 
 class DeclaracaoSemNotaService
@@ -40,8 +42,17 @@ class DeclaracaoSemNotaService
         Carbon::setLocale('pt');
 
         $cursoTutelado->load('instituicaoCurso.curso');
-        $candidato = $aluno->inscricao->candidato;
-        $anoLectivo = $turma->anoLectivo ?? $aluno->inscricao->anoLectivo;
+        $candidato = $aluno->inscricao?->candidato;
+        $anoLectivo = $turma->anoLectivo ?? $aluno->inscricao?->anoLectivo;
+
+        if (! $candidato) {
+            throw new RuntimeException('Não foi possível identificar o candidato associado ao aluno.');
+        }
+
+        if (! $anoLectivo) {
+            throw new RuntimeException('Não foi possível identificar o ano lectivo da declaração.');
+        }
+
         $classe = $turma->cursoClasseTurno->cursoClasse->classe;
         $curso = $cursoTutelado->instituicaoCurso->curso;
 
@@ -50,7 +61,7 @@ class DeclaracaoSemNotaService
             default => 'Instituto',
         };
 
-        $turno = $cct->turno?->nome ?? '';
+        $turno = $cursoClasseTurno->turno?->nome ?? '';
         $curriculum = match (true) {
             str_contains(strtolower($turno), 'noite') => 'Noturno',
             default => 'Diurno',
@@ -60,7 +71,11 @@ class DeclaracaoSemNotaService
             ->where('turma_id', $turma->id)
             ->first();
 
-        $notaFinal = $turmaAluno?->notas()
+        if (! $turmaAluno) {
+            throw new RuntimeException('O aluno não está associado à turma seleccionada.');
+        }
+
+        $notaFinal = $turmaAluno->notas()
             ->where('periodo', 3)
             ->first();
 
@@ -75,7 +90,7 @@ class DeclaracaoSemNotaService
         $substituicoes = [
             'nome da instituição ou colégio' => mb_strtoupper($instituicao->nome, 'UTF-8'),
             'declaracao_numero' => 'Nº'.str_pad($numeroDeclaracao, 3, '0', STR_PAD_LEFT).'/SP/'.now()->year,
-            '[finalidade do doc.]' => 'de '.($efeito ?? 'de frequência e aproveitamento escolar'),
+            '[finalidade do doc.]' => $efeito ?: 'de frequência e aproveitamento escolar',
             'ex João Silva' => mb_strtoupper($candidato->nome, 'UTF-8'),
             '[Nome dos encarregados]' => $candidato->filiacao ?? '_______________',
             '[Instituto/Colégio]' => $tipo,
@@ -93,24 +108,74 @@ class DeclaracaoSemNotaService
             '[Nome do director]' => $instituicao->subdirector ?? '_______________',
         ];
 
-        $tmp = tempnam(sys_get_temp_dir(), 'decl_').'.docx';
-        copy($this->template, $tmp);
-
-        $zip = new ZipArchive;
-        $zip->open($tmp);
-        $xml = $zip->getFromName('word/document.xml');
-
-        foreach ($substituicoes as $placeholder => $valor) {
-            $xml = str_replace(
-                $placeholder,
-                htmlspecialchars($valor, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
-                $xml
+        if (! is_file($this->template) || ! is_readable($this->template)) {
+            throw new RuntimeException(
+                "Template da declaração sem notas não encontrado ou sem permissão de leitura: {$this->template}"
             );
         }
 
-        $zip->addFromString('word/document.xml', $xml);
-        $zip->close();
+        $tmpBase = tempnam(sys_get_temp_dir(), 'decl_');
 
-        return $tmp;
+        if ($tmpBase === false) {
+            throw new RuntimeException('Não foi possível criar o ficheiro temporário da declaração.');
+        }
+
+        $tmp = $tmpBase.'.docx';
+
+        if (! rename($tmpBase, $tmp)) {
+            @unlink($tmpBase);
+            throw new RuntimeException('Não foi possível preparar o ficheiro temporário DOCX.');
+        }
+
+        $zip = new ZipArchive;
+        $zipAberto = false;
+
+        try {
+            if (! copy($this->template, $tmp)) {
+                throw new RuntimeException('Não foi possível copiar o template da declaração.');
+            }
+
+            if ($zip->open($tmp) !== true) {
+                throw new RuntimeException('Não foi possível abrir o template DOCX da declaração.');
+            }
+
+            $zipAberto = true;
+            $xml = $zip->getFromName('word/document.xml');
+
+            if ($xml === false) {
+                throw new RuntimeException('O template DOCX não contém word/document.xml.');
+            }
+
+            foreach ($substituicoes as $placeholder => $valor) {
+                $xml = str_replace(
+                    $placeholder,
+                    htmlspecialchars((string) $valor, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
+                    $xml
+                );
+            }
+
+            if (! $zip->addFromString('word/document.xml', $xml)) {
+                throw new RuntimeException('Não foi possível actualizar o conteúdo da declaração.');
+            }
+
+            if (! $zip->close()) {
+                $zipAberto = false;
+                throw new RuntimeException('Não foi possível finalizar o ficheiro DOCX da declaração.');
+            }
+
+            $zipAberto = false;
+
+            return $tmp;
+        } catch (Throwable $exception) {
+            if ($zipAberto) {
+                $zip->close();
+            }
+
+            if (is_file($tmp)) {
+                @unlink($tmp);
+            }
+
+            throw $exception;
+        }
     }
 }

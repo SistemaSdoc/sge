@@ -1,8 +1,8 @@
 import { router } from '@inertiajs/react';
-import { ConselhoFiltros } from './components/filtros';
-import { TurmasTable } from './components/turmas-table';
 import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
 import { setMobileHeader } from '@/utils/mobile-header';
+import { ConselhoFiltros } from './components/filtros';
+import { TurmasTable } from './components/turmas-table';
 
 export default function Index({
   instituicao,

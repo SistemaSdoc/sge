@@ -1,7 +1,16 @@
 
-import { useMemo, useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft, FileText } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { gestao as conselhoNotasGestao } from '@/actions/App/Http/Controllers/Tenant/ConselhoNotaController';
+import { EmptyState } from '@/components/empty-state';
+import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbList,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -11,14 +20,6 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 
-import {
-    Breadcrumb,
-    BreadcrumbItem,
-    BreadcrumbLink,
-    BreadcrumbList,
-    BreadcrumbPage,
-    BreadcrumbSeparator,
-} from '@/components/ui/breadcrumb';
 
 import {
     Select,
@@ -37,8 +38,6 @@ import {
     TableRow,
 } from '@/components/ui/table';
 
-import { EmptyState } from '@/components/empty-state';
-import { gestao as conselhoNotasGestao } from '@/actions/App/Http/Controllers/Tenant/ConselhoNotaController';
 import { index as conselhoNotasIndex } from '@/routes/tenant/dashboard/conselho-notas';
 
 const CAMPOS_POR_PERIODO = {
@@ -205,10 +204,6 @@ export default function Show({
             String(novaDisciplina?.periodos?.[0] ?? ''),
         );
     }
-
-    const nomeInstituicao =
-        turma.instituicao?.nome ??
-        'Instituição';
 
     return (
         <>
