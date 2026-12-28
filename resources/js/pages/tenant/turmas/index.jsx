@@ -15,6 +15,7 @@ export default function Index({
   filters,
   cursos = [],
   classes = [],
+  turnos = [],
   instituicaoId,
   anoLectivoActual,
   anosLectivos = [],
@@ -59,8 +60,11 @@ export default function Index({
         <TurmaForm
           instituicaoId={instituicaoId}
           closeDrawer={closeDrawer}
-          classes={classes}
           cursos={cursos}
+          classes={classes}
+          turnos={turnos}
+          anoLectivoActual={anoLectivoActual}
+          anosLectivos={anosLectivos}
           onSuccess={() => {
             closeDrawer();
             router.reload({ only: ['turmas'] });
@@ -75,6 +79,7 @@ export default function Index({
     backUrl: mobileHeaderParent().url,
     backMode: 'history',
   });
+
   return (
     <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
       <Head title="Turmas" />
