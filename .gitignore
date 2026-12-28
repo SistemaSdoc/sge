@@ -8,7 +8,6 @@
 /storage/*.key
 /storage/pail
 /storage/app/public
-/storage/*/
 /resources/js/actions
 /resources/js/routes
 /resources/js/wayfinder
@@ -33,3 +32,4 @@ yarn-error.log
 /.agents
 # Storage por tenant (uploads de utilizadores)
 /storage/tenant*
+.env.bak

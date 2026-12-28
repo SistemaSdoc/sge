@@ -14,12 +14,14 @@ use App\Http\Requests\Tenant\CursoTutelado\UpdateSugestaoTemaPapRequest;
 use App\Http\Requests\Tenant\CursoTutelado\UploadCursoTuteladoDocumentosRequest;
 use App\Http\Resources\Tenant\CursoTutelado\CursoTuteladoResourceEdit;
 use App\Http\Resources\Tenant\CursoTutelado\CursoTuteladoResourceShow;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\SugestaoTemaPap;
 use App\Models\Tenant\User;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\CursoTuteladoViewService;
+use App\Services\Tenant\TenantAuditLogger;
 use App\Traits\NotificaSugestaoTemaPap;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -91,13 +93,26 @@ class CursoTuteladoController extends Controller
      */
     public function store(
         StoreCursoTuteladoRequest $request,
-        Instituicao $instituicao
+        Instituicao $instituicao,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('create', CursoTutelado::class);
 
         $validated = $request->validated();
 
-        $this->createCursoTutelado->handle($instituicao, $validated);
+        $cursoTutelado = $this->createCursoTutelado->handle($instituicao, $validated);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_CREATED,
+            $cursoTutelado,
+            'Curso tutelado',
+            [
+                'tipo_tutela' => $cursoTutelado->tipo_tutela,
+                'classe_count' => $cursoTutelado->classes()->count(),
+                'instituicao_id' => $instituicao->id,
+            ],
+        );
 
         return to_route('tenant.dashboard.instituicoes.cursos-tutelados.index', $instituicao)->with('toast', [
             'type' => 'success',
@@ -230,11 +245,30 @@ class CursoTuteladoController extends Controller
     public function update(
         UpdateCursoTuteladoRequest $request,
         Instituicao $instituicao,
-        CursoTutelado $cursoTutelado
+        CursoTutelado $cursoTutelado,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('update', $cursoTutelado);
 
+        $before = [
+            'tipo_tutela' => $cursoTutelado->tipo_tutela,
+            'classe_count' => $cursoTutelado->classes()->count(),
+        ];
         $this->updateCursoTutelado->handle($instituicao, $cursoTutelado, $request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $cursoTutelado,
+            'Curso tutelado',
+            [
+                'before' => $before,
+                'after' => [
+                    'tipo_tutela' => $cursoTutelado->fresh()->tipo_tutela,
+                    'classe_count' => $cursoTutelado->classes()->count(),
+                ],
+            ],
+        );
 
         return to_route('tenant.dashboard.instituicoes.cursos-tutelados.index', $instituicao)->with('toast', [
             'type' => 'success',
@@ -246,12 +280,22 @@ class CursoTuteladoController extends Controller
      * Remove um curso tutelado sem turmas associadas.
      */
     public function destroy(
+        Request $request,
         Instituicao $instituicao,
-        CursoTutelado $cursoTutelado
+        CursoTutelado $cursoTutelado,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('update', $cursoTutelado);
 
         $this->deleteCursoTutelado->handle($cursoTutelado);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_DELETED,
+            $cursoTutelado,
+            'Curso tutelado',
+            [],
+        );
 
         return response()->noContent();
     }
@@ -262,11 +306,21 @@ class CursoTuteladoController extends Controller
     public function uploadCriteriosPap(
         UploadCursoTuteladoDocumentosRequest $request,
         Instituicao $instituicao,
-        CursoTutelado $cursoTutelado
+        CursoTutelado $cursoTutelado,
+        TenantAuditLogger $auditLogger,
     ) {
         // dd($request->validated());
         Gate::authorize('uploadDocumentosPap', $cursoTutelado);
-        $this->uploadCursoTuteladoDocumentos->handle($cursoTutelado, $request->validated());
+        $documentos = $request->validated();
+        $this->uploadCursoTuteladoDocumentos->handle($cursoTutelado, $documentos);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_DOCUMENTS_UPDATED,
+            $cursoTutelado,
+            'Documentos institucionais PAP',
+            ['document_fields_updated' => array_keys($documentos)],
+        );
 
         return redirect()->route('tenant.dashboard.instituicoes.cursos-tutelados.show', [
             'instituicao' => $instituicao->id,
@@ -286,8 +340,12 @@ class CursoTuteladoController extends Controller
         );
     }
 
-    public function storeSugestaoTema(StoreSugestaoTemaPapRequest $request, Instituicao $instituicao, CursoTutelado $cursoTutelado)
-    {
+    public function storeSugestaoTema(
+        StoreSugestaoTemaPapRequest $request,
+        Instituicao $instituicao,
+        CursoTutelado $cursoTutelado,
+        TenantAuditLogger $auditLogger,
+    ) {
         Gate::authorize('gerirSugestoesTemas', $cursoTutelado);
         $this->garantirTutelaPropria($cursoTutelado);
         $actor = Auth::guard('tenant')->user();
@@ -295,6 +353,17 @@ class CursoTuteladoController extends Controller
             ...$request->validated(),
             'criado_por' => $actor?->id,
         ]);
+        $auditLogger->record(
+            $request,
+            $actor,
+            AuditEvent::ACTION_PAP_THEME_SUGGESTION_CREATED,
+            $sugestao,
+            'Sugestão de tema PAP',
+            [
+                'estado_aprovacao' => $sugestao->estado_aprovacao,
+                'ativo' => $sugestao->ativo,
+            ],
+        );
         $this->notificarSugestaoTemaCriada(
             $sugestao,
             $actor,
@@ -307,32 +376,57 @@ class CursoTuteladoController extends Controller
         UpdateSugestaoTemaPapRequest $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
-        SugestaoTemaPap $sugestao
+        SugestaoTemaPap $sugestao,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('gerirSugestoesTemas', $cursoTutelado);
         $this->garantirTutelaPropria($cursoTutelado);
         abort_unless($sugestao->curso_tutelado_id === $cursoTutelado->id, 404);
 
+        $before = $sugestao->only(['estado_aprovacao', 'ativo']);
         $sugestao->update($request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_THEME_SUGGESTION_UPDATED,
+            $sugestao,
+            'Sugestão de tema PAP',
+            ['before' => $before, 'after' => $sugestao->only(['estado_aprovacao', 'ativo'])],
+        );
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Sugestão actualizada.']);
     }
 
-    public function destroySugestaoTema(Instituicao $instituicao, CursoTutelado $cursoTutelado, SugestaoTemaPap $sugestao)
-    {
+    public function destroySugestaoTema(
+        Request $request,
+        Instituicao $instituicao,
+        CursoTutelado $cursoTutelado,
+        SugestaoTemaPap $sugestao,
+        TenantAuditLogger $auditLogger,
+    ) {
         Gate::authorize('gerirSugestoesTemas', $cursoTutelado);
         $this->garantirTutelaPropria($cursoTutelado);
         abort_unless($sugestao->curso_tutelado_id === $cursoTutelado->id, 404);
 
         $sugestao->delete();
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_THEME_SUGGESTION_DELETED,
+            $sugestao,
+            'Sugestão de tema PAP',
+            [],
+        );
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Sugestão removida.']);
     }
 
     public function aprovarSugestaoTema(
+        Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
-        SugestaoTemaPap $sugestao
+        SugestaoTemaPap $sugestao,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('aprovar', $sugestao);
         $this->garantirTutelaPropria($cursoTutelado);
@@ -348,6 +442,14 @@ class CursoTuteladoController extends Controller
             'aprovado_em' => now(),
             'observacao_aprovacao' => null,
         ]);
+        $auditLogger->record(
+            $request,
+            $user,
+            AuditEvent::ACTION_PAP_THEME_SUGGESTION_APPROVED,
+            $sugestao,
+            'Sugestão de tema PAP',
+            ['estado_aprovacao' => 'aprovada', 'ativo' => true],
+        );
 
         $this->notificarSugestaoTemaAprovada($sugestao);
 
@@ -358,7 +460,8 @@ class CursoTuteladoController extends Controller
         Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
-        SugestaoTemaPap $sugestao
+        SugestaoTemaPap $sugestao,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('aprovar', $sugestao);
         $this->garantirTutelaPropria($cursoTutelado);
@@ -378,6 +481,14 @@ class CursoTuteladoController extends Controller
             'aprovado_em' => now(),
             'observacao_aprovacao' => $request->observacao,
         ]);
+        $auditLogger->record(
+            $request,
+            $user,
+            AuditEvent::ACTION_PAP_THEME_SUGGESTION_REJECTED,
+            $sugestao,
+            'Sugestão de tema PAP',
+            ['estado_aprovacao' => 'rejeitada', 'ativo' => false],
+        );
         $this->notificarSugestaoTemaRejeitada($sugestao, $user);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Sugestão rejeitada.']);
@@ -387,7 +498,8 @@ class CursoTuteladoController extends Controller
         Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
-        SugestaoTemaPap $sugestao
+        SugestaoTemaPap $sugestao,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('aprovar', $sugestao);
         $this->garantirTutelaPropria($cursoTutelado);
@@ -407,15 +519,25 @@ class CursoTuteladoController extends Controller
             'aprovado_em' => now(),
             'observacao_aprovacao' => $request->observacao,
         ]);
+        $auditLogger->record(
+            $request,
+            $user,
+            AuditEvent::ACTION_PAP_THEME_SUGGESTION_IMPROVEMENT_REQUESTED,
+            $sugestao,
+            'Sugestão de tema PAP',
+            ['estado_aprovacao' => 'melhoria_solicitada', 'ativo' => false],
+        );
         $this->notificarSugestaoTemaMelhoriaSolicitada($sugestao, $user);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Melhoria solicitada.']);
     }
 
     public function resubmeterSugestaoTema(
+        Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
-        SugestaoTemaPap $sugestao
+        SugestaoTemaPap $sugestao,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('resubmeter', $sugestao);
         $this->garantirTutelaPropria($cursoTutelado);
@@ -428,6 +550,14 @@ class CursoTuteladoController extends Controller
             'aprovado_em' => null,
             'observacao_aprovacao' => null,
         ]);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_PAP_THEME_SUGGESTION_RESUBMITTED,
+            $sugestao,
+            'Sugestão de tema PAP',
+            ['estado_aprovacao' => 'pendente', 'ativo' => false],
+        );
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Sugestão resubmetida para aprovação.']);
     }

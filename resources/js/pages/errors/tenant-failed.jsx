@@ -11,8 +11,12 @@ import {
 } from '@/components/ui/empty';
 import { Button } from '@/components/ui/button';
 
-export default function Page() {
+export default function Page({ preview = false }) {
   useEffect(() => {
+    if (preview) {
+      return;
+    }
+
     let checking = false;
 
     const checkTenantStatus = async () => {
@@ -42,7 +46,7 @@ export default function Page() {
     const statusTimer = window.setInterval(checkTenantStatus, 5000);
 
     return () => window.clearInterval(statusTimer);
-  }, []);
+  }, [preview]);
 
   return (
     <>

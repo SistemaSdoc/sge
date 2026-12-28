@@ -42,6 +42,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/empty-state';
 import { Spinner } from '@/components/spinner';
 import TablePagination from '@/components/table-pagination';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const POR_PAGINA = 15;
 
@@ -71,19 +73,15 @@ export default function Status({ prazo, professores = [] }) {
         payload,
         {
           preserveScroll: true,
-          preserveState: false,
+          preserveState: true,
           onSuccess: () => {
             toast.success(
-              acao === 'aprovar'
-                ? 'Submissão aprovada'
-                : 'Submissão rejeitada',
+              acao === 'aprovar' ? 'Submissão aprovada' : 'Submissão rejeitada',
               { description: 'O professor foi notificado.' },
             );
-            router.reload({
-              only: ['professores'],
-              preserveScroll: true,
-              preserveState: false,
-            });
+            if (acao === 'rejeitar') {
+              closeRejectDialog();
+            }
           },
           onError: () => {
             toast.error('Erro ao avaliar submissão');
@@ -124,7 +122,7 @@ export default function Status({ prazo, professores = [] }) {
         payload,
         {
           preserveScroll: true,
-          preserveState: false,
+          preserveState: true,
           onSuccess: () => {
             if (status === 'aceita') {
               toast.success('Justificativa aceita', {
@@ -135,11 +133,6 @@ export default function Status({ prazo, professores = [] }) {
                 description: `${professorNome} • ${turmaNome}`,
               });
             }
-            router.reload({
-              only: ['professores'],
-              preserveScroll: true,
-              preserveState: false,
-            });
           },
           onError: () => {
             toast.error('Erro ao avaliar justificativa');
@@ -174,7 +167,6 @@ export default function Status({ prazo, professores = [] }) {
       return;
     }
     const { submissaoId } = rejectDialog;
-    closeRejectDialog();
     handleAvaliarSubmissao(submissaoId, 'rejeitar', motivoRejeicao.trim());
   };
 
@@ -238,12 +230,15 @@ export default function Status({ prazo, professores = [] }) {
       last_page: lastPage,
       total: professores.length,
       per_page: POR_PAGINA,
-      from:
-        professores.length > 0 ? (pagina - 1) * POR_PAGINA + 1 : 0,
+      from: professores.length > 0 ? (pagina - 1) * POR_PAGINA + 1 : 0,
       to: Math.min(pagina * POR_PAGINA, professores.length),
     };
   }, [professores.length, pagina]);
 
+  setMobileHeader({
+    title: `Status: ${prazo.titulo}`,
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title={`Status: ${prazo.titulo}`} />
@@ -304,7 +299,7 @@ export default function Status({ prazo, professores = [] }) {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Card className="gap-0 pb-0">
             <CardContent className="p-4">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 Total
               </p>
               <p className="mt-1 text-xl font-bold">{total}</p>
@@ -313,7 +308,7 @@ export default function Status({ prazo, professores = [] }) {
 
           <Card className="gap-0 pb-0">
             <CardContent className="p-4">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 Submetido
               </p>
               <p className="mt-1 text-xl font-bold">{cumpriram}</p>
@@ -322,7 +317,7 @@ export default function Status({ prazo, professores = [] }) {
 
           <Card className="gap-0 pb-0">
             <CardContent className="p-4">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                 Não submetido
               </p>
               <p className="mt-1 text-xl font-bold">{naoCumpriram}</p>
@@ -355,6 +350,10 @@ export default function Status({ prazo, professores = [] }) {
                   <TableHeader>
                     <TableRow className="bg-muted/72">
                       <TableHead className="min-w-48 px-4">Professor</TableHead>
+                      <TableHead className="min-w-40 px-4">
+                        Disciplina
+                      </TableHead>
+                      <TableHead className="min-w-28 px-4">Classe</TableHead>
                       <TableHead className="min-w-32 px-4">Turma</TableHead>
                       <TableHead className="min-w-36 px-4">Submetido</TableHead>
                       <TableHead className="min-w-32 px-4 text-center">
@@ -386,10 +385,18 @@ export default function Status({ prazo, professores = [] }) {
                           </TableCell>
 
                           <TableCell className="px-4">
+                            {prof.disciplinas?.length
+                              ? prof.disciplinas.join(', ')
+                              : '—'}
+                          </TableCell>
+
+                          <TableCell className="px-4">
+                            {prof.classe_nome || '—'}
+                          </TableCell>
+
+                          <TableCell className="px-4">
                             {prof.turma_nome && prof.turma_nome !== '—' ? (
-                              <Badge variant="outline">
-                                {prof.turma_nome}
-                              </Badge>
+                              <Badge variant="outline">{prof.turma_nome}</Badge>
                             ) : (
                               <span className="text-xs text-muted-foreground">
                                 —
@@ -412,7 +419,7 @@ export default function Status({ prazo, professores = [] }) {
                             )}
                           </TableCell>
 
-                          <TableCell className="px-4 text-center text-xs text-muted-foreground whitespace-nowrap">
+                          <TableCell className="px-4 text-center text-xs whitespace-nowrap text-muted-foreground">
                             {prof.data_submissao || '—'}
                           </TableCell>
 
@@ -539,10 +546,7 @@ export default function Status({ prazo, professores = [] }) {
           </CardContent>
 
           {pagination.total > 0 && (
-            <TablePagination
-              pagination={pagination}
-              onPageChange={setPagina}
-            />
+            <TablePagination pagination={pagination} onPageChange={setPagina} />
           )}
         </Card>
       </div>
@@ -550,7 +554,11 @@ export default function Status({ prazo, professores = [] }) {
       {/* ── Dialog: Rejeitar submissão ─────────────────── */}
       <Dialog
         open={!!rejectDialog}
-        onOpenChange={(open) => !open && closeRejectDialog()}
+        onOpenChange={(open) => {
+          if (!open && !processing[`sub_${rejectDialog?.submissaoId}`]) {
+            closeRejectDialog();
+          }
+        }}
       >
         <DialogContent>
           <DialogHeader>
@@ -573,6 +581,7 @@ export default function Status({ prazo, professores = [] }) {
             <Button
               variant="outline"
               onClick={closeRejectDialog}
+              disabled={processing[`sub_${rejectDialog?.submissaoId}`]}
               className="hover:cursor-pointer"
             >
               Cancelar
@@ -580,9 +589,14 @@ export default function Status({ prazo, professores = [] }) {
             <Button
               variant="outline"
               onClick={confirmReject}
+              disabled={processing[`sub_${rejectDialog?.submissaoId}`]}
               className="hover:cursor-pointer"
             >
-              Rejeitar
+              {processing[`sub_${rejectDialog?.submissaoId}`] ? (
+                <Spinner />
+              ) : (
+                'Rejeitar'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -611,9 +625,7 @@ export default function Status({ prazo, professores = [] }) {
             <Textarea
               rows={3}
               value={motivoRecusaJustificativa}
-              onChange={(e) =>
-                setMotivoRecusaJustificativa(e.target.value)
-              }
+              onChange={(e) => setMotivoRecusaJustificativa(e.target.value)}
             />
           </Field>
           <DialogFooter>

@@ -10,8 +10,12 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { store } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoDisciplinaHorarioController';
-import { show } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
+import {
+  show,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
 import { HorariosForm } from '@/pages/tenant/cursos-tutelados/classes/turnos/turmas/components/horarios/horarios-form';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function HorariosCreate({
   params,
@@ -51,6 +55,10 @@ export default function HorariosCreate({
 
   const titulo = readOnly ? 'Horários' : 'Definir horários';
 
+  setMobileHeader({
+    title: titulo,
+    backUrl: mobileHeaderParent.url(usePage().props.params ?? usePage().props),
+  });
   return (
     <div className="mx-auto w-full max-w-2xl p-4 md:p-6">
       <Head title={titulo} />

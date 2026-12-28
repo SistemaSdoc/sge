@@ -45,6 +45,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/professor/aulas';
 
 interface Slot {
   id: string;
@@ -116,6 +119,9 @@ export default function Form({
 
   const [cancelarDialog, setCancelarDialog] = useState(false);
   const [motivoCancelamento, setMotivoCancelamento] = useState('');
+  const [processingAction, setProcessingAction] = useState<
+    'guardar' | 'publicar' | 'cancelar' | null
+  >(null);
 
   const hoje = new Date().toISOString().slice(0, 10);
 
@@ -139,15 +145,18 @@ export default function Form({
 
     professor_original_id: null,
   });
+  const isProcessing = processing || processingAction !== null;
 
   const guardar = (e: React.FormEvent) => {
     e.preventDefault();
+    setProcessingAction('guardar');
 
     if (editando && aula) {
       put(`/dashboard/professor/aulas/${aula.id}`, {
         preserveScroll: true,
         onSuccess: () => toast.success('Sumário salvo.'),
         onError: () => toast.error('Erro ao salvar.'),
+        onFinish: () => setProcessingAction(null),
       });
     } else {
       post('/dashboard/professor/aulas', {
@@ -157,6 +166,7 @@ export default function Form({
           const primeiro = Object.values(errs)[0];
           toast.error('Erro ao criar', { description: primeiro });
         },
+        onFinish: () => setProcessingAction(null),
       });
     }
   };
@@ -167,17 +177,20 @@ export default function Form({
       return;
     }
 
+    setProcessingAction('publicar');
     post(`/dashboard/professor/aulas/${aula.id}/publicar`, {
       preserveScroll: true,
       onSuccess: () =>
         toast.success('Aula publicada. Os alunos podem consultar.'),
       onError: () => toast.error('Erro ao publicar.'),
+      onFinish: () => setProcessingAction(null),
     });
   };
 
   const confirmarCancelamento = () => {
     if (!aula) return;
 
+    setProcessingAction('cancelar');
     router.post(
       `/dashboard/professor/aulas/${aula.id}/cancelar`,
       { observacoes: motivoCancelamento },
@@ -189,6 +202,7 @@ export default function Form({
           setMotivoCancelamento('');
         },
         onError: () => toast.error('Erro ao cancelar.'),
+        onFinish: () => setProcessingAction(null),
       },
     );
   };
@@ -205,6 +219,10 @@ export default function Form({
   const horaInicio = slot?.hora_inicio ?? aula?.hora_inicio;
   const horaFim = slot?.hora_fim ?? aula?.hora_fim;
 
+  setMobileHeader({
+    title: editando ? 'Editar aula' : 'Nova aula',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title={editando ? 'Editar aula' : 'Nova aula'} />
@@ -220,7 +238,7 @@ export default function Form({
                     <BreadcrumbLink asChild text-primary>
                       <Link
                         href="/dashboard/professor/aulas"
-                        className="line-clamp-2 text-sm font-semibold" 
+                        className="line-clamp-2 text-sm font-semibold"
                       >
                         As minhas aulas
                       </Link>
@@ -244,7 +262,6 @@ export default function Form({
             <CardAction className="flex flex-wrap items-center gap-2 self-stretch sm:self-start">
               {turmaNome && (
                 <Badge variant="secondary" className="gap-1 text-[10px]">
-                
                   {turmaNome}
                 </Badge>
               )}
@@ -265,14 +282,16 @@ export default function Form({
           </CardHeader>
 
           <div className="flex items-center justify-between gap-2 px-4 py-2">
-            <Button variant="ghost" size="sm" asChild className="hover:cursor-pointer">
-              <Link href="/dashboard/professor/aulas">
-  Voltar
-              </Link>
+            <Button
+              variant="ghost"
+              size="sm"
+              asChild
+              className="hover:cursor-pointer"
+            >
+              <Link href="/dashboard/professor/aulas">Voltar</Link>
             </Button>
             {editando && aula?.publicado_em && (
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-      
                 <span>
                   Publicado em {aula.publicado_em}
                   {aula.horas_restantes_edicao !== null &&
@@ -287,11 +306,11 @@ export default function Form({
         {bloqueado && (
           <Card className="gap-0 border pb-0">
             <CardContent className="flex items-start gap-3 p-4">
-                 <div className="text-sm">
+              <div className="text-sm">
                 <p className="font-medium">Fora da janela de edição.</p>
                 <p className="mt-1 text-muted-foreground">
-                  Esta aula foi publicada há mais de 48 horas. Não pode mais
-                  ser editada.
+                  Esta aula foi publicada há mais de 48 horas. Não pode mais ser
+                  editada.
                 </p>
               </div>
             </CardContent>
@@ -378,7 +397,10 @@ export default function Form({
                             value={data.disciplina_id}
                             onValueChange={(v) => setData('disciplina_id', v)}
                           >
-                            <SelectTrigger id="disciplina_id" className="w-full">
+                            <SelectTrigger
+                              id="disciplina_id"
+                              className="w-full"
+                            >
                               <SelectValue placeholder="Selecione a disciplina" />
                             </SelectTrigger>
                             <SelectContent>
@@ -542,7 +564,6 @@ export default function Form({
           <Card className="gap-0 pb-0">
             <CardContent className="flex flex-col-reverse gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              
                 {editando && aula?.publicado_em ? (
                   <span>
                     Publicado em {aula.publicado_em}
@@ -555,8 +576,6 @@ export default function Form({
               </div>
 
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-               
-
                 {editando && !cancelado && !bloqueado && (
                   <Button
                     type="button"
@@ -572,18 +591,16 @@ export default function Form({
                   <Button
                     type="submit"
                     variant="outline"
-                    disabled={processing}
+                    disabled={isProcessing}
                     className="hover:cursor-pointer"
                   >
-                    {processing ? (
+                    {processingAction === 'guardar' ? (
                       <>
                         <Spinner />
                         Salvando...
                       </>
                     ) : (
-                      <>
-                        {editando ? 'Salvar' : 'Salvar rascunho'}
-                      </>
+                      <>{editando ? 'Salvar' : 'Salvar rascunho'}</>
                     )}
                   </Button>
                 )}
@@ -592,18 +609,16 @@ export default function Form({
                   <Button
                     type="button"
                     onClick={publicar}
-                    disabled={processing}
+                    disabled={isProcessing}
                     className="hover:cursor-pointer"
                   >
-                    {processing ? (
+                    {processingAction === 'publicar' ? (
                       <>
                         <Spinner />
                         Publicando...
                       </>
                     ) : (
-                      <>
-                        Publicar para alunos
-                      </>
+                      <>Publicar para alunos</>
                     )}
                   </Button>
                 )}
@@ -654,10 +669,10 @@ export default function Form({
             <Button
               variant="outline"
               onClick={confirmarCancelamento}
-              disabled={processing}
+              disabled={isProcessing}
               className="hover:cursor-pointer"
             >
-              {processing ? (
+              {processingAction === 'cancelar' ? (
                 <>
                   <Spinner />
                   Cancelando...

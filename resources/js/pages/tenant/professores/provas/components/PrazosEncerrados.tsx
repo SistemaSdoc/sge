@@ -89,26 +89,26 @@ export default function PrazosEncerrados({
         return (
           <Card
             key={prazo.id}
-            className="transition-shadow hover:shadow-md"
+            className="min-w-0 overflow-hidden transition-shadow hover:shadow-md"
           >
-            <CardHeader>
-              <CardTitle className="text-lg">
+            <CardHeader className="min-w-0">
+              <CardTitle className="min-w-0 text-lg [overflow-wrap:anywhere]">
                 <span className="line-clamp-2">{prazo.titulo}</span>
               </CardTitle>
-              <CardDescription>
-                <span className="flex items-center gap-1">
+              <CardDescription className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
+                <span className="flex min-w-0 items-start gap-1">
                   <Clock className="size-3" />
                   Encerrado em: {prazo.data_limite}
                 </span>
-                <Badge variant="outline" className="ml-2">
+                <Badge variant="outline" className="shrink-0">
                   {prazo.status_label}
                 </Badge>
               </CardDescription>
             </CardHeader>
 
-            <CardContent className="space-y-2 text-sm">
+            <CardContent className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
               <div>
-                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                   Disciplina
                 </p>
                 <p className="truncate font-medium">
@@ -116,7 +116,7 @@ export default function PrazosEncerrados({
                 </p>
               </div>
               <div>
-                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                   Classe
                 </p>
                 <p className="truncate font-medium">
@@ -124,7 +124,7 @@ export default function PrazosEncerrados({
                 </p>
               </div>
               <div>
-                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                   Turma
                 </p>
                 <p className="truncate font-semibold">
@@ -151,7 +151,7 @@ export default function PrazosEncerrados({
                       <p className="text-[11px] font-medium text-muted-foreground">
                         Parecer do diretor:
                       </p>
-                      <p className="mt-0.5 text-xs italic text-muted-foreground">
+                      <p className="mt-0.5 text-xs [overflow-wrap:anywhere] text-muted-foreground italic">
                         "{prazo.submissao.parecer_diretor}"
                       </p>
                     </div>
@@ -280,10 +280,7 @@ export default function PrazosEncerrados({
                   </Link>
                 </Button>
               ) : foiAprovada ? (
-                <Badge
-                  variant="secondary"
-                  className="w-full justify-center"
-                >
+                <Badge variant="secondary" className="w-full justify-center">
                   <CheckCircle className="mr-1 size-3" />
                   Submeteu e foi aprovada
                 </Badge>

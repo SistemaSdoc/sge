@@ -1,7 +1,11 @@
 import { useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { ItensForm } from './components/itens-form';
-import { update } from '@/actions/App/Http/Controllers/Tenant/ItemPagavelController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/ItemPagavelController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({
   itemPagavel,
@@ -24,6 +28,10 @@ export default function Edit({
     multa_valor: itemPagavel.multa_valor ?? '',
   });
 
+  setMobileHeader({
+    title: 'Editar item pagável',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <ItensForm
       title="Editar item pagável"

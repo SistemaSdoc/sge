@@ -16,10 +16,12 @@ export function MetricItem({ label, value, href, disabled = false }) {
       className={`group transition-all duration-200 ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-muted/50'}`}
       onClick={disabled ? undefined : () => router.visit(href)}
     >
-      <CardHeader className="p-4">
+      <CardHeader className="p-3 md:p-4">
         <CardDescription className="text-xs">{label}</CardDescription>
 
-        <CardTitle className="text-2xl font-semibold">{value}</CardTitle>
+        <CardTitle className="text-xl font-semibold md:text-2xl">
+          {value}
+        </CardTitle>
 
         <CardAction>
           <ArrowRight

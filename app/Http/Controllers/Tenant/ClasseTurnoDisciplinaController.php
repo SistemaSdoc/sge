@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Models\Central\AnoLectivo;
 use App\Models\Central\Disciplina;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ClasseTurnoDisciplina;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
@@ -15,6 +16,7 @@ use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Rules\CentralAnoLectivoExists;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -29,7 +31,7 @@ class ClasseTurnoDisciplinaController extends Controller
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
-        CursoClasseTurno $cursoClasseTurno
+        CursoClasseTurno $cursoClasseTurno,
     ) {
         Gate::authorize('update', $cursoTutelado);
         $this->authorize('create', ClasseTurnoDisciplina::class);
@@ -60,7 +62,8 @@ class ClasseTurnoDisciplinaController extends Controller
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
-        CursoClasseTurno $cursoClasseTurno
+        CursoClasseTurno $cursoClasseTurno,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('update', $cursoTutelado);
         $this->authorize('create', ClasseTurnoDisciplina::class);
@@ -95,8 +98,9 @@ class ClasseTurnoDisciplinaController extends Controller
             ]);
         }
 
+        $disciplinasCriadas = [];
         foreach (array_values($novas) as $disciplinaId) {
-            ClasseTurnoDisciplina::create([
+            $disciplinasCriadas[] = ClasseTurnoDisciplina::create([
                 'curso_classe_turno_id' => $cursoClasseTurno->id,
                 'disciplina_id' => $disciplinaId,
                 'carga_horaria' => $request->carga_horaria,
@@ -104,6 +108,18 @@ class ClasseTurnoDisciplinaController extends Controller
                 'ano_lectivo_id' => $anoLectivoId,
             ]);
         }
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_CREATED,
+            $cursoClasseTurno,
+            'Disciplinas associadas ao turno',
+            [
+                'disciplina_ids' => collect($disciplinasCriadas)->pluck('disciplina_id')->all(),
+                'ano_lectivo_id' => $anoLectivoId,
+                'carga_horaria' => $request->input('carga_horaria'),
+            ],
+        );
 
         return redirect()->intended(route('tenant.dashboard.cursos-tutelados.classes.show', [
             'instituicao' => $instituicao->id,
@@ -147,7 +163,8 @@ class ClasseTurnoDisciplinaController extends Controller
         Instituicao $instituicao,
         InstituicaoCurso $instituicaoCurso,
         Turma $turma,
-        ClasseTurnoDisciplina $classeTurnoDisciplina
+        ClasseTurnoDisciplina $classeTurnoDisciplina,
+        TenantAuditLogger $auditLogger,
     ) {
         $this->authorize('update', $classeTurnoDisciplina); // ← corrigir permissão (era 'delete')
 
@@ -157,6 +174,10 @@ class ClasseTurnoDisciplinaController extends Controller
             'tem_professor' => 'nullable|boolean',
         ]);
 
+        $before = $classeTurnoDisciplina->only(['ano_lectivo_id', 'carga_horaria', 'tem_professor']);
+        $professorAnteriorId = $classeTurnoDisciplina->turmaDisciplinaProfessores()
+            ->whereNotNull('professor_id')
+            ->value('professor_id');
         DB::transaction(function () use ($request, $classeTurnoDisciplina) {
 
             $classeTurnoDisciplina->update([
@@ -173,16 +194,43 @@ class ClasseTurnoDisciplinaController extends Controller
                 );
             }
         });
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $classeTurnoDisciplina,
+            'Disciplina do turno',
+            [
+                'before' => $before,
+                'after' => $classeTurnoDisciplina->only(['ano_lectivo_id', 'carga_horaria', 'tem_professor']),
+            ],
+        );
+        if ($request->filled('professor_id')) {
+            $auditLogger->record(
+                $request,
+                $request->user(),
+                AuditEvent::ACTION_TEACHER_ASSIGNED,
+                $classeTurnoDisciplina,
+                'Professor atribuído à disciplina',
+                [
+                    'professor_id' => $request->input('professor_id'),
+                    'previous_professor_id' => $professorAnteriorId,
+                    'turma_id' => $turma->id,
+                ],
+            );
+        }
 
         return response()->json(['message' => 'Actualizado com sucesso.'], 200);
     }
 
     public function destroy(
+        Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
-        ClasseTurnoDisciplina $classeTurnoDisciplina
+        ClasseTurnoDisciplina $classeTurnoDisciplina,
+        TenantAuditLogger $auditLogger,
     ) {
         $this->authorize('delete', $classeTurnoDisciplina);
 
@@ -213,6 +261,14 @@ class ClasseTurnoDisciplinaController extends Controller
 
             $classeTurnoDisciplina->delete();
         });
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_DELETED,
+            $classeTurnoDisciplina,
+            'Disciplina do turno',
+            [],
+        );
 
         return back()->with('success', 'Disciplina removida com sucesso.');
     }

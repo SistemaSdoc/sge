@@ -205,12 +205,12 @@
     <div class="email-wrapper">
         @include('mail.partials.institution-logo')
 
-        <div class="header">
+        {{-- <div class="header">
             <h1>{{ $config['titulo'] }}</h1>
             <div class="account-badge">
                 {{ $instituicao->nome ?? 'SGE' }}
             </div>
-        </div>
+        </div> --}}
 
         <hr class="divider">
 
@@ -228,6 +228,23 @@
         </div>
 
         <p class="section-label">Detalhes do prazo</p>
+
+        @if (!empty($prazosConsolidados))
+            @foreach ($prazosConsolidados as $prazoConsolidado)
+                <div class="credential-item">
+                    <div class="item-text">
+                        <div class="label">{{ $prazoConsolidado['titulo'] ?? 'Prazo de prova' }}</div>
+                        <div class="sublabel">
+                            {{ $prazoConsolidado['disciplina'] ?? 'Todas as disciplinas' }}
+                            @if (!empty($prazoConsolidado['turmas']))
+                                — {{ implode(', ', $prazoConsolidado['turmas']) }}
+                            @endif
+                            — limite: {{ $prazoConsolidado['data_limite'] ?? '—' }}
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        @else
 
         <div class="credential-item">
             <div class="item-text">
@@ -266,6 +283,8 @@
             </div>
         @endif
 
+        @endif
+
         <div class="security-note">
             <div class="text">
                 <div class="title">{{ $config['avisoTitulo'] }}</div>
@@ -273,8 +292,14 @@
             </div>
         </div>
 
+        <div style="text-align: center; padding: 8px 24px 24px;">
+            <a href="{{ $url }}" target="_blank" style="display: inline-block; background: #1a73e8; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 500; padding: 10px 24px; border-radius: 4px;">
+                Aceder aos prazos de prova
+            </a>
+        </div>
+
         <div class="footer">
-            <p>Este email foi enviado automaticamente pela plataforma {{ $instituicao->nome }}. Por favor, não responda
+            <p>Este email foi enviado automaticamente pela plataforma {{ $instituicao?->nome ?? config('app.name') }}. Por favor, não responda
                 directamente a esta mensagem.</p>
             <p class="company">© {{ date('Y') }} {{ config('app.name') }}. Todos os direitos reservados.</p>
         </div>

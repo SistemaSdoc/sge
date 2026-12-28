@@ -5,27 +5,14 @@ import { ButtonGroup } from '@/components/ui/button-group';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
-/**
- * @param {{
- *   value: string,
- *   onChange: (value: string) => void,
- *   onSubmit: () => void,
- *   placeholder?: string,
- *   children?: import('react').ReactNode,
- *   bare?: boolean,
- *   buttonGroupClassName?: string,
- *   disabled?: boolean
- * }} props
- */
 export function TableSearch({
   value,
   onChange,
   onSubmit,
   placeholder = 'Pesquisar...',
-  children = null,
+  children,
   bare = false,
   buttonGroupClassName,
-  disabled = false,
 }) {
   const form = (
     <form
@@ -43,14 +30,12 @@ export function TableSearch({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          disabled={disabled}
         />
         <Button
           variant="outline"
           size="icon"
           type="submit"
           className="hover:cursor-pointer"
-          disabled={disabled}
         >
           <Search />
           <span className="sr-only">Pesquisar</span>

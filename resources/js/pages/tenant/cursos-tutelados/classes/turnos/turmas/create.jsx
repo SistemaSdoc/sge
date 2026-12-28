@@ -1,6 +1,11 @@
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import { TurmaForm } from './components/turma-form';
-import { store } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
+import {
+  store,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas';
 
 export default function Create({
   instituicao,
@@ -30,6 +35,13 @@ export default function Create({
     post(store(params).url, { preserveScroll: true });
   };
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Adicionar turma',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <TurmaForm
       title="Adicionar Turma"

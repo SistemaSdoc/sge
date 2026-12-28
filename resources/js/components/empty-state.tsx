@@ -17,12 +17,7 @@ interface Action {
   href?: string;
   onClick?: () => void;
   variant?:
-    | 'default'
-    | 'outline'
-    | 'ghost'
-    | 'destructive'
-    | 'secondary'
-    | 'link';
+    'default' | 'outline' | 'ghost' | 'destructive' | 'secondary' | 'link';
 }
 
 interface EmptyStateProps {
@@ -38,7 +33,7 @@ interface EmptyStateProps {
 export function EmptyState({
   icon: Icon,
   title = 'Nenhum dado disponível',
-  description,
+  description = 'Parece que ainda não há nada por aqui',
   action,
   secondaryActions = [],
   variant = 'default',
@@ -140,11 +135,9 @@ export function EmptyState({
           <EmptyTitle className={titleClasses[effectiveVariant]}>
             {title}
           </EmptyTitle>
-          {description && (
-            <EmptyDescription className={descriptionClasses[effectiveVariant]}>
-              {description}
-            </EmptyDescription>
-          )}
+          <EmptyDescription className={descriptionClasses[effectiveVariant]}>
+            {description}
+          </EmptyDescription>
         </EmptyContent>
       </EmptyHeader>
 
@@ -168,7 +161,7 @@ export function EmptyState({
                 onClick={action?.onClick}
                 variant={action?.variant || 'default'}
                 size={buttonSizeClasses[effectiveVariant]}
-                className="w-full max-w-xs md:w-auto"
+                className="w-full max-w-xs hover:cursor-pointer md:w-auto"
               >
                 {action?.label}
               </Button>

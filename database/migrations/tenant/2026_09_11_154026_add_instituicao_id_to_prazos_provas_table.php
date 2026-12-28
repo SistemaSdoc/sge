@@ -20,12 +20,13 @@ return new class extends Migration
         });
 
         // Preencher instituicao_id dos prazos existentes (a partir do criador)
-        DB::statement('
-            UPDATE prazos_provas p
-            INNER JOIN users u ON u.id = p.criado_por
-            SET p.instituicao_id = u.instituicao_id
-            WHERE p.instituicao_id IS NULL
-        ');
+        DB::statement(
+            'UPDATE prazos_provas
+             SET instituicao_id = (
+                 SELECT u.instituicao_id FROM users u WHERE u.id = prazos_provas.criado_por
+             )
+             WHERE instituicao_id IS NULL'
+        );
     }
 
     public function down(): void

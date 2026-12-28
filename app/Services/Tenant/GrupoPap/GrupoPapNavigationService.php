@@ -2,7 +2,6 @@
 
 namespace App\Services\Tenant\GrupoPap;
 
-use App\Http\Controllers\Tenant\GrupoPapController;
 use App\Models\Tenant\User;
 
 class GrupoPapNavigationService
@@ -12,19 +11,17 @@ class GrupoPapNavigationService
      */
     public function resolve(?User $user): array
     {
-        $indexUrl = action([GrupoPapController::class, 'index']);
+        $indexUrl = route('tenant.dashboard.grupos-pap.index');
 
         if (! $user?->hasRole('Aluno')) {
             return [
-                'title' => 'Grupos PAP',
+                'title' => 'Grupos',
                 'href' => $indexUrl,
                 'visible' => true,
             ];
         }
 
-        $grupoPap = $user->aluno?->grupoPap()
-            ->with('turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao')
-            ->first();
+        $grupoPap = $user->aluno?->grupoPap()->first();
 
         if (! $grupoPap) {
             return [
@@ -34,28 +31,9 @@ class GrupoPapNavigationService
             ];
         }
 
-        $turma = $grupoPap->turma;
-        $cursoClasseTurno = $turma?->cursoClasseTurno;
-        $cursoClasse = $cursoClasseTurno?->cursoClasse;
-        $cursoTutelado = $cursoClasse?->cursoTutelado;
-        $instituicao = $cursoTutelado?->instituicaoCurso?->instituicao;
-
-        if (! $turma || ! $cursoClasseTurno || ! $cursoClasse || ! $cursoTutelado || ! $instituicao) {
-            return [
-                'title' => 'Meu Grupo PAP',
-                'href' => $indexUrl,
-                'visible' => false,
-            ];
-        }
-
         return [
             'title' => 'Meu Grupo PAP',
-            'href' => action([GrupoPapController::class, 'show'], [
-                'instituicao' => $instituicao->getKey(),
-                'cursoTutelado' => $cursoTutelado->getKey(),
-                'cursoClasse' => $cursoClasse->getKey(),
-                'cursoClasseTurno' => $cursoClasseTurno->getKey(),
-                'turma' => $turma->getKey(),
+            'href' => route('tenant.dashboard.instituicoes.cursos-tutelados.classes.turnos.turmas.pap.show', [
                 'grupoPap' => $grupoPap->getKey(),
             ]),
             'visible' => true,

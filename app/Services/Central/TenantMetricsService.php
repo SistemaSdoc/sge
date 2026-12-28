@@ -2,8 +2,12 @@
 
 namespace App\Services\Central;
 
+use App\Enums\TenantStatus;
+use App\Models\Central\Tenant;
 use App\Models\Tenant\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class TenantMetricsService
 {
@@ -24,6 +28,47 @@ class TenantMetricsService
             'users' => $this->getUserMetricsData(),
             'logins_semana' => $this->getLoginsPerDay(),
         ];
+    }
+
+    /**
+     * Total de utilizadores de todas as escolas (tenants), sem a base central.
+     * Usar a partir do index central, fora de qualquer contexto de tenant.
+     */
+    public function totalUtilizadoresEscolas(): int
+    {
+        $total = 0;
+
+        Tenant::query()
+            ->whereIn('status', [
+                TenantStatus::ACTIVE,
+                TenantStatus::TRIAL,
+                TenantStatus::SUSPENDED,
+            ])
+            ->get()
+            ->each(function (Tenant $tenant) use (&$total): void {
+                $total += $this->contarUtilizadoresNoTenant($tenant);
+            });
+
+        return $total;
+    }
+
+    /**
+     * Conta os utilizadores de um tenant. Em caso de erro, regista e devolve 0.
+     */
+    private function contarUtilizadoresNoTenant(Tenant $tenant): int
+    {
+        try {
+            return (int) $tenant->run(
+                fn (): int => User::withoutCentralSupport()->count()
+            );
+        } catch (Throwable $exception) {
+            Log::warning('Contagem de utilizadores: tenant ignorado.', [
+                'tenant_id' => $tenant->getTenantKey(),
+                'erro' => $exception->getMessage(),
+            ]);
+
+            return 0;
+        }
     }
 
     /**
@@ -93,9 +138,6 @@ class TenantMetricsService
     /**
      * Métricas de base de dados
      */
-    /**
-     * Métricas de base de dados
-     */
     private function getDatabaseMetrics(): array
     {
         $database = DB::connection()->getDatabaseName();
@@ -110,7 +152,7 @@ class TenantMetricsService
 
         // Top 5 tabelas mais pesadas
         $tabelasGrandes = DB::table('information_schema.tables')
-            ->selectRaw('table_name as nome, 
+            ->selectRaw('table_name as nome,
                  ROUND((data_length + index_length) / 1024 / 1024, 2) as mb,
                  table_rows as registos'
             )
@@ -151,7 +193,7 @@ class TenantMetricsService
         $database = DB::connection()->getDatabaseName();
 
         return DB::table('information_schema.tables')
-            ->selectRaw('table_name as nome, 
+            ->selectRaw('table_name as nome,
              ROUND((data_length + index_length) / 1024 / 1024, 2) as mb,
              table_rows as registos'
             )
@@ -175,7 +217,7 @@ class TenantMetricsService
         $database = DB::connection()->getDatabaseName();
 
         return DB::table('information_schema.tables')
-            ->selectRaw('table_name as nome, 
+            ->selectRaw('table_name as nome,
              table_rows as registos'
             )
             ->where('table_schema', $database)

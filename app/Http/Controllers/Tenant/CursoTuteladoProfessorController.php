@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\CursoTuteladoProfessor;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\User;
+use App\Services\Tenant\TenantAuditLogger;
 use App\Traits\NotificaProfessor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -80,8 +82,12 @@ class CursoTuteladoProfessorController extends Controller
     // STORE
     // ============================================================
 
-    public function store(Request $request, Instituicao $instituicao, CursoTutelado $cursoTutelado)
-    {
+    public function store(
+        Request $request,
+        Instituicao $instituicao,
+        CursoTutelado $cursoTutelado,
+        TenantAuditLogger $auditLogger,
+    ) {
         $this->authorize('manageProfessores', $cursoTutelado);
 
         $request->validate([
@@ -121,6 +127,11 @@ class CursoTuteladoProfessorController extends Controller
         }
 
         // ── Cria/atualiza o vínculo ──
+        $vinculoExistente = CursoTuteladoProfessor::query()
+            ->where('curso_tutelado_id', $cursoTutelado->id)
+            ->where('professor_id', $request->professor_id)
+            ->first();
+        $before = $vinculoExistente?->only(['tipo', 'coordenador', 'opap', 'grupo_disciplinar']);
         $vinculo = CursoTuteladoProfessor::updateOrCreate(
             [
                 'curso_tutelado_id' => $cursoTutelado->id,
@@ -137,6 +148,20 @@ class CursoTuteladoProfessorController extends Controller
         // ── Sincroniza os roles do Spatie ──
         $professor = Professor::find($request->professor_id);
         $this->sincronizarRolesGrupoDisciplinar($professor->user, $request->grupo_disciplinar);
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_TEACHER_ASSIGNED,
+            $vinculo,
+            'Professor associado ao curso',
+            [
+                'before' => $before,
+                'after' => [
+                    'professor_id' => $vinculo->professor_id,
+                    ...$vinculo->only(['tipo', 'coordenador', 'opap', 'grupo_disciplinar']),
+                ],
+            ],
+        );
 
         $this->notificarProfessorAdicionadoAoCurso($professor, $cursoTutelado, $vinculo);
 
@@ -187,8 +212,13 @@ class CursoTuteladoProfessorController extends Controller
     // UPDATE
     // ============================================================
 
-    public function update(Request $request, Instituicao $instituicao, CursoTutelado $cursoTutelado, $professore)
-    {
+    public function update(
+        Request $request,
+        Instituicao $instituicao,
+        CursoTutelado $cursoTutelado,
+        $professore,
+        TenantAuditLogger $auditLogger,
+    ) {
         $this->authorize('manageProfessores', $cursoTutelado);
 
         $request->validate([
@@ -212,6 +242,7 @@ class CursoTuteladoProfessorController extends Controller
         }
 
         $vinculo = CursoTuteladoProfessor::findOrFail($professore);
+        $before = $vinculo->only(['tipo', 'coordenador', 'opap', 'grupo_disciplinar']);
 
         $vinculo->update([
             'tipo' => $request->tipo,
@@ -222,6 +253,17 @@ class CursoTuteladoProfessorController extends Controller
 
         $professor = $vinculo->professor;
         $this->sincronizarRolesGrupoDisciplinar($professor->user, $request->grupo_disciplinar);
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_TEACHER_ASSIGNED,
+            $vinculo,
+            'Atribuição do professor ao curso alterada',
+            [
+                'before' => $before,
+                'after' => $vinculo->only(['tipo', 'coordenador', 'opap', 'grupo_disciplinar']),
+            ],
+        );
 
         return back();
     }
@@ -230,8 +272,13 @@ class CursoTuteladoProfessorController extends Controller
     // DESTROY
     // ============================================================
 
-    public function destroy(Instituicao $instituicao, CursoTutelado $cursoTutelado, $professore)
-    {
+    public function destroy(
+        Request $request,
+        Instituicao $instituicao,
+        CursoTutelado $cursoTutelado,
+        $professore,
+        TenantAuditLogger $auditLogger,
+    ) {
         $this->authorize('manageProfessores', $cursoTutelado);
 
         $vinculo = CursoTuteladoProfessor::query()
@@ -246,6 +293,14 @@ class CursoTuteladoProfessorController extends Controller
         }
 
         $vinculo->delete();
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_TEACHER_UNASSIGNED,
+            $vinculo,
+            'Professor desassociado do curso',
+            ['professor_id' => $vinculo->professor_id],
+        );
 
         return back();
     }

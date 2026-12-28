@@ -52,14 +52,14 @@ new MenuItem(
 
 ### `MenuGroup`
 
-Agrupa itens sob um label.
+Agrupa itens sob um label e um identificador estável (`id`).
 **Se todos os itens do grupo forem filtrados, o grupo desaparece automaticamente.**
 
 ```php
 new MenuGroup('Plataforma', [
     new MenuItem(...),
     new MenuItem(...),
-])
+], 'plataforma')
 ```
 
 ## Como adicionar um item
@@ -162,7 +162,7 @@ new MenuGroup('Financeiro', [
         icon:  'CreditCard',
         can:   fn () => Gate::allows('viewAny', Pagamento::class),
     ),
-]),
+], 'financeiro'),
 ```
 
 O grupo aparece no menu apenas se pelo menos um item for visível para o utilizador.

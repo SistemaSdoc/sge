@@ -290,14 +290,28 @@ XML;
 
             $nota = $turmaAluno->notas()
                 ->where('turma_disciplina_professor_id', $tdp->id)
-                ->where('periodo', 3)
+                ->whereNotNull('media_final')
                 ->first();
 
-            if (! $nota || $nota->media_final === null) {
+            if (! $nota) {
                 continue;
             }
 
-            $mediaFinal = round((float) $nota->media_final * 2) / 2;
+            $mediaFinal = (float) $nota->media_final;
+
+            // Verificar se existe nota de recurso (período 4)
+            $notaRecurso = $turmaAluno->notas()
+                ->where('turma_disciplina_professor_id', $tdp->id)
+                ->where('periodo', 4)
+                ->whereNotNull('media_trimestral')
+                ->first();
+
+            // Usar a maior entre média final e nota do recurso
+            if ($notaRecurso && (float) $notaRecurso->media_trimestral > $mediaFinal) {
+                $mediaFinal = (float) $notaRecurso->media_trimestral;
+            }
+
+            $mediaFinal = round($mediaFinal * 2) / 2;
             $componente = strtolower($disciplina->componente ?? 'tecnica');
             if (! isset($notasPorComponente[$componente])) {
                 $componente = 'tecnica';

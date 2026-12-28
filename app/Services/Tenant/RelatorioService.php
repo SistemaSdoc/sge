@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenant;
 
+use App\Enums\TemaPapStatus;
 use App\Models\Central\AnoLectivo;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\Disciplina;
@@ -64,7 +65,7 @@ class RelatorioService
         $totalFinalistasPap = ElementoGrupoPap::count();
 
         $porEstadoPap = GrupoPap::get()
-            ->groupBy(fn ($g) => $g->status_aprovacao ?: 'pendente')
+            ->groupBy(fn ($g) => $g->status_aprovacao?->value ?? TemaPapStatus::PENDENTE->value)
             ->map(fn ($grupo, $estado) => [
                 'label' => ucfirst($estado),
                 'valor' => $grupo->count(),
@@ -344,7 +345,7 @@ class RelatorioService
                     'tema' => $g->tema_grupo,
                     'orientador' => $g->professor?->user?->name,
                     'turma' => $g->turma?->nome,
-                    'estado' => $g->status_aprovacao,
+                    'estado' => $g->status_aprovacao?->value,
                     'nota' => $g->nota_final,
                     'data_defesa' => $g->data_defesa?->format('d/m/Y'),
                 ]),

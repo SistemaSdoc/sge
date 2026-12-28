@@ -6,6 +6,7 @@ use App\Actions\Tenant\ConfirmacaoMatricula\ConfirmarMatricula;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\StoreConfirmarMatriculaRequest;
 use App\Models\Tenant\Aluno;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ConfirmacaoMatricula;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
@@ -13,8 +14,11 @@ use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
+use App\Models\Tenant\User;
 use App\Services\Tenant\ConfirmacaoMatriculaViewService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
@@ -90,6 +94,7 @@ class ConfirmacaoMatriculaController extends Controller
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma,
+        TenantAuditLogger $auditLogger,
     ) {
         $this->validarContexto(
             $instituicao,
@@ -113,12 +118,37 @@ class ConfirmacaoMatriculaController extends Controller
         $turmaNova = Turma::findOrFail($validated['turma_nova_id']);
 
         try {
-            $this->confirmarMatricula->handle(
+            /** @var User $actor */
+            $actor = $request->user();
+            DB::transaction(function () use (
+                $request,
+                $actor,
                 $instituicao,
                 $aluno,
                 $turmaNova,
-                $turma
-            );
+                $turma,
+                $auditLogger,
+            ): void {
+                $confirmacao = $this->confirmarMatricula->handle(
+                    $instituicao,
+                    $aluno,
+                    $turmaNova,
+                    $turma
+                );
+                $auditLogger->record(
+                    $request,
+                    $actor,
+                    AuditEvent::ACTION_ENROLLMENT_CONFIRMED,
+                    $confirmacao,
+                    "Matrícula confirmada — {$turmaNova->nome}",
+                    [
+                        'aluno_id' => ['before' => null, 'after' => $aluno->getKey()],
+                        'turma_atual_id' => ['before' => null, 'after' => $turma->getKey()],
+                        'turma_nova_id' => ['before' => null, 'after' => $turmaNova->getKey()],
+                        'status' => ['before' => null, 'after' => $confirmacao->status],
+                    ],
+                );
+            });
 
             return to_route('tenant.dashboard.confirmar-matriculas.index', [
                 'instituicao' => $instituicao->id,

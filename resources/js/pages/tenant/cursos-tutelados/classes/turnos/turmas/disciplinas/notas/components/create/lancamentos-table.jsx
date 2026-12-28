@@ -117,13 +117,17 @@ export default function LancamentosTable({
   });
 
   // ── 5. DADOS ────────────────────────────────────────────────────
-  const alunos = [...(data?.alunos?.data ?? [])].sort((a, b) =>
-    (a?.nome ?? '').localeCompare(b?.nome ?? '', 'pt', { sensitivity: 'base' }),
-  );
+  const alunos = data?.alunos?.data ?? [];
   const isEmpty = alunos.length === 0;
 
   const todosAbertos =
     alunos.length > 0 && alunos.every((a) => expandidos[a.turma_aluno_id]);
+
+  const temNotasAlteradas = alunos.some((aluno) =>
+    ['mac', 'npp', 'npt', 'faltas'].some(
+      (campo) => getValor(aluno.turma_aluno_id, periodo, campo) !== null,
+    ),
+  );
 
   // ── 6. TODOS OS useEffect NO FINAL ─────────────────────────────
   useEffect(() => {
@@ -216,7 +220,6 @@ export default function LancamentosTable({
   };
 
   const inputNota = 'w-20 min-w-20 text-center';
-  
 
   return (
     <>
@@ -328,7 +331,7 @@ export default function LancamentosTable({
                 </Button>
               )}
 
-              {podeGuardar && (
+              {podeGuardar && temNotasAlteradas && (
                 <Button
                   type="button"
                   variant="outline"
@@ -340,7 +343,7 @@ export default function LancamentosTable({
                 </Button>
               )}
 
-              {podeFinalizar && (
+              {podeFinalizar && temNotasAlteradas && (
                 <Button
                   type="button"
                   size="sm"
@@ -464,7 +467,9 @@ export default function LancamentosTable({
 
                   return (
                     <TableRow key={aluno.turma_aluno_id}>
-                      <TableCell className="px-4">{index + 1}</TableCell>
+                      <TableCell className="px-4">
+                        {(data?.alunos?.from ?? 1) + index}
+                      </TableCell>
                       <TableCell className="px-4">{aluno.nome}</TableCell>
 
                       <TableCell>

@@ -19,14 +19,13 @@ use Throwable;
     'tipo',
     'email',
     'telefone',
-    'provincia',
     'endereco',
     'status',
     'logo',
     'descricao',
     'tenant_id',
-    'quadro_honra_media_minima',
-    'quadro_honra_limite_alunos',
+    'provincia',
+    'municipio',
 ])]
 
 class Instituicao extends Model
@@ -38,14 +37,6 @@ class Instituicao extends Model
     protected $table = 'instituicoes';
 
     protected $primaryKey = 'id';
-
-    protected function casts(): array
-    {
-        return [
-            'quadro_honra_media_minima' => 'decimal:2',
-            'quadro_honra_limite_alunos' => 'integer',
-        ];
-    }
 
     public function getLogoUrlAttribute(): ?string
     {
@@ -114,21 +105,17 @@ class Instituicao extends Model
     protected static function booted(): void
     {
         static::saved(function (Instituicao $instituicao): void {
-            if (! tenant() || ! (
-                $instituicao->wasRecentlyCreated
-                || $instituicao->wasChanged('nome')
-                || $instituicao->wasChanged('tipo')
-            )) {
+            if (! tenant() || ! ($instituicao->wasRecentlyCreated || $instituicao->wasChanged('nome'))) {
                 return;
             }
 
             try {
                 Tenant::query()
                     ->whereKey(tenant('id'))
-                    ->update([
-                        'instituicao_nome' => $instituicao->nome,
+                    ->update(['instituicao_nome' => $instituicao->nome,
                         'instituicao_tipo' => $instituicao->tipo,
                     ]);
+
             } catch (Throwable $exception) {
                 report($exception);
             }

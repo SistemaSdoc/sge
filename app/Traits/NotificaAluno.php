@@ -10,25 +10,25 @@ use App\Notifications\Aluno\AlunoCriadoNotification;
 use App\Notifications\Aluno\AlunoTransferidoTurmaNotification;
 use App\Notifications\Aluno\PagamentoRegistadoNotification;
 use App\Notifications\Aluno\PropinaEmAtrasoNotification;
+use App\Notifications\Concerns\TenantNotificationUrl;
 
 trait NotificaAluno
 {
+    use TenantNotificationUrl;
+
     /**
      * Notifica o aluno com as credenciais da conta recém-criada.
      */
     protected function notificarAlunoCriado(
         User $user,
-        string $passwordPlain
+        string $passwordPlain,
+        bool $perfilIncompleto = false,
     ): void {
-        $domain = tenant()?->domains?->first()?->domain;
-        $loginUrl = $domain
-            ? tenant_route($domain, 'tenant.login')
-            : route('tenant.login');
-
         $user->notify(new AlunoCriadoNotification(
             $user,
             $passwordPlain,
-            $loginUrl,
+            $this->tenantNotificationUrl('tenant.login'),
+            $perfilIncompleto,
         ));
     }
 

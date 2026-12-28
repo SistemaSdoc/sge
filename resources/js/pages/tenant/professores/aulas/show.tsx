@@ -30,6 +30,9 @@ import {
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Spinner } from '@/components/spinner';
 import { formatarDataHumana } from '@/utils/format-date';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/professor/aulas';
 
 interface Aula {
   id: string;
@@ -83,14 +86,17 @@ export default function Show({
   const [cancelarDialog, setCancelarDialog] = useState(false);
   const [apagarDialog, setApagarDialog] = useState(false);
   const [motivoCancelamento, setMotivoCancelamento] = useState('');
-  const [processando, setProcessando] = useState(false);
+  const [processingAction, setProcessingAction] = useState<
+    'publicar' | 'cancelar' | 'apagar' | null
+  >(null);
+  const isProcessing = processingAction !== null;
 
   const cancelada = aula.estado === 'cancelado';
   const publicado = aula.estado === 'publicado';
   const rascunho = aula.estado === 'rascunho';
 
   const publicar = () => {
-    setProcessando(true);
+    setProcessingAction('publicar');
     router.post(
       aula.urls.publicar,
       {},
@@ -98,18 +104,17 @@ export default function Show({
         preserveScroll: true,
         onSuccess: () => {
           toast.success('Aula publicada.');
-          setProcessando(false);
         },
         onError: () => {
           toast.error('Erro ao publicar.');
-          setProcessando(false);
         },
+        onFinish: () => setProcessingAction(null),
       },
     );
   };
 
   const confirmarCancelamento = () => {
-    setProcessando(true);
+    setProcessingAction('cancelar');
     router.post(
       aula.urls.cancelar,
       { observacoes: motivoCancelamento },
@@ -119,33 +124,35 @@ export default function Show({
           toast.success('Aula cancelada.');
           setCancelarDialog(false);
           setMotivoCancelamento('');
-          setProcessando(false);
         },
         onError: () => {
           toast.error('Erro ao cancelar.');
-          setProcessando(false);
         },
+        onFinish: () => setProcessingAction(null),
       },
     );
   };
 
   const confirmarApagar = () => {
-    setProcessando(true);
+    setProcessingAction('apagar');
     router.delete(aula.urls.apagar, {
       preserveScroll: true,
       onSuccess: () => {
         toast.success('Rascunho removido.');
-        setProcessando(false);
       },
       onError: () => {
         toast.error('Erro ao remover.');
-        setProcessando(false);
       },
+      onFinish: () => setProcessingAction(null),
     });
   };
 
   const temAcoes = podeEditar || podePublicar || podeCancelar || podeApagar;
 
+  setMobileHeader({
+    title: aula.titulo ?? 'Aula',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title={aula.titulo ?? 'Aula'} />
@@ -220,8 +227,8 @@ export default function Show({
               </h1>
 
               <p className="text-sm break-all opacity-90">
-                {aula.disciplina_nome} · {aula.turma_nome} · {aula.hora_inicio}
-                –{aula.hora_fim}
+                {aula.disciplina_nome} · {aula.turma_nome} · {aula.hora_inicio}–
+                {aula.hora_fim}
               </p>
             </div>
           </div>
@@ -284,10 +291,10 @@ export default function Show({
               {podePublicar && rascunho && (
                 <Button
                   onClick={publicar}
-                  disabled={processando}
+                  disabled={isProcessing}
                   className="hover:cursor-pointer"
                 >
-                  {processando ? (
+                  {processingAction === 'publicar' ? (
                     <>
                       <Spinner />
                       Publicando...
@@ -302,7 +309,7 @@ export default function Show({
                 <Button
                   variant="ghost"
                   onClick={() => setCancelarDialog(true)}
-                  disabled={processando}
+                  disabled={isProcessing}
                   className="hover:cursor-pointer"
                 >
                   Cancelar aula
@@ -313,7 +320,7 @@ export default function Show({
                 <Button
                   variant="ghost"
                   onClick={() => setApagarDialog(true)}
-                  disabled={processando}
+                  disabled={isProcessing}
                   className="hover:cursor-pointer"
                 >
                   Apagar rascunho
@@ -329,9 +336,7 @@ export default function Show({
             <CardContent className="p-4 text-sm">
               <p className="font-medium">Esta aula foi cancelada.</p>
               {aula.observacoes && (
-                <p className="mt-1 text-muted-foreground">
-                  {aula.observacoes}
-                </p>
+                <p className="mt-1 text-muted-foreground">{aula.observacoes}</p>
               )}
             </CardContent>
           </Card>
@@ -360,7 +365,7 @@ export default function Show({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-1.5 p-5 sm:p-6">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">
                 {aula.conteudo_previsto}
               </p>
             </CardContent>
@@ -377,7 +382,7 @@ export default function Show({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-1.5 p-5 sm:p-6">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">
                 {aula.sumario}
               </p>
             </CardContent>
@@ -400,7 +405,7 @@ export default function Show({
               <CardDescription>TPC desta aula.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-1.5 p-5 sm:p-6">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">
                 {aula.tpc}
               </p>
             </CardContent>
@@ -420,7 +425,7 @@ export default function Show({
               <CardDescription>Notas internas do professor.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-1.5 p-5 sm:p-6">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
                 {aula.observacoes}
               </p>
             </CardContent>
@@ -460,10 +465,10 @@ export default function Show({
             <Button
               variant="outline"
               onClick={confirmarCancelamento}
-              disabled={processando}
+              disabled={isProcessing}
               className="hover:cursor-pointer"
             >
-              {processando ? (
+              {processingAction === 'cancelar' ? (
                 <>
                   <Spinner />
                   Cancelando...
@@ -497,10 +502,10 @@ export default function Show({
             <Button
               variant="outline"
               onClick={confirmarApagar}
-              disabled={processando}
+              disabled={isProcessing}
               className="hover:cursor-pointer"
             >
-              {processando ? (
+              {processingAction === 'apagar' ? (
                 <>
                   <Spinner />
                   Apagando...

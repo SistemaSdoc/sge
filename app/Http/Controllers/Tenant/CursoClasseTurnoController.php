@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turno;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -47,7 +50,8 @@ class CursoClasseTurnoController extends Controller
         Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
-        CursoClasse $cursoClasse
+        CursoClasse $cursoClasse,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('update', $cursoTutelado);
         $this->authorize('create', CursoClasseTurno::class);
@@ -59,6 +63,7 @@ class CursoClasseTurnoController extends Controller
             'turnos.*' => ['string', 'exists:turnos,id'],
         ]);
 
+        $turnosAdicionados = [];
         foreach ($validated['turnos'] as $turnoId) {
             $exists = $cursoClasse->turnos()
                 ->where('turno_id', $turnoId)
@@ -68,7 +73,19 @@ class CursoClasseTurnoController extends Controller
                 $cursoClasse->turnos()->create([
                     'turno_id' => $turnoId,
                 ]);
+                $turnosAdicionados[] = $turnoId;
             }
+        }
+
+        if ($turnosAdicionados !== []) {
+            $auditLogger->record(
+                $request,
+                Auth::guard('tenant')->user(),
+                AuditEvent::ACTION_STRUCTURE_CREATED,
+                $cursoClasse,
+                'Turnos associados à classe',
+                ['turnos_adicionados' => $turnosAdicionados],
+            );
         }
 
         return to_route('tenant.dashboard.cursos-tutelados.classes.show', [
@@ -108,7 +125,8 @@ class CursoClasseTurnoController extends Controller
         Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
-        CursoClasse $cursoClasse
+        CursoClasse $cursoClasse,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('update', $cursoTutelado);
         abort_if($cursoClasse->curso_tutelado_id !== $cursoTutelado->id, 404);
@@ -120,6 +138,7 @@ class CursoClasseTurnoController extends Controller
 
         $turnosSelecionados = collect($validated['turnos'])->unique()->values();
         $turnosActuais = $cursoClasse->turnos()->get();
+        $turnosActuaisIds = $turnosActuais->pluck('turno_id')->values()->all();
         $turnosRemovidos = $turnosActuais->whereNotIn('turno_id', $turnosSelecionados);
 
         foreach ($turnosRemovidos as $turno) {
@@ -138,6 +157,17 @@ class CursoClasseTurnoController extends Controller
                 ->diff($turnosActuaisIds)
                 ->each(fn (string $turnoId) => $cursoClasse->turnos()->create(['turno_id' => $turnoId]));
         });
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $cursoClasse,
+            'Turnos associados à classe',
+            [
+                'before' => $turnosActuaisIds,
+                'after' => $turnosSelecionados->all(),
+            ],
+        );
 
         return to_route('tenant.dashboard.cursos-tutelados.classes.show', [
             'instituicao' => $instituicao->id,

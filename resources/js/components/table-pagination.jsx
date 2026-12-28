@@ -8,7 +8,6 @@ import {
 import { CardFooter } from '@/components/ui/card';
 
 /**
- * Renderiza a navegação da página atual e comunica a página pedida ao componente pai.
  * @param {{ pagination: { current_page: number, last_page: number }, onPageChange: (page: number) => void }} props
  */
 export default function TablePagination({ pagination, onPageChange }) {

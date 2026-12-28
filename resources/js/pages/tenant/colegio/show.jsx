@@ -23,6 +23,9 @@ import { show } from '@/actions/App/Http/Controllers/Tenant/Colegios/CursoTutela
 import { edit as editarPrazosLancamentoNotas } from '@/actions/App/Http/Controllers/Tenant/PeriodoLancamentoNotasController';
 import TablePagination from '@/components/table-pagination';
 import { TutelaStatusBadge } from '../cursos-tutelados/components/tutela-status-badge';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/colegios';
 
 export default function Show({
   instituicao,
@@ -51,6 +54,11 @@ export default function Show({
       }),
     );
   };
+
+  setMobileHeader({
+    title: colegio?.nome ?? 'Colégio',
+    backUrl: mobileHeaderDestination().url,
+  });
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4 p-6">

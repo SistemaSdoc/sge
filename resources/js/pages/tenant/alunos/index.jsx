@@ -5,6 +5,8 @@ import { AtribuirTurmaForm } from './components/atribuir-turma-form';
 import { useDialog } from '@/hooks/use-dialog';
 import { index } from '@/actions/App/Http/Controllers/Tenant/AlunoController';
 import { atribuirTurma } from '@/actions/App/Http/Controllers/Tenant/TurmaController';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index() {
   const { alunos, can, anoLectivoId, anosLectivos, filters } = usePage().props;
@@ -58,6 +60,8 @@ export default function Index() {
       ),
     });
   };
+
+  setMobileHeader({ title: 'Alunos', backUrl: mobileHeaderParent().url });
 
   return (
     <>

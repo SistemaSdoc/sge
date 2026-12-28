@@ -1,6 +1,10 @@
 import { Head, useForm } from '@inertiajs/react';
-import { update } from '@/actions/App/Http/Controllers/Tenant/RoleController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/RoleController';
 import { RoleForm } from './components/role-form';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({ role, permissions, groupedPermissions }) {
   const form = useForm({
@@ -8,6 +12,10 @@ export default function Edit({ role, permissions, groupedPermissions }) {
     permissions: role.permissions.map((permission) => permission.name),
   });
 
+  setMobileHeader({
+    title: 'Editar função',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Editar função" />

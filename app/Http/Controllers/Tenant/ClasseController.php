@@ -8,8 +8,10 @@ use App\Actions\Tenant\Classe\UpdateClasse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Classe\StoreClasseRequest;
 use App\Http\Requests\Tenant\Classe\UpdateClasseRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\Classe;
 use App\Models\Tenant\User;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -77,9 +79,17 @@ class ClasseController extends Controller
     /**
      * Guarda uma nova classe no tenant actual.
      */
-    public function store(StoreClasseRequest $request)
+    public function store(StoreClasseRequest $request, TenantAuditLogger $auditLogger)
     {
-        $this->createClasse->handle($request->validated());
+        $classe = $this->createClasse->handle($request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_CREATED,
+            $classe,
+            $classe->nome,
+            ['nivel_ensino' => $classe->nivel_ensino],
+        );
 
         return to_route('tenant.dashboard.classes.index')->with('toast', [
             'type' => 'success',
@@ -124,9 +134,21 @@ class ClasseController extends Controller
     /**
      * Actualiza uma classe específica.
      */
-    public function update(UpdateClasseRequest $request, Classe $classe)
-    {
+    public function update(
+        UpdateClasseRequest $request,
+        Classe $classe,
+        TenantAuditLogger $auditLogger,
+    ) {
+        $before = $classe->only(['nome', 'nivel_ensino']);
         $this->updateClasse->handle($classe, $request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $classe,
+            $classe->nome,
+            ['before' => $before, 'after' => $classe->only(['nome', 'nivel_ensino'])],
+        );
 
         return to_route('tenant.dashboard.classes.index')->with('toast', [
             'type' => 'success',
@@ -137,9 +159,17 @@ class ClasseController extends Controller
     /**
      * Remove uma classe específica.
      */
-    public function destroy(Classe $classe)
+    public function destroy(Request $request, Classe $classe, TenantAuditLogger $auditLogger)
     {
         $this->deleteClasse->handle($classe);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_DELETED,
+            $classe,
+            $classe->nome,
+            [],
+        );
 
         return to_route('tenant.dashboard.classes.index')->with('toast', [
             'type' => 'success',

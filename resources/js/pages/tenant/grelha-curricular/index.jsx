@@ -1,5 +1,7 @@
 import { router } from '@inertiajs/react';
 import { GrelhaTable } from './components/grelha-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ grelhaCurricular, classes = [], classeId }) {
   const handleClasseChange = (value) => {
@@ -13,6 +15,10 @@ export default function Index({ grelhaCurricular, classes = [], classeId }) {
     });
   };
 
+  setMobileHeader({
+    title: 'Grelha curricular',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">
       <div className="flex flex-col gap-1">

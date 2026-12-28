@@ -1,7 +1,11 @@
 import { useForm } from '@inertiajs/react';
 import { RegraAvaliacaoForm } from './components/regras-form';
 import { Head } from '@inertiajs/react';
-import { update } from '@/actions/App/Http/Controllers/Tenant/RegraAvaliacaoController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/RegraAvaliacaoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({
   regraAvaliacao,
@@ -26,6 +30,10 @@ export default function Edit({
     put(update(regraAvaliacao.id).url);
   };
 
+  setMobileHeader({
+    title: 'Editar Regra de Avaliação',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Editar Regra de Avaliação" />

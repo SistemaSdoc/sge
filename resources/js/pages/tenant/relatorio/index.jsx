@@ -2,6 +2,8 @@
 import { Head, router } from '@inertiajs/react';
 
 import ResumoGeral from './resumo-geral';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function RelatorioIndex({
   tipo,
@@ -24,6 +26,7 @@ export default function RelatorioIndex({
     );
   }
 
+  setMobileHeader({ title: 'Relatórios', backUrl: mobileHeaderParent().url });
   return (
     <>
       <Head title="Relatórios" />

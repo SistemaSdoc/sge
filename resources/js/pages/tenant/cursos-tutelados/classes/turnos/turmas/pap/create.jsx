@@ -1,9 +1,11 @@
 import { Form } from '@inertiajs/react';
 import { router, usePage } from '@inertiajs/react';
-import { store } from '@/actions/App/Http/Controllers/Tenant/GrupoPapController';
+import { store } from '@/actions/App/Http/Controllers/Tenant/Pap/GrupoPapController';
 import { show } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
 import GrupoPapForm from './components/grupo-pap-form';
 import { useState } from 'react';
+import { index as mobileHeaderPapIndex } from '@/routes/tenant/dashboard/instituicoes/cursos-tutelados/classes/turnos/turmas/pap';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Create() {
   const {
@@ -18,6 +20,13 @@ export default function Create() {
   const [professorTutorId, setProfessorTutorId] = useState(undefined);
   const [alunoIds, setAlunoIds] = useState([]);
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: 'Criar grupo PAP',
+    backUrl: mobileHeaderPapIndex.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <Form
       action={store({
@@ -47,7 +56,8 @@ export default function Create() {
       {({ errors, processing }) => (
         <GrupoPapForm
           title="Criar grupo PAP"
-          turmaUrl={
+          description="Defina o nome do grupo PAP e selecione os alunos que farão parte dele."
+          backUrl={
             show({
               instituicao: instituicao.id,
               cursoTutelado: cursoTutelado.id,
@@ -58,10 +68,7 @@ export default function Create() {
           }
           errors={errors}
           processing={processing}
-          //professores={form.professores}
           alunos={form.alunos}
-          //professorTutorId={professorTutorId}
-          //setProfessorTutorId={setProfessorTutorId}
           alunoIds={alunoIds}
           setAlunoIds={setAlunoIds}
         />

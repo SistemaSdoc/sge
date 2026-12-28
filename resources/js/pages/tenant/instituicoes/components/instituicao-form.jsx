@@ -29,11 +29,15 @@ export function InstituicaoForm({
   submitFn,
   submitLabel = 'Salvar',
   logoUrl,
+  localizacao,
   can = {},
 }) {
   const canSubmit = Boolean(
     can.create ?? can.edit ?? can.create ?? can.update ?? true,
   );
+
+  const provincias = localizacao?.provincias ?? [];
+  const municipios = localizacao?.municipios?.[data.provincia] ?? [];
 
   const previewUrl = useMemo(() => {
     if (!data.logo) {
@@ -133,6 +137,71 @@ export function InstituicaoForm({
                       onChange={(e) => setData('email', e.target.value)}
                     />
                     {errors.email && <FieldError>{errors.email}</FieldError>}
+                  </Field>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="provincia">Província</FieldLabel>
+                    <Select
+                      value={data.provincia}
+                      onValueChange={(value) =>
+                        setData((anterior) => ({
+                          ...anterior,
+                          provincia: value,
+                          municipio: '',
+                        }))
+                      }
+                    >
+                      <SelectTrigger id="provincia" className="w-full">
+                        <SelectValue placeholder="Selecione a província" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectLabel>Província</SelectLabel>
+                          {provincias.map((provincia) => (
+                            <SelectItem key={provincia} value={provincia}>
+                              {provincia}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    {errors.provincia && (
+                      <FieldError>{errors.provincia}</FieldError>
+                    )}
+                  </Field>
+
+                  <Field>
+                    <FieldLabel htmlFor="municipio">Município</FieldLabel>
+                    <Select
+                      value={data.municipio}
+                      onValueChange={(value) => setData('municipio', value)}
+                      disabled={!data.provincia}
+                    >
+                      <SelectTrigger id="municipio" className="w-full">
+                        <SelectValue
+                          placeholder={
+                            data.provincia
+                              ? 'Selecione o município'
+                              : 'Selecione primeiro a província'
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectLabel>Município</SelectLabel>
+                          {municipios.map((municipio) => (
+                            <SelectItem key={municipio} value={municipio}>
+                              {municipio}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    {errors.municipio && (
+                      <FieldError>{errors.municipio}</FieldError>
+                    )}
                   </Field>
                 </div>
 

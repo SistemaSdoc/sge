@@ -8,8 +8,10 @@ use App\Actions\Tenant\Turno\UpdateTurno;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Turno\StoreTurnoRequest;
 use App\Http\Requests\Tenant\Turno\UpdateTurnoRequest;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\Turno;
 use App\Models\Tenant\User;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -76,9 +78,17 @@ class TurnoController extends Controller
     /**
      * Guarda um novo turno no tenant actual.
      */
-    public function store(StoreTurnoRequest $request)
+    public function store(StoreTurnoRequest $request, TenantAuditLogger $auditLogger)
     {
-        $this->createTurno->handle($request->validated());
+        $turno = $this->createTurno->handle($request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_CREATED,
+            $turno,
+            $turno->nome,
+            [],
+        );
 
         return to_route('tenant.dashboard.turnos.index')->with('toast', [
             'type' => 'success',
@@ -123,9 +133,21 @@ class TurnoController extends Controller
     /**
      * Actualiza um turno específico.
      */
-    public function update(UpdateTurnoRequest $request, Turno $turno)
-    {
+    public function update(
+        UpdateTurnoRequest $request,
+        Turno $turno,
+        TenantAuditLogger $auditLogger,
+    ) {
+        $before = $turno->nome;
         $this->updateTurno->handle($turno, $request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $turno,
+            $turno->nome,
+            ['nome' => ['before' => $before, 'after' => $turno->nome]],
+        );
 
         return to_route('tenant.dashboard.turnos.index')->with('toast', [
             'type' => 'success',
@@ -136,9 +158,17 @@ class TurnoController extends Controller
     /**
      * Remove um turno específico.
      */
-    public function destroy(Turno $turno)
+    public function destroy(Request $request, Turno $turno, TenantAuditLogger $auditLogger)
     {
         $this->deleteTurno->handle($turno);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_DELETED,
+            $turno,
+            $turno->nome,
+            [],
+        );
 
         return to_route('tenant.dashboard.turnos.index')->with('toast', [
             'type' => 'success',

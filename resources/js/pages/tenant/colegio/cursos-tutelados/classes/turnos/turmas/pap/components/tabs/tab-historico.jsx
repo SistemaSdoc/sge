@@ -1,5 +1,6 @@
+import { usePage } from '@inertiajs/react';
+import { FileText, Landmark } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
-import { Badge } from '@/components/ui/badge';
 import {
   Card,
   CardContent,
@@ -7,56 +8,8 @@ import {
   CardTitle,
   CardDescription,
 } from '@/components/ui/card';
-import {
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Clock,
-  RefreshCw,
-  FileText,
-  Landmark,
-} from 'lucide-react';
-
-const STATUS = {
-  pendente: {
-    label: 'Em análise — Coordenação',
-    icon: Clock,
-    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
-    barClass: 'bg-purple-500',
-  },
-  aprovado: {
-    label: 'Aprovado',
-    icon: CheckCircle,
-    badgeClass: 'bg-green-50 text-green-700 border-green-200',
-    barClass: 'bg-green-500',
-  },
-  reprovado: {
-    label: 'Reprovado',
-    icon: XCircle,
-    badgeClass: 'bg-red-50 text-red-700 border-red-200',
-    barClass: 'bg-red-500',
-  },
-  'melhoria-solicitada-tutor': {
-    label: 'Correção solicitada — Tutor',
-    icon: AlertCircle,
-    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
-    barClass: 'bg-amber-500',
-  },
-  'melhoria-solicitada-coordenacao': {
-    label: 'Correção solicitada — Coordenação',
-    icon: AlertCircle,
-    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
-    barClass: 'bg-orange-500',
-  },
-  submetido: {
-    label: 'Reenviado',
-    icon: RefreshCw,
-    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-    barClass: 'bg-blue-500',
-  },
-};
-
-const getStatus = (s) => STATUS[s] || STATUS.pendente;
+import { PapStatusBadge } from '@/pages/tenant/pap/components/pap-status-badge';
+import { getStatusHistorico } from '@/pages/tenant/pap/config/status-historico';
 
 const formatDate = (d) =>
   d
@@ -73,6 +26,8 @@ const formatDate = (d) =>
     : null;
 
 export function TabHistorico({ historico = [] }) {
+  const { papStatuses } = usePage().props;
+
   return (
     <Card className="gap-0">
       <CardHeader className="border-b">
@@ -93,19 +48,15 @@ export function TabHistorico({ historico = [] }) {
         ) : (
           <div className="divide-y">
             {historico.map((item) => {
-              const config = getStatus(item.estado_novo);
-              const Icon = config.icon;
+              const config = getStatusHistorico(
+                item.estado_novo,
+                papStatuses.temaHistorico,
+              );
 
               return (
                 <div key={item.id} className="px-6 py-4">
                   <div className="flex items-start justify-between gap-4">
-                    <Badge
-                      variant="outline"
-                      className={`gap-1.5 text-xs font-normal ${config.badgeClass}`}
-                    >
-                      <Icon className="size-3.5" />
-                      {config.label}
-                    </Badge>
+                    <PapStatusBadge config={config} />
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {formatDate(item.created_at)}
                     </span>
@@ -136,10 +87,20 @@ export function TabHistorico({ historico = [] }) {
                               {item.problema}
                             </p>
                           )}
-                          {item.objectivos && (
+                          {item.objectivo_geral && (
                             <p>
-                              <span className="font-medium">Objectivos:</span>{' '}
-                              {item.objectivos}
+                              <span className="font-medium">
+                                Objectivo Geral:
+                              </span>{' '}
+                              {item.objectivo_geral}
+                            </p>
+                          )}
+                          {item.objectivos_especificos && (
+                            <p>
+                              <span className="font-medium">
+                                Objectivos Específicos:
+                              </span>{' '}
+                              {item.objectivos_especificos}
                             </p>
                           )}
                         </div>

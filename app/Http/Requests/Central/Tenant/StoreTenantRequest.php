@@ -3,9 +3,11 @@
 namespace App\Http\Requests\Central\Tenant;
 
 use App\Models\Central\User;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class StoreTenantRequest extends FormRequest
 {
@@ -32,6 +34,18 @@ class StoreTenantRequest extends FormRequest
             'nome' => ['required', 'string', 'max:255'],
             'sigla' => ['required', 'string', 'max:10'],
             'tipo' => ['required', 'string', 'in:colegio,instituto'],
+            'provincia' => ['required', 'string', Rule::in(array_keys(config('angola.municipios')))],
+            'municipio' => [
+                'required',
+                'string',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $validos = config('angola.municipios')[$this->input('provincia')] ?? [];
+
+                    if (! in_array($value, $validos, true)) {
+                        $fail('O município não pertence à província seleccionada.');
+                    }
+                },
+            ],
             'user_nome' => ['required', 'string', 'max:255'],
             'user_email' => ['required', 'email'],
         ];
@@ -60,6 +74,10 @@ class StoreTenantRequest extends FormRequest
             'tipo.required' => 'O tipo de instituição é obrigatório.',
             'tipo.string' => 'O tipo de instituição é inválido.',
             'tipo.in' => 'Escolha entre "Colégio" ou "Instituto".',
+
+            'provincia.required' => 'A província é obrigatória.',
+            'provincia.in' => 'A província seleccionada é inválida.',
+            'municipio.required' => 'O município é obrigatório.',
 
             'user_nome.required' => 'O nome do administrador é obrigatório.',
             'user_nome.string' => 'O nome do administrador pode conter apenas letras e espaços.',

@@ -21,7 +21,21 @@ class BancaJuriPapPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('bancajuripap.viewAny');
+        return ! $user->hasRole('Aluno')
+            && $user->can('bancajuripap.viewAny');
+    }
+
+    /**
+     * Determina se o utilizador pode consultar a banca num grupo PAP.
+     */
+    public function viewInGroup(User $user, GrupoPap $grupoPap): bool
+    {
+        if ($user->hasRole('Aluno')) {
+            return false;
+        }
+
+        return $user->hasRole('Secretario do Curso')
+            || $this->pertenceAoGrupoOuTutela($user, $grupoPap);
     }
 
     /**
@@ -29,7 +43,8 @@ class BancaJuriPapPolicy
      */
     public function view(User $user, BancaJuriPap $bancaJuriPap): bool
     {
-        return $user->can('bancajuripap.view')
+        return ! $user->hasRole('Aluno')
+            && $user->can('bancajuripap.view')
             && $this->pertenceAoGrupoOuTutela($user, $bancaJuriPap->grupoPap);
     }
 
@@ -38,7 +53,7 @@ class BancaJuriPapPolicy
      */
     public function create(User $user, GrupoPap $grupoPap): bool
     {
-        if ($user->hasRole('Secretario do Curso')) {
+        if ($user->hasRole('Aluno') || $user->hasRole('Secretario do Curso')) {
             return false;
         }
 
@@ -56,7 +71,8 @@ class BancaJuriPapPolicy
      */
     public function update(User $user, BancaJuriPap $bancaJuriPap): bool
     {
-        return ! $user->hasRole('Secretario do Curso')
+        return ! $user->hasRole('Aluno')
+            && ! $user->hasRole('Secretario do Curso')
             && $user->can('bancajuripap.update')
             && $this->pertenceAoGrupoOuTutela($user, $bancaJuriPap->grupoPap);
     }
@@ -66,7 +82,8 @@ class BancaJuriPapPolicy
      */
     public function delete(User $user, BancaJuriPap $bancaJuriPap): bool
     {
-        return ! $user->hasRole('Secretario do Curso')
+        return ! $user->hasRole('Aluno')
+            && ! $user->hasRole('Secretario do Curso')
             && $user->can('bancajuripap.delete')
             && $this->pertenceAoGrupoOuTutela($user, $bancaJuriPap->grupoPap);
     }

@@ -68,7 +68,6 @@ class PlanificacaoController extends Controller
     public function index(Request $request)
     {
         $user = auth()->user();
-        $isAluno = $user->hasRole('Aluno');
         $instituicaoId = $this->getInstituicaoId();
         $anoAtivo = AnoLectivo::activo();
         $anoLetivoId = $request->input('ano_letivo_id') ?? $anoAtivo?->id;
@@ -87,7 +86,7 @@ class PlanificacaoController extends Controller
         if ($request->filled('classe_id')) {
             $query->where('classe_id', $request->input('classe_id'));
         }
-        if ($request->filled('periodo') && ! $isAluno) {
+        if ($request->filled('periodo')) {
             $query->where('periodo', $request->input('periodo'));
         }
 
@@ -336,8 +335,12 @@ class PlanificacaoController extends Controller
     public function show(Planificacao $planificacao)
     {
         $planificacao->load([
-            'disciplina', 'classe', 'anoLectivo', 'criador',
-            'curso.instituicaoCurso.curso', 'versoes.autor',
+            'disciplina',
+            'classe',
+            'anoLectivo',
+            'criador',
+            'curso.instituicaoCurso.curso',
+            'versoes.autor',
         ]);
 
         $user = auth()->user();
@@ -452,41 +455,125 @@ class PlanificacaoController extends Controller
     // AUXILIARES
     // ============================================================
 
+    /**
+     * Aplica restrições de visibilidade conforme o role do utilizador.
+     *
+     * - Staff: sem filtro adicional.
+     * - Professor: só vê planificações das disciplinas/turmas/classes que leciona.
+     * - Aluno: só vê planificações do ano letivo em que está matriculado,
+     *          para a sua classe, curso e disciplina.
+     *
+     * Nota de schema:
+     *   - `planificacoes.ano_letivo_id`   (sem "c")
+     *   - `turma_aluno.ano_lectivo_id`    (com "c")
+     *   - `turmas.ano_lectivo_id`         (com "c")
+     *   - `classe_turno_disciplina.ano_lectivo_id` (com "c")
+     */
     private function aplicarFiltroPorRole($query, $user): void
     {
+        // ---------------------------------------------------------
+        // PROFESSOR
+        // ---------------------------------------------------------
         if ($user->hasRole('Professor')) {
             $professor = Professor::where('user_id', $user->id)->first();
-            if ($professor) {
-                $query->whereExists(function ($sub) use ($professor) {
-                    $sub->select(DB::raw(1))
-                        ->from('turma_disciplina_professor')
-                        ->join('classe_turno_disciplina', 'turma_disciplina_professor.classe_turno_disciplina_id', '=', 'classe_turno_disciplina.id')
-                        ->join('curso_classe_turno', 'classe_turno_disciplina.curso_classe_turno_id', '=', 'curso_classe_turno.id')
-                        ->join('curso_classe', 'curso_classe_turno.curso_classe_id', '=', 'curso_classe.id')
-                        ->whereColumn('classe_turno_disciplina.disciplina_id', 'planificacoes.disciplina_id')
-                        ->whereColumn('curso_classe.classe_id', 'planificacoes.classe_id')
-                        ->whereColumn('curso_classe.curso_tutelado_id', 'planificacoes.curso_id')
-                        ->where('turma_disciplina_professor.professor_id', $professor->id);
-                });
+
+            if (! $professor) {
+                Log::warning('[PlanificacaoController] Professor sem registo associado', [
+                    'user_id' => $user->id,
+                ]);
+
+                // Defesa em profundidade: sem registo, nega tudo.
+                $query->whereRaw('1 = 0');
+
+                return;
             }
-        } elseif ($user->hasRole('Aluno')) {
-            $aluno = $user->aluno;
-            if ($aluno) {
-                $query->whereExists(function ($sub) use ($aluno) {
-                    $sub->select(DB::raw(1))
-                        ->from('turma_aluno')
-                        ->join('turmas', 'turma_aluno.turma_id', '=', 'turmas.id')
-                        ->join('curso_classe_turno', 'turmas.curso_classe_turno_id', '=', 'curso_classe_turno.id')
-                        ->join('curso_classe', 'curso_classe_turno.curso_classe_id', '=', 'curso_classe.id')
-                        ->join('classe_turno_disciplina', 'classe_turno_disciplina.curso_classe_turno_id', '=', 'curso_classe_turno.id')
-                        ->whereColumn('curso_classe.classe_id', 'planificacoes.classe_id')
-                        ->whereColumn('classe_turno_disciplina.disciplina_id', 'planificacoes.disciplina_id')
-                        ->whereColumn('curso_classe.curso_tutelado_id', 'planificacoes.curso_id')
-                        ->where('turma_aluno.aluno_id', $aluno->id)
-                        ->where('turma_aluno.activo', true);
-                });
-            }
+
+            $query->whereExists(function ($sub) use ($professor) {
+                $sub->select(DB::raw(1))
+                    ->from('turma_disciplina_professor')
+                    ->join(
+                        'classe_turno_disciplina',
+                        'turma_disciplina_professor.classe_turno_disciplina_id',
+                        '=',
+                        'classe_turno_disciplina.id'
+                    )
+                    ->join(
+                        'curso_classe_turno',
+                        'classe_turno_disciplina.curso_classe_turno_id',
+                        '=',
+                        'curso_classe_turno.id'
+                    )
+                    ->join(
+                        'curso_classe',
+                        'curso_classe_turno.curso_classe_id',
+                        '=',
+                        'curso_classe.id'
+                    )
+                    ->whereColumn('classe_turno_disciplina.disciplina_id', 'planificacoes.disciplina_id')
+                    ->whereColumn('curso_classe.classe_id', 'planificacoes.classe_id')
+                    ->whereColumn('curso_classe.curso_tutelado_id', 'planificacoes.curso_id')
+                    ->where('turma_disciplina_professor.professor_id', $professor->id);
+            });
+
+            return;
         }
+
+        // ---------------------------------------------------------
+        // ALUNO
+        // ---------------------------------------------------------
+        if ($user->hasRole('Aluno')) {
+            $aluno = $user->aluno;
+
+            if (! $aluno) {
+                Log::warning('[PlanificacaoController] Aluno sem registo associado', [
+                    'user_id' => $user->id,
+                ]);
+
+                // Defesa em profundidade: sem registo, nega tudo.
+                // Sem isto, o filtro desaparecia e o aluno via TUDO.
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+
+            $query->whereExists(function ($sub) use ($aluno) {
+                $sub->select(DB::raw(1))
+                    ->from('turma_aluno')
+                    ->join('turmas', 'turma_aluno.turma_id', '=', 'turmas.id')
+                    ->join(
+                        'curso_classe_turno',
+                        'turmas.curso_classe_turno_id',
+                        '=',
+                        'curso_classe_turno.id'
+                    )
+                    ->join(
+                        'curso_classe',
+                        'curso_classe_turno.curso_classe_id',
+                        '=',
+                        'curso_classe.id'
+                    )
+                    ->join(
+                        'classe_turno_disciplina',
+                        'classe_turno_disciplina.curso_classe_turno_id',
+                        '=',
+                        'curso_classe_turno.id'
+                    )
+                    ->whereColumn('curso_classe.classe_id', 'planificacoes.classe_id')
+                    ->whereColumn('classe_turno_disciplina.disciplina_id', 'planificacoes.disciplina_id')
+                    ->whereColumn('curso_classe.curso_tutelado_id', 'planificacoes.curso_id')
+                    // CORREÇÃO PRINCIPAL:
+                    // Só matrículas no MESMO ano letivo da planificação.
+                    // turma_aluno → ano_lectivo_id (com "c")
+                    // planificacoes → ano_letivo_id  (sem "c")
+                    ->whereColumn('turma_aluno.ano_lectivo_id', 'planificacoes.ano_letivo_id')
+                    ->where('turma_aluno.aluno_id', $aluno->id)
+                    ->where('turma_aluno.activo', true);
+            });
+
+            return;
+        }
+
+        // Staff / outros: sem filtro adicional.
     }
 
     private function formatarParaLista(Planificacao $p): array

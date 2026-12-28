@@ -66,14 +66,13 @@ class NotaAlunoService
             ->whereHas('turma.cursoClasseTurno.cursoClasse.classe')
             ->with('turma.cursoClasseTurno.cursoClasse.classe')
             ->get()
-            ->map(fn (TurmaAluno $turmaAluno) => $turmaAluno->turma?->cursoClasseTurno?->cursoClasse?->classe)
-            ->filter()
-            ->unique('id')
-            ->sortBy('nome')
-            ->map(fn ($classe) => [
-                'id' => $classe->id,
-                'nome' => $classe->nome,
+            ->map(fn (TurmaAluno $turmaAluno) => [
+                'id' => $turmaAluno->turma?->cursoClasseTurno?->cursoClasse?->classe?->id,
+                'nome' => $turmaAluno->turma?->cursoClasseTurno?->cursoClasse?->classe?->nome,
             ])
+            ->filter(fn ($c) => $c['id'])
+            ->unique('id')
+            ->sortByDesc('nome')  // "13ª" > "10ª" alfabeticamente
             ->values()
             ->toArray();
     }

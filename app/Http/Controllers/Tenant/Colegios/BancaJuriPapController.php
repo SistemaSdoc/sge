@@ -47,7 +47,16 @@ class BancaJuriPapController extends Controller
         $professores = app(PrepareBancaJuriPapForm::class)
             ->handle($contexto['turma'], $contexto['curso'], $contexto['grupo'])['professores'];
 
-        return Inertia::render('tenant/colegio/cursos-tutelados/classes/turnos/turmas/pap/banca/create', [
+        $params = compact(
+            'colegio',
+            'cursoTutelado',
+            'cursoClasse',
+            'cursoClasseTurno',
+            'turma',
+            'grupoPap',
+        );
+
+        return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/banca/create', [
             'instituicao' => ['id' => $user->instituicao_id],
             'colegio' => $contexto['colegio']->only('id', 'nome'),
             'cursoTutelado' => $contexto['curso']->only('id'),
@@ -59,6 +68,16 @@ class BancaJuriPapController extends Controller
             'grupoPap' => $contexto['grupo']->only('id', 'nome_grupo'),
             'professores' => $professores,
             'funcoes' => ['Presidente', 'Vogal 1', 'Vogal 2'],
+            'routeContext' => 'colegio',
+            'params' => $params,
+            'grupo' => [
+                'id' => $contexto['grupo']->id,
+                'nome' => $contexto['grupo']->nome_grupo,
+                'routeContext' => 'colegio',
+                'params' => $params,
+                'can' => ['verBanca' => true, 'verListaGrupos' => true],
+                'turma' => ['nome' => $contexto['turma']->nome],
+            ],
         ]);
     }
 
@@ -96,7 +115,7 @@ class BancaJuriPapController extends Controller
             $jurado->notify(new JuradoAdicionadoBancaNotification($contexto['grupo'], $banca));
         }
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', compact(
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.banca', compact(
             'colegio',
             'cursoTutelado',
             'cursoClasse',
@@ -124,7 +143,7 @@ class BancaJuriPapController extends Controller
             ->firstOrFail()
             ->delete();
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', compact(
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.banca', compact(
             'colegio',
             'cursoTutelado',
             'cursoClasse',
@@ -150,7 +169,16 @@ class BancaJuriPapController extends Controller
         $professores = app(PrepareBancaJuriPapForm::class)
             ->handle($contexto['turma'], $contexto['curso'], $contexto['grupo'], $banca)['professores'];
 
-        return Inertia::render('tenant/colegio/cursos-tutelados/classes/turnos/turmas/pap/banca/edit', [
+        $params = compact(
+            'colegio',
+            'cursoTutelado',
+            'cursoClasse',
+            'cursoClasseTurno',
+            'turma',
+            'grupoPap',
+        );
+
+        return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/pap/banca/edit', [
             'instituicao' => ['id' => $request->attributes->get('cross_tenant_tutor')?->instituicao_id],
             'colegio' => $contexto['colegio']->only('id', 'nome'),
             'cursoTutelado' => $contexto['curso']->only('id'),
@@ -166,6 +194,16 @@ class BancaJuriPapController extends Controller
             ],
             'professores' => $professores,
             'funcoes' => ['Presidente', 'Vogal 1', 'Vogal 2'],
+            'routeContext' => 'colegio',
+            'params' => $params,
+            'grupo' => [
+                'id' => $contexto['grupo']->id,
+                'nome' => $contexto['grupo']->nome_grupo,
+                'routeContext' => 'colegio',
+                'params' => $params,
+                'can' => ['verBanca' => true, 'verListaGrupos' => true],
+                'turma' => ['nome' => $contexto['turma']->nome],
+            ],
         ]);
     }
 
@@ -200,7 +238,7 @@ class BancaJuriPapController extends Controller
             $jurado->notify(new JuradoAdicionadoBancaNotification($contexto['grupo'], $banca));
         }
 
-        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.show', compact(
+        return to_route('tenant.dashboard.colegios.cursos.classes.turnos.turmas.pap.banca', compact(
             'colegio',
             'cursoTutelado',
             'cursoClasse',

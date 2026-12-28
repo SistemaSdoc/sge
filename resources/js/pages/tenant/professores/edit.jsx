@@ -1,6 +1,10 @@
 import { useForm } from '@inertiajs/react';
 import { ProfessorForm } from './components/professor-form';
-import { update } from '@/actions/App/Http/Controllers/Tenant/ProfessorController';
+import {
+  update,
+  index as mobileHeaderParent,
+} from '@/actions/App/Http/Controllers/Tenant/ProfessorController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit({ professor }) {
   const { put, data, setData, processing, errors } = useForm({
@@ -12,6 +16,10 @@ export default function Edit({ professor }) {
     nivel_academico: professor.nivel_academico,
   });
 
+  setMobileHeader({
+    title: 'Editar professor',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <ProfessorForm
       title="Editar Professor"

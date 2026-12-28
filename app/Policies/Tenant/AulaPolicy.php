@@ -93,7 +93,7 @@ class AulaPolicy
 
         if ($user->hasRole('Professor')) {
             return $aula->estado === 'rascunho'
-                && $user->professor?->id === $aula->professor_id;
+                && $this->donoDaAula($user, $aula);
         }
 
         return false;

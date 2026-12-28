@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\ItemPagavel;
 use App\Models\Tenant\Propina;
 use App\Models\Tenant\Turma;
 use App\Rules\CentralAnoLectivoExists;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -61,7 +63,7 @@ class PropinaController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, TenantAuditLogger $auditLogger)
     {
         $this->authorize('create', Propina::class);
 
@@ -74,7 +76,20 @@ class PropinaController extends Controller
             'data_vencimento' => ['required', 'date'],
         ]);
 
-        Propina::create($data + ['estado' => 'pendente']);
+        $propina = Propina::create($data + ['estado' => 'pendente']);
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_FEE_CREATED,
+            $propina,
+            'Propina',
+            [
+                'mes' => $propina->mes,
+                'valor_devido' => $propina->valor_devido,
+                'data_vencimento' => $propina->data_vencimento?->toDateString(),
+                'estado' => $propina->estado,
+            ],
+        );
 
         return redirect()->route('tenant.dashboard.propinas.index')->with('success', 'Propina criada com sucesso.');
     }
@@ -82,7 +97,7 @@ class PropinaController extends Controller
     /**
      * Gera em massa a propina de mensalidade para todos os alunos de uma turma, num mês.
      */
-    public function gerarMensalidades(Request $request)
+    public function gerarMensalidades(Request $request, TenantAuditLogger $auditLogger)
     {
         $this->authorize('create', Propina::class);
 
@@ -124,6 +139,23 @@ class PropinaController extends Controller
             $criadas++;
         }
 
+        if ($criadas > 0) {
+            $auditLogger->record(
+                $request,
+                $request->user(),
+                AuditEvent::ACTION_FEES_GENERATED,
+                null,
+                null,
+                [
+                    'count' => $criadas,
+                    'turma_id' => $turma->id,
+                    'item_pagavel_id' => $item->id,
+                    'mes' => $data['mes'],
+                    'ano_lectivo_id' => $data['ano_lectivo_id'],
+                ],
+            );
+        }
+
         return back()->with('success', "{$criadas} propinas geradas com sucesso.");
     }
 
@@ -136,7 +168,7 @@ class PropinaController extends Controller
         ]);
     }
 
-    public function update(Request $request, Propina $propina)
+    public function update(Request $request, Propina $propina, TenantAuditLogger $auditLogger)
     {
         $this->authorize('update', $propina);
 
@@ -146,12 +178,24 @@ class PropinaController extends Controller
             'estado' => ['required', 'in:pendente,pago,parcial,atrasado,isento'],
         ]);
 
+        $before = $propina->only(['valor_devido', 'data_vencimento', 'estado']);
         $propina->update($data);
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_FEE_UPDATED,
+            $propina,
+            'Propina',
+            [
+                'before' => $before,
+                'after' => $propina->only(['valor_devido', 'data_vencimento', 'estado']),
+            ],
+        );
 
         return redirect()->route('tenant.dashboard.propinas.index')->with('success', 'Propina actualizada com sucesso.');
     }
 
-    public function destroy(Propina $propina)
+    public function destroy(Request $request, Propina $propina, TenantAuditLogger $auditLogger)
     {
         $this->authorize('delete', $propina);
 
@@ -160,6 +204,14 @@ class PropinaController extends Controller
         }
 
         $propina->delete();
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_FEE_DELETED,
+            $propina,
+            'Propina',
+            ['valor_devido' => $propina->valor_devido],
+        );
 
         return redirect()->route('tenant.dashboard.propinas.index')->with('success', 'Propina removida com sucesso.');
     }

@@ -5,6 +5,8 @@ import {
 } from '@/actions/App/Http/Controllers/Tenant/UserController';
 import { useDialog } from '@/hooks/use-dialog';
 import { UserTable } from './components/user-table';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Index({ users, roles, allPermissions, filters }) {
   const { deleteConfirm } = useDialog();
@@ -36,6 +38,7 @@ export default function Index({ users, roles, allPermissions, filters }) {
     });
   };
 
+  setMobileHeader({ title: 'Usuários', backUrl: mobileHeaderParent().url });
   return (
     <>
       <Head title="Usuários" />

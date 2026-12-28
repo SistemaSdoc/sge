@@ -2,6 +2,7 @@
 
 namespace App\Services\Tenant\GrupoPap;
 
+use App\Enums\TemaPapStatus;
 use App\Helpers\PapHelper;
 use App\Models\Central\AnoLectivo;
 use App\Models\Central\CursoTuteladoShared;
@@ -34,6 +35,7 @@ class GrupoPapViewService
         ?string $instituicaoIdFiltro = null,
         ?string $cursoIdFiltro = null,
         ?string $search = null,
+        bool $includeExportDetails = false,
     ): Collection {
         $isCourseSecretary = $user->hasRole('Secretario do Curso');
         $isInstituteSecretary = $isCourseSecretary && $this->isTutorInstitution($user);
@@ -46,12 +48,23 @@ class GrupoPapViewService
             $instituicaoIdPadrao,
             $cursoIdFiltro,
             $search,
+            $includeExportDetails,
         );
         $groups = $localGroups;
 
         if ($this->isTutorInstitution($user)) {
             $this->crossTenantAccessService->vinculosVisiveisNoPap($user)
-                ->each(function (CursoTuteladoShared $shared) use (&$groups, $anoLectivoId, $user, $instituicaoIdFiltro, $cursoIdFiltro, $search, $instituicaoIdPadrao, $isInstituteSecretary): void {
+                ->each(function (CursoTuteladoShared $shared) use (
+                    &$groups,
+                    $anoLectivoId,
+                    $user,
+                    $instituicaoIdFiltro,
+                    $cursoIdFiltro,
+                    $search,
+                    $instituicaoIdPadrao,
+                    $isInstituteSecretary,
+                    $includeExportDetails
+                ): void {
                     $tenant = Tenant::query()->find($shared->tenant_tutelado_id);
 
                     if (! $tenant) {
@@ -78,6 +91,7 @@ class GrupoPapViewService
                             $instituicaoIdFiltro ?? $instituicaoIdPadrao,
                             $cursoIdFiltro,
                             $search,
+                            $includeExportDetails,
                         )
                     );
                     $remoteGroups->each(function (GrupoPap $grupoPap) use ($isInstituteSecretary): void {
@@ -94,6 +108,25 @@ class GrupoPapViewService
         return $groups;
     }
 
+    public function groupsForTurma(
+        User $user,
+        Turma $turma,
+        string $anoLectivoId,
+        string $instituicaoId,
+        string $cursoId,
+    ): Collection {
+        return $this->groupsForTenant(
+            $user,
+            $anoLectivoId,
+            null,
+            $instituicaoId,
+            $cursoId,
+            null,
+            true,
+            (string) $turma->getKey(),
+        );
+    }
+
     private function groupsForTenant(
         User $user,
         ?string $anoLectivoId,
@@ -101,6 +134,8 @@ class GrupoPapViewService
         ?string $instituicaoIdFiltro = null,
         ?string $cursoIdFiltro = null,
         ?string $search = null,
+        bool $includeExportDetails = false,
+        ?string $turmaId = null,
     ): Collection {
         // Para tenant local: usa o filtro explícito se vier, senão usa o da instituição do user
         $instituicaoId = $sharedId === null
@@ -109,6 +144,7 @@ class GrupoPapViewService
 
         $query = GrupoPap::query()
             ->search($search)
+            ->when($turmaId, fn ($query) => $query->where('turma_id', $turmaId))
             ->when($instituicaoId, fn ($query) => $query->whereHas(
                 'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso',
                 fn ($q) => $q->where('instituicao_id', $instituicaoId)
@@ -135,9 +171,9 @@ class GrupoPapViewService
             ))
             ->when(
                 $sharedId === null
-                && $user->hasRole('Professor')
-                && ! $user->hasAnyRole(['Coordenador do Grupo Disciplinar', 'Membro do Grupo Disciplinar'])
-                && ! $user->hasPermissionTo('grupopap.selecionarInstituicao'),
+                    && $user->hasRole('Professor')
+                    && ! $user->hasAnyRole(['Coordenador do Grupo Disciplinar', 'Membro do Grupo Disciplinar'])
+                    && ! $user->hasPermissionTo('grupopap.selecionarInstituicao'),
                 fn ($query) => $query->where(function ($q) use ($user): void {
                     $professorId = $user->professor?->id;
                     $q->where('professor_tutor_id', $professorId)
@@ -150,9 +186,9 @@ class GrupoPapViewService
             )
             ->when(
                 $sharedId === null
-                && $user->hasRole('Professor')
-                && ! $user->hasAnyRole(['Coordenador do Grupo Disciplinar', 'Membro do Grupo Disciplinar'])
-                && $user->hasPermissionTo('grupopap.selecionarInstituicao'),
+                    && $user->hasRole('Professor')
+                    && ! $user->hasAnyRole(['Coordenador do Grupo Disciplinar', 'Membro do Grupo Disciplinar'])
+                    && $user->hasPermissionTo('grupopap.selecionarInstituicao'),
                 fn ($query) => $query->whereHas(
                     'turma.cursoClasseTurno.cursoClasse.cursoTutelado',
                     fn ($q) => $q->whereHas(
@@ -171,15 +207,29 @@ class GrupoPapViewService
                 fn ($q) => $q->where('curso_id', $cursoIdFiltro)
             ));
 
-        return $query
-            ->with([
-                'professor.user:id,nome',
+        $relations = [
+            'professor.user:id,nome',
+            'turma.cursoClasseTurno.turno:id,nome',
+            'turma.cursoClasseTurno.cursoClasse.classe:id,nome',
+            'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.curso:id,nome',
+            'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao:id,nome',
+            'elementos.aluno.inscricao.candidato:id,nome',
+        ];
+
+        if ($includeExportDetails) {
+            $relations = [
+                'professor.user:id,nome,email,telefone',
                 'turma.cursoClasseTurno.turno:id,nome',
                 'turma.cursoClasseTurno.cursoClasse.classe:id,nome',
                 'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.curso:id,nome',
                 'turma.cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao:id,nome',
-                'elementos.aluno.inscricao.candidato:id,nome',
-            ])
+                'elementos.aluno.inscricao.candidato:id,nome,bi,email,numero_estudante,telefone',
+                'elementos.aluno.user:id,nome,bi,email,telefone',
+            ];
+        }
+
+        return $query
+            ->with($relations)
             ->latest()
             ->get();
     }
@@ -239,12 +289,15 @@ class GrupoPapViewService
 
         if (! $this->isTutorInstitution($user)) {
             return $courses
-                ->unique(fn (array $c): string => $c['instituicao_id'].'-'.$c['id'])
+                ->unique(fn (array $c): string => "{$c['instituicao_id']}-{$c['id']}")
                 ->values();
         }
 
         $this->crossTenantAccessService->vinculosVisiveisNoPap($user)
-            ->each(function (CursoTuteladoShared $shared) use (&$courses, $instituicaoIdFiltro): void {
+            ->each(function (CursoTuteladoShared $shared) use (
+                &$courses,
+                $instituicaoIdFiltro
+            ): void {
                 $tenant = Tenant::query()->find($shared->tenant_tutelado_id);
 
                 if (! $tenant) {
@@ -255,7 +308,10 @@ class GrupoPapViewService
                     return;
                 }
 
-                $remoteCourses = $tenant->run(function () use ($shared, $tenant): SupportCollection {
+                $remoteCourses = $tenant->run(function () use (
+                    $shared,
+                    $tenant
+                ): SupportCollection {
                     return CursoTutelado::query()
                         ->whereKey($shared->curso_tutelado_tutelado_id)
                         ->with('instituicaoCurso.curso:id,nome')
@@ -274,7 +330,7 @@ class GrupoPapViewService
             });
 
         return $courses
-            ->unique(fn (array $c): string => $c['instituicao_id'].'-'.$c['id'])
+            ->unique(fn (array $c): string => "{$c['instituicao_id']}-{$c['id']}")
             ->values();
     }
 
@@ -410,9 +466,12 @@ class GrupoPapViewService
     ): array {
         return [
             'professores' => Professor::query()
-                ->whereHas('cursosTutelados', fn ($query) => $query
-                    ->where('curso_tutelado_id', $cursoTutelado->getKey())
-                    ->where('opap', true))
+                ->where(function ($query) use ($cursoTutelado, $grupoPap): void {
+                    $query->whereHas('cursosTutelados', fn ($courseQuery) => $courseQuery
+                        ->where('curso_tutelado_id', $cursoTutelado->getKey())
+                        ->where('opap', true))
+                        ->orWhereKey($grupoPap->professor_tutor_id);
+                })
                 ->with('user:id,nome')
                 ->get(),
             'alunos' => $turma->alunos()
@@ -473,7 +532,11 @@ class GrupoPapViewService
                 ->orderByDesc('created_at')
                 ->paginate(10, ['*'], 'page_banca'),
             'elementos' => $grupoPap->elementos()
-                ->with('aluno.inscricao.candidato:id,nome,email', 'aluno:id,user_id,matricula,inscricao_id')
+                ->with([
+                    'aluno.inscricao.candidato:id,nome,email',
+                    'aluno:id,user_id,matricula,inscricao_id',
+                    'aluno.user:id,avatar',
+                ])
                 ->latest('created_at')
                 ->paginate(10, ['*'], 'page_elementos'),
         ];
@@ -500,7 +563,7 @@ class GrupoPapViewService
 
         return [
             'id' => $trabalho->id,
-            'status' => $trabalho->status,
+            'status' => $trabalho->status?->value,
             'data_aprovacao' => $trabalho->data_aprovacao?->toIso8601String(),
             'aprovado_por' => $this->rotuloDecisor(
                 $trabalho->aprovadoPor,
@@ -513,7 +576,7 @@ class GrupoPapViewService
                 'id' => $versao->id,
                 'numero_versao' => $versao->numero_versao,
                 'nome_original' => $versao->nome_original,
-                'status_quando_submetido' => $versao->status_quando_submetido,
+                'status_quando_submetido' => $versao->status_quando_submetido?->value,
                 'submetido_por' => $versao->submetidoPor?->nome,
                 'created_at' => $versao->created_at?->toIso8601String(),
                 'feedbacks' => $versao->feedbacks->map(fn ($feedback): array => [
@@ -540,24 +603,30 @@ class GrupoPapViewService
         ?string $nomeCurso,
         ?string $siglaInstituto
     ): SupportCollection {
-        return $grupoPap->historicoAprovacao->map(function ($item) use ($instituicaoTutoraId, $nomeCurso, $siglaInstituto): array {
+        return $grupoPap->historicoAprovacao->map(function ($item) use (
+            $instituicaoTutoraId,
+            $nomeCurso,
+            $siglaInstituto
+        ): array {
             $mostrarNomeDoUtilizador = in_array($item->estado_novo, [
-                GrupoPap::APROVACAO_MELHORIA_TUTOR,
-                GrupoPap::APROVACAO_SUBMETIDO,
+                TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
+                TemaPapStatus::SUBMETIDO,
             ], true);
-            $ehTutora = $item->estado_novo !== 'pendente' && (
+
+            $ehTutora = $item->estado_novo !== TemaPapStatus::PENDENTE && (
                 $item->utilizador_externo_tenant_id !== null
                 || ($instituicaoTutoraId !== null && $item->utilizador?->instituicao_id === $instituicaoTutoraId)
             );
 
             return [
                 'id' => $item->id,
-                'estado_anterior' => $item->estado_anterior,
-                'estado_novo' => $item->estado_novo,
+                'estado_anterior' => $item->estado_anterior?->value,
+                'estado_novo' => $item->estado_novo?->value,
                 'comentario' => $item->comentario,
                 'tema' => $item->tema,
                 'problema' => $item->problema,
-                'objectivos' => $item->objectivos,
+                'objectivo_geral' => $item->objectivo_geral,
+                'objectivos_especificos' => $item->objectivos_especificos,
                 'created_at' => $item->created_at?->toIso8601String(),
                 'utilizador' => [
                     'nome' => $mostrarNomeDoUtilizador

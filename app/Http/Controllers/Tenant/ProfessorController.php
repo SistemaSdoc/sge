@@ -10,9 +10,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\Professor\StoreProfessoresRequest;
 use App\Http\Requests\Tenant\Professor\UpdateProfessoresRequest;
 use App\Models\Central\AnoLectivo;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\User;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -37,6 +39,11 @@ class ProfessorController extends Controller
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
         $instituicaoId = $user?->instituicaoFiltro();
+        $funcaoSelecionada = $request->string('funcao')->toString();
+
+        if (! in_array($funcaoSelecionada, ['tutor_pap', 'grupo_disciplinar', 'coordenador'], true)) {
+            $funcaoSelecionada = 'todas';
+        }
 
         $professores = Professor::select([
             'id',
@@ -45,7 +52,7 @@ class ProfessorController extends Controller
             'nivel_academico',
             'created_at',
         ])
-            ->with(['user:id,nome,telefone'])
+            ->with(['user:id,nome,email,telefone,avatar'])
             ->search($request->string('search')->toString())
             ->when(
                 $instituicaoId,
@@ -54,13 +61,32 @@ class ProfessorController extends Controller
                     fn ($q) => $q->where('instituicao_id', $instituicaoId)
                 )
             )
+            ->when($funcaoSelecionada !== 'todas', function ($query) use ($funcaoSelecionada): void {
+                $query->whereHas('cursosTutelados', function ($cursoQuery) use ($funcaoSelecionada): void {
+                    if ($funcaoSelecionada === 'grupo_disciplinar') {
+                        $cursoQuery->whereIn('curso_tutelado_professor.grupo_disciplinar', ['membro', 'coordenador']);
+
+                        return;
+                    }
+
+                    $colunaPivot = $funcaoSelecionada === 'tutor_pap' ? 'opap' : 'coordenador';
+                    $cursoQuery->where("curso_tutelado_professor.{$colunaPivot}", true);
+                });
+            })
             ->orderBy('created_at', 'desc')
             ->paginate(10)
             ->withQueryString();
 
+        $professores->getCollection()->each(function (Professor $professor): void {
+            $professor->user?->append('avatar_url');
+        });
+
         return Inertia::render('tenant/professores/index', [
             'professores' => $professores,
-            'filters' => $request->only('search'),
+            'filters' => [
+                'search' => $request->string('search')->toString(),
+                'funcao' => $funcaoSelecionada,
+            ],
         ]);
     }
 
@@ -77,16 +103,24 @@ class ProfessorController extends Controller
     /**
      * Guarda um novo professor no tenant actual.
      */
-    public function store(StoreProfessoresRequest $request)
+    public function store(StoreProfessoresRequest $request, TenantAuditLogger $auditLogger)
     {
         $this->authorize('create', Professor::class);
 
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
 
-        $this->createProfessor->handle(
+        $professor = $this->createProfessor->handle(
             $user,
             $request->validated(),
+        );
+        $auditLogger->record(
+            $request,
+            $user,
+            AuditEvent::ACTION_TEACHER_CREATED,
+            $professor,
+            'Professor',
+            $professor->only(['especialidade', 'nivel_academico']),
         );
 
         return to_route('tenant.dashboard.professores.index')->with('toast', [
@@ -156,11 +190,26 @@ class ProfessorController extends Controller
     /**
      * Actualiza os dados de um professor específico.
      */
-    public function update(UpdateProfessoresRequest $request, Professor $professor)
-    {
+    public function update(
+        UpdateProfessoresRequest $request,
+        Professor $professor,
+        TenantAuditLogger $auditLogger,
+    ) {
         $this->authorize('update', $professor);
 
+        $before = $professor->only(['especialidade', 'nivel_academico']);
         $this->updateProfessor->handle($professor, $request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_TEACHER_UPDATED,
+            $professor,
+            'Professor',
+            [
+                'before' => $before,
+                'after' => $professor->fresh()->only(['especialidade', 'nivel_academico']),
+            ],
+        );
 
         return to_route('tenant.dashboard.professores.index')->with('toast', [
             'type' => 'success',
@@ -171,8 +220,11 @@ class ProfessorController extends Controller
     /**
      * Remove um professor específico.
      */
-    public function destroy(Professor $professor): RedirectResponse
-    {
+    public function destroy(
+        Request $request,
+        Professor $professor,
+        TenantAuditLogger $auditLogger,
+    ): RedirectResponse {
         Gate::forUser(Auth::guard('tenant')->user())->authorize('delete', $professor);
 
         try {
@@ -185,6 +237,14 @@ class ProfessorController extends Controller
 
             return back();
         }
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_TEACHER_DELETED,
+            $professor,
+            'Professor',
+            [],
+        );
 
         Inertia::flash('toast', [
             'type' => 'success',

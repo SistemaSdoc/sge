@@ -1,5 +1,4 @@
-import { AppDialog } from '@/components/app-dialog';
-import { AppDrawer } from '@/components/app-drawer';
+// resources/js/layouts/app-layout.tsx
 import { ErrorBoundary } from '@/components/error-boundary';
 import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
 import type { BreadcrumbItem } from '@/types';
@@ -15,8 +14,7 @@ export default function AppLayout({
     <ErrorBoundary>
       <AppLayoutTemplate breadcrumbs={breadcrumbs}>
         {children}
-        <AppDialog />
-        <AppDrawer />
+        {/* Removido: <AppDialog /> e <AppDrawer /> */}
       </AppLayoutTemplate>
     </ErrorBoundary>
   );

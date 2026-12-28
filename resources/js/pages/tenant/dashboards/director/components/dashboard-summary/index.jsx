@@ -28,7 +28,10 @@ export function DashboardSummary({ items = [] }) {
   const total = items.reduce((a, i) => a + i.count, 0);
 
   return (
-    <Item variant="outline" className={`${style.borderClass} ${style.bgClass}`}>
+    <Item
+      variant="outline"
+      className={`py-2 ${style.borderClass} ${style.bgClass}`}
+    >
       <ItemMedia variant="icon">
         <Icon className={`size-4 ${style.iconClass}`} />
       </ItemMedia>

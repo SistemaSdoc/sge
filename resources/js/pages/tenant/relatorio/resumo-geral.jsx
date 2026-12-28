@@ -8,6 +8,9 @@ import {
   MiniLineChart,
   SeriesLegend,
 } from '@/components/relatorio/KpiChartCard';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/relatorios';
 
 /**
  * ResumoGeral
@@ -29,6 +32,10 @@ export default function ResumoGeral({
 }) {
   const valor = (label) => stats.find((s) => s.label === label)?.valor ?? '—';
 
+  setMobileHeader({
+    title: 'Resumo geral',
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <div className="flex flex-col gap-4">
       <div>

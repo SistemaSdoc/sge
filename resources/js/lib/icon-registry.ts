@@ -9,8 +9,10 @@ import {
   FileText,
   GraduationCap,
   LayoutGrid,
+  LayoutDashboard,
   ShieldCheck,
   Users,
+  UserSquareIcon,
   CircleDashed,
   LayoutList,
   FileTextIcon,
@@ -23,12 +25,27 @@ import {
   UserCog,
   BellDot,
   BookIcon,
-  Trophy,       // 🔴 ADICIONADO: Para o Quadro de Honra
-  Award,        // 🔴 ADICIONADO: Para classificações/prémios
-  School,       // 🔴 ADICIONADO: Para instituições
-  CheckCircle,  // 🔴 ADICIONADO: Para confirmações/aprovações
-  FileCheck,    // 🔴 ADICIONADO: Para validações de documentos
-  Settings,     // 🔴 ADICIONADO: Para configurações
+  ArrowLeft,
+  CalendarRange,
+  CalendarDays,
+  Scale,
+  ClipboardPen,
+  Code2,
+  FolderOpen,
+  School,
+  UsersRound,
+  Presentation,
+  CalendarCheck,
+  FileUp,
+  NotebookPen,
+  BookOpenCheck,
+  BookText,
+  Landmark,
+  ChartLine,
+  ChartPie,
+  LibraryBig,
+  Settings2,
+  HelpCircle,
 } from 'lucide-react';
 
 import type { LucideIcon } from 'lucide-react';
@@ -44,6 +61,7 @@ export const iconRegistry: Record<string, LucideIcon> = {
   FileText,
   GraduationCap,
   LayoutGrid,
+  LayoutDashboard,
   ShieldCheck,
   Users,
   LayoutList,
@@ -57,12 +75,28 @@ export const iconRegistry: Record<string, LucideIcon> = {
   UserCog,
   BellDot,
   BookIcon,
-  Trophy,       // 🔴 ADICIONADO
-  Award,        // 🔴 ADICIONADO
-  School,       // 🔴 ADICIONADO
-  CheckCircle,  // 🔴 ADICIONADO
-  FileCheck,    // 🔴 ADICIONADO
-  Settings,     // 🔴 ADICIONADO
+  ArrowLeft,
+  CalendarRange,
+  CalendarDays,
+  Scale,
+  ClipboardPen,
+  Code2,
+  FolderOpen,
+  School,
+  UsersRound,
+  Presentation,
+  CalendarCheck,
+  FileUp,
+  NotebookPen,
+  BookOpenCheck,
+  BookText,
+  Landmark,
+  ChartLine,
+  ChartPie,
+  LibraryBig,
+  Settings2,
+  UserSquareIcon,
+  HelpCircle,
 };
 
 export function resolveIcon(name: string): LucideIcon {

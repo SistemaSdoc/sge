@@ -18,6 +18,9 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { formatarDataHumana } from '@/utils/format-date';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/aulas';
 
 interface Aula {
   id: string;
@@ -66,6 +69,11 @@ export default function Show({
   const publicado = aula.estado === 'publicado';
   const rascunho = aula.estado === 'rascunho';
 
+  setMobileHeader({
+    title: aula.titulo ?? 'Aula',
+    backUrl: mobileHeaderDestination().url,
+  });
+
   return (
     <>
       <Head title={aula.titulo ?? 'Aula'} />
@@ -78,7 +86,7 @@ export default function Show({
               <BreadcrumbLink asChild>
                 <Link
                   href={url_voltar}
-                  className="line-clamp-2 text-sm text-primary font-semibold hover:underline"
+                  className="line-clamp-2 text-sm font-semibold text-primary hover:underline"
                 >
                   Aulas
                 </Link>
@@ -86,7 +94,7 @@ export default function Show({
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem className="min-w-0">
-              <BreadcrumbPage className="line-clamp-2 text-sm text-secondary font-semibold">
+              <BreadcrumbPage className="line-clamp-2 text-sm font-semibold text-secondary">
                 {aula.titulo ?? 'Detalhe da aula'}
               </BreadcrumbPage>
             </BreadcrumbItem>
@@ -101,8 +109,6 @@ export default function Show({
 
             <div className="relative z-10 space-y-2 p-6 text-white">
               <div className="flex flex-wrap items-center gap-2">
-           
-
                 {aula.tipo !== 'normal' && (
                   <Badge
                     variant="outline"
@@ -112,7 +118,6 @@ export default function Show({
                   </Badge>
                 )}
 
-      
                 {publicado && !aula.esta_editavel && (
                   <Badge
                     variant="outline"
@@ -120,7 +125,6 @@ export default function Show({
                   >
                     Bloqueado
                   </Badge>
-                  
                 )}
               </div>
 
@@ -129,8 +133,8 @@ export default function Show({
               </h1>
 
               <p className="text-sm break-all opacity-90">
-                {aula.disciplina_nome} · {aula.turma_nome} · {aula.hora_inicio}
-                –{aula.hora_fim}
+                {aula.disciplina_nome} · {aula.turma_nome} · {aula.hora_inicio}–
+                {aula.hora_fim}
               </p>
             </div>
           </div>
@@ -185,9 +189,7 @@ export default function Show({
                 variant="outline"
                 className="hover:cursor-pointer"
               >
-                <Link href={aula.urls.editar}>
-                  Editar
-                </Link>
+                <Link href={aula.urls.editar}>Editar</Link>
               </Button>
             </div>
           )}
@@ -234,7 +236,7 @@ export default function Show({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-1.5 p-5 sm:p-6">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">
                 {aula.conteudo_previsto}
               </p>
             </CardContent>
@@ -251,7 +253,7 @@ export default function Show({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-1.5 p-5 sm:p-6">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">
                 {aula.sumario}
               </p>
             </CardContent>
@@ -274,7 +276,7 @@ export default function Show({
               <CardDescription>TPC desta aula.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-1.5 p-5 sm:p-6">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">
                 {aula.tpc}
               </p>
             </CardContent>
@@ -294,7 +296,7 @@ export default function Show({
               <CardDescription>Notas internas do professor.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-1.5 p-5 sm:p-6">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
                 {aula.observacoes}
               </p>
             </CardContent>

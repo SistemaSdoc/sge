@@ -3,6 +3,8 @@ import AppearanceTabs from '@/components/appearance-tabs';
 import Heading from '@/components/heading';
 import { edit as centralAppearanceEdit } from '@/routes/central/dashboard/appearance';
 import { edit as tenantAppearanceEdit } from '@/routes/tenant/dashboard/appearance';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 const currentAppearanceEdit = () => {
   if (typeof window === 'undefined') {
@@ -20,6 +22,10 @@ const currentAppearanceEdit = () => {
 };
 
 export default function Appearance() {
+  setMobileHeader({
+    title: 'Configurações de aparência',
+    backUrl: mobileHeaderParent().url,
+  });
   return (
     <>
       <Head title="Configurações de aparência" />

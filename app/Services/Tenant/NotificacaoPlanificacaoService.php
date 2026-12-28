@@ -36,7 +36,8 @@ class NotificacaoPlanificacaoService
         $notificacao = new PlanificacaoPublicadaNotificacao(
             $planificacao,
             $versao,
-            $primeiraVersao
+            $primeiraVersao,
+            tenant()?->domains()->value('domain')
         );
 
         if ($professores->isNotEmpty()) {

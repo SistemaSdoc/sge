@@ -8,19 +8,21 @@ use App\Http\Resources\Tenant\ClasseTurnoDisciplinaResource;
 use App\Http\Resources\Tenant\GrupoPapIndexResource;
 use App\Http\Resources\Tenant\Turma\TurmaShowResource;
 use App\Models\Central\AnoLectivo;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoClasseTurno;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\GrupoPap;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\Turma;
-use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Models\Tenant\User;
 use App\Rules\CentralAnoLectivoExists;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\Pauta\PautaService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -155,7 +157,8 @@ class ClasseTurnoTurmaController extends Controller
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
-        CursoClasseTurno $cursoClasseTurno
+        CursoClasseTurno $cursoClasseTurno,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('update', $cursoTutelado);
         Gate::authorize('create', Turma::class);
@@ -179,13 +182,25 @@ class ClasseTurnoTurmaController extends Controller
             return back()->withErrors(['nome' => 'Já existe uma turma com este nome neste turno.']);
         }
 
-        Turma::create([
+        $turma = Turma::create([
             'curso_classe_turno_id' => $cursoClasseTurno->id,
             'ano_lectivo_id' => $anoLectivoId,
             'nome' => $request->nome,
             'sala' => $request->sala,
             'max_alunos' => $request->max_alunos,
         ]);
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_CREATED,
+            $turma,
+            $turma->nome,
+            [
+                'sala' => $turma->sala,
+                'max_alunos' => $turma->max_alunos,
+                'ano_lectivo_id' => $turma->ano_lectivo_id,
+            ],
+        );
 
         return redirect()->intended(route('tenant.dashboard.cursos-tutelados.classes.show', [
             'instituicao' => $instituicao->id,
@@ -201,7 +216,8 @@ class ClasseTurnoTurmaController extends Controller
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
-        Turma $turma
+        Turma $turma,
+        TenantAuditLogger $auditLogger,
     ) {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
@@ -233,7 +249,7 @@ class ClasseTurnoTurmaController extends Controller
 
         $alunos = $turma->alunos()
             ->wherePivot('activo', true)
-            ->whereHas('inscricao', fn ($q) => $q->where('status', '!=', 'cancelado'))
+            ->inscricaoNaoCancelada()
             ->with(['inscricao.candidato:id,nome', 'user:id,email,telefone,avatar'])
             ->paginate(10, ['*'], 'page_alunos');
 
@@ -253,7 +269,7 @@ class ClasseTurnoTurmaController extends Controller
 
         $alunosQuery = $turma->alunos()
             ->wherePivot('activo', true)
-            ->whereHas('inscricao', fn ($query) => $query->where('status', '!=', 'cancelado'));
+            ->inscricaoNaoCancelada();
         $totalAlunos = (clone $alunosQuery)->count();
 
         $alunos = $alunosQuery
@@ -342,19 +358,25 @@ class ClasseTurnoTurmaController extends Controller
             return $grupo;
         });
 
-        $temAlunosEmRecurso = ! $user->hasRole('Secretario do Curso') && TurmaAluno::query()
-            ->where('turma_id', $turma->id)
-            ->where('activo', true)
-            ->where(function ($query): void {
-                $query
-                    ->whereIn('resultado', ['recurso', 'aprovado_recurso', 'reprovado_recurso'])
-                    ->orWhereHas('notas', fn ($notas) => $notas->where('periodo', 4));
-            })
-            ->exists();
-
-        $pautaRecurso = $temAlunosEmRecurso
+        $pautaRecurso = ! $user->hasRole('Secretario do Curso')
             ? $this->pautaService->gerarPauta($turma, 4, 5)
             : ['alunos' => [], 'resumo' => ['total' => 0]];
+        if (isset($pautaRecurso['disciplinas'])) {
+            $disciplinasRecurso = $pautaRecurso['disciplinas'];
+            $paginaDisciplinasRecurso = LengthAwarePaginator::resolveCurrentPage('page_disciplinas_recurso');
+
+            $pautaRecurso['disciplinas'] = new LengthAwarePaginator(
+                $disciplinasRecurso->forPage($paginaDisciplinasRecurso, 5)->values(),
+                $disciplinasRecurso->count(),
+                5,
+                $paginaDisciplinasRecurso,
+                [
+                    'path' => LengthAwarePaginator::resolveCurrentPath(),
+                    'query' => request()->query(),
+                    'pageName' => 'page_disciplinas_recurso',
+                ],
+            );
+        }
         $podeLancarRecurso = $user->hasAnyRole(['Director', 'Subdirector'])
             || collect($pautaRecurso['alunos'] ?? [])
                 ->contains(fn ($aluno) => is_null($aluno['nota_recurso'] ?? null));
@@ -407,6 +429,7 @@ class ClasseTurnoTurmaController extends Controller
                 ],
                 'grupos' => [
                     'create' => $user->can('create', GrupoPap::class),
+                    'exportar' => $user->can('viewAny', GrupoPap::class),
                 ],
                 'confirmarMatricula' => [
                     'viewAny' => $user->hasAnyRole(['Director', 'Subdirector', 'Secretaria']),
@@ -430,9 +453,9 @@ class ClasseTurnoTurmaController extends Controller
     ) {
         abort_unless(
             (string) $cursoTutelado->instituicaoCurso?->instituicao_id === (string) $instituicao->getKey()
-                && (string) $cursoClasse->curso_tutelado_id === (string) $cursoTutelado->getKey()
-                && (string) $cursoClasseTurno->curso_classe_id === (string) $cursoClasse->getKey()
-                && (string) $turma->curso_classe_turno_id === (string) $cursoClasseTurno->getKey(),
+            && (string) $cursoClasse->curso_tutelado_id === (string) $cursoTutelado->getKey()
+            && (string) $cursoClasseTurno->curso_classe_id === (string) $cursoClasse->getKey()
+            && (string) $turma->curso_classe_turno_id === (string) $cursoClasseTurno->getKey(),
             404,
         );
 
@@ -488,6 +511,7 @@ class ClasseTurnoTurmaController extends Controller
             'ano_lectivo_id' => ['nullable', 'uuid', new CentralAnoLectivoExists],
         ]);
 
+        $before = $turma->only(['nome', 'sala', 'max_alunos', 'ano_lectivo_id']);
         $nome = $request->input('nome', $turma->nome);
         $anoLectivoId = $request->input('ano_lectivo_id') ?? $turma->ano_lectivo_id;
 
@@ -507,6 +531,17 @@ class ClasseTurnoTurmaController extends Controller
             'max_alunos' => $request->input('max_alunos', $turma->max_alunos),
             'ano_lectivo_id' => $anoLectivoId,
         ], fn ($value) => $value !== null));
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $turma,
+            $turma->nome,
+            [
+                'before' => $before,
+                'after' => $turma->only(['nome', 'sala', 'max_alunos', 'ano_lectivo_id']),
+            ],
+        );
 
         // Preserva o filtro de ano lectivo na navegação de volta
         $anoLectivoParam = $turma->ano_lectivo_id ? ['ano_lectivo_id' => $turma->ano_lectivo_id] : [];
@@ -537,11 +572,13 @@ class ClasseTurnoTurmaController extends Controller
     }
 
     public function destroy(
+        Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
-        Turma $turma
+        Turma $turma,
+        TenantAuditLogger $auditLogger,
     ) {
         Gate::authorize('delete', $turma);
 
@@ -561,9 +598,11 @@ class ClasseTurnoTurmaController extends Controller
             ->whereNull('professor_id')
             ->get();
 
-        if ($atribuicoesSemProfessor->contains(
-            fn (TurmaDisciplinaProfessor $atribuicao): bool => $atribuicao->temHistorico()
-        )) {
+        if (
+            $atribuicoesSemProfessor->contains(
+                fn (TurmaDisciplinaProfessor $atribuicao): bool => $atribuicao->temHistorico()
+            )
+        ) {
             return back()->withErrors([
                 'turma' => 'Não é possível remover uma turma que tem histórico académico associado às disciplinas.',
             ]);
@@ -585,6 +624,14 @@ class ClasseTurnoTurmaController extends Controller
 
             $turma->delete();
         });
+        $auditLogger->record(
+            $request,
+            $request->user(),
+            AuditEvent::ACTION_STRUCTURE_DELETED,
+            $turma,
+            $turma->nome,
+            [],
+        );
 
         return back()->with('success', 'Turma removida com sucesso.');
     }

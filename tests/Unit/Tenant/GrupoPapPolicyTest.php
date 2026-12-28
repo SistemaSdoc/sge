@@ -113,6 +113,7 @@ it('keeps course secretaries from performing PAP write actions despite other per
     $elemento = Mockery::mock(ElementoGrupoPap::class);
     $banca = Mockery::mock(BancaJuriPap::class);
 
+    $user->shouldReceive('hasRole')->with('Aluno')->andReturnFalse();
     $user->shouldReceive('hasRole')->with('Secretario do Curso')->andReturnTrue();
     $user->shouldReceive('can')->andReturnTrue()->byDefault();
 
@@ -125,4 +126,22 @@ it('keeps course secretaries from performing PAP write actions despite other per
         ->and((new BancaJuriPapPolicy)->create($user, $grupoPap))->toBeFalse()
         ->and((new BancaJuriPapPolicy)->update($user, $banca))->toBeFalse()
         ->and((new BancaJuriPapPolicy)->delete($user, $banca))->toBeFalse();
+});
+
+it('denies alunos access to banca pages and actions even when permissions are granted', function (): void {
+    $user = Mockery::mock(User::class);
+    $grupoPap = new GrupoPap;
+    $banca = new BancaJuriPap;
+
+    $user->shouldReceive('hasRole')->with('Aluno')->andReturnTrue();
+    $user->shouldReceive('can')->never();
+
+    $policy = new BancaJuriPapPolicy;
+
+    expect($policy->viewAny($user))->toBeFalse()
+        ->and($policy->viewInGroup($user, $grupoPap))->toBeFalse()
+        ->and($policy->view($user, $banca))->toBeFalse()
+        ->and($policy->create($user, $grupoPap))->toBeFalse()
+        ->and($policy->update($user, $banca))->toBeFalse()
+        ->and($policy->delete($user, $banca))->toBeFalse();
 });

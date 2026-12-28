@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ArrowLeftIcon, MoreHorizontalIcon, UsersIcon } from 'lucide-react';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { show as showCurso } from '@/actions/App/Http/Controllers/Tenant/Colegios/CursoTuteladoController';
 import { show as showTurma } from '@/actions/App/Http/Controllers/Tenant/Colegios/ClasseTurnoTurmaController';
 import TablePagination from '@/components/table-pagination';
@@ -39,6 +39,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { show as mobileHeaderDestination } from '@/routes/tenant/dashboard/colegios/cursos';
 
 export default function Show({
   instituicao,
@@ -113,6 +116,13 @@ export default function Show({
     );
   };
 
+  const mobileHeaderPage = usePage().props;
+  setMobileHeader({
+    title: cursoClasse?.nome ?? 'Classe',
+    backUrl: mobileHeaderDestination.url(
+      mobileHeaderPage.params ?? mobileHeaderPage,
+    ),
+  });
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 p-6">
       <Card className="gap-0">

@@ -10,9 +10,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\InstituicoesRequest;
 use App\Models\Central\CursoTuteladoShared;
 use App\Models\Central\Tenant;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\User;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -74,15 +76,24 @@ class InstituicaoController extends Controller
             'can' => [
                 'create' => $user->can('create', Instituicao::class),
             ],
+            'localizacao' => $this->localizacao(),
         ]);
     }
 
     /**
      * Guarda uma nova instituição.
      */
-    public function store(InstituicoesRequest $request)
+    public function store(InstituicoesRequest $request, TenantAuditLogger $auditLogger)
     {
-        $this->createInstituicao->handle($request->validated());
+        $instituicao = $this->createInstituicao->handle($request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_CREATED,
+            $instituicao,
+            $instituicao->nome,
+            ['sigla' => $instituicao->sigla, 'tipo' => $instituicao->tipo],
+        );
 
         return to_route('tenant.dashboard.instituicoes.index')->with('toast', [
             'type' => 'success',
@@ -173,6 +184,8 @@ class InstituicaoController extends Controller
                 'email' => $instituicao->email,
                 'telefone' => $instituicao->telefone,
                 'endereco' => $instituicao->endereco,
+                'provincia' => $instituicao->provincia,
+                'municipio' => $instituicao->municipio,
                 'logo' => $instituicao->logo,
                 'logo_url' => $instituicao->logo_url,
                 'descricao' => $instituicao->descricao,
@@ -195,15 +208,28 @@ class InstituicaoController extends Controller
             ],
             'instituicao' => $instituicao,
             'logoUrl' => $instituicao->logo_url,
+            'localizacao' => $this->localizacao(),
         ]);
     }
 
     /**
      * Actualiza uma instituição.
      */
-    public function update(InstituicoesRequest $request, Instituicao $instituicao)
-    {
+    public function update(
+        InstituicoesRequest $request,
+        Instituicao $instituicao,
+        TenantAuditLogger $auditLogger,
+    ) {
+        $before = $instituicao->only(['nome', 'sigla', 'tipo']);
         $this->updateInstituicao->handle($instituicao, $request->validated());
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_UPDATED,
+            $instituicao,
+            $instituicao->nome,
+            ['before' => $before, 'after' => $instituicao->fresh()->only(['nome', 'sigla', 'tipo'])],
+        );
 
         return to_route('tenant.dashboard.instituicoes.show', $instituicao)->with('toast', [
             'type' => 'success',
@@ -214,13 +240,34 @@ class InstituicaoController extends Controller
     /**
      * Remove uma instituição.
      */
-    public function destroy(Instituicao $instituicao)
+    public function destroy(Request $request, Instituicao $instituicao, TenantAuditLogger $auditLogger)
     {
         $this->deleteInstituicao->handle($instituicao);
+        $auditLogger->record(
+            $request,
+            Auth::guard('tenant')->user(),
+            AuditEvent::ACTION_STRUCTURE_DELETED,
+            $instituicao,
+            $instituicao->nome,
+            [],
+        );
 
         return to_route('tenant.dashboard.instituicoes.index')->with('toast', [
             'type' => 'success',
             'message' => 'Instituição excluída com sucesso!',
         ]);
+    }
+
+    /**
+     * Listas de província e município usadas nos formulários.
+     *
+     * @return array{provincias: array<int, string>, municipios: array<string, array<int, string>>}
+     */
+    private function localizacao(): array
+    {
+        return [
+            'provincias' => config('angola.provincias'),
+            'municipios' => config('angola.municipios'),
+        ];
     }
 }

@@ -8,6 +8,7 @@ use App\Http\Requests\Tenant\UpdateInscricaoRequest;
 use App\Http\Resources\Tenant\Inscricao\InscricaoResource;
 use App\Http\Resources\Tenant\Inscricao\InscricaoShowResource;
 use App\Models\Central\AnoLectivo;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\CursoClasse;
 use App\Models\Tenant\CursoTutelado;
 use App\Models\Tenant\Inscricao;
@@ -15,8 +16,10 @@ use App\Models\Tenant\Instituicao;
 use App\Models\Tenant\User;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\InscricaoService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class InscricaoController extends Controller
@@ -226,13 +229,30 @@ class InscricaoController extends Controller
         ]);
     }
 
-    public function store(StoreInscricaoRequest $request)
+    public function store(StoreInscricaoRequest $request, TenantAuditLogger $auditLogger)
     {
         $this->authorize('create', Inscricao::class);
 
         $instituicao = Instituicao::findOrFail(Auth::guard('tenant')->user()->instituicao_id);
+        /** @var User $actor */
+        $actor = $request->user();
 
-        $this->inscricaoService->criar($request->validated(), $instituicao);
+        DB::transaction(function () use ($request, $instituicao, $actor, $auditLogger): void {
+            $inscricao = $this->inscricaoService->criar($request->validated(), $instituicao);
+            $inscricao->loadMissing('aluno');
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_ENROLLMENT_CREATED,
+                $inscricao,
+                "Matrícula {$inscricao->getKey()}",
+                [
+                    'status' => ['before' => null, 'after' => $inscricao->status],
+                    'ano_lectivo_id' => ['before' => null, 'after' => $inscricao->ano_lectivo_id],
+                    'aluno_id' => ['before' => null, 'after' => $inscricao->aluno?->getKey()],
+                ],
+            );
+        });
 
         $user = Auth::guard('tenant')->user();
 
@@ -263,30 +283,79 @@ class InscricaoController extends Controller
         ]);
     }
 
-    public function update(UpdateInscricaoRequest $request, Inscricao $inscricao)
-    {
+    public function update(
+        UpdateInscricaoRequest $request,
+        Inscricao $inscricao,
+        TenantAuditLogger $auditLogger,
+    ) {
         $this->authorize('update', $inscricao);
 
-        $this->inscricaoService->atualizarNotaTeste($inscricao, $request->validated('nota_teste'));
+        /** @var User $actor */
+        $actor = $request->user();
+        $before = [
+            'nota_teste' => $inscricao->nota_teste,
+            'status' => $inscricao->status,
+        ];
+        DB::transaction(function () use ($request, $actor, $inscricao, $before, $auditLogger): void {
+            $this->inscricaoService->atualizarNotaTeste($inscricao, $request->validated('nota_teste'));
+            $inscricao->refresh();
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_ENROLLMENT_UPDATED,
+                $inscricao,
+                "Matrícula {$inscricao->getKey()}",
+                [
+                    'nota_teste' => ['before' => $before['nota_teste'], 'after' => $inscricao->nota_teste],
+                    'status' => ['before' => $before['status'], 'after' => $inscricao->status],
+                ],
+            );
+        });
 
         return redirect()->route('tenant.dashboard.inscricoes.index');
     }
 
     // Cancelar Matrícula de um aluno
-    public function destroy(Inscricao $inscricao)
+    public function destroy(Request $request, Inscricao $inscricao, TenantAuditLogger $auditLogger)
     {
         $this->authorize('cancelar', $inscricao);
 
-        $this->inscricaoService->cancelar($inscricao);
+        /** @var User $actor */
+        $actor = $request->user();
+        $statusAnterior = $inscricao->status;
+        DB::transaction(function () use ($request, $actor, $inscricao, $statusAnterior, $auditLogger): void {
+            $this->inscricaoService->cancelar($inscricao);
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_ENROLLMENT_CANCELLED,
+                $inscricao,
+                "Matrícula {$inscricao->getKey()}",
+                ['status' => ['before' => $statusAnterior, 'after' => $inscricao->status]],
+            );
+        });
 
         return redirect()->route('tenant.dashboard.inscricoes.index');
     }
 
-    public function reativar(Inscricao $inscricao)
+    public function reativar(Request $request, Inscricao $inscricao, TenantAuditLogger $auditLogger)
     {
         $this->authorize('reativar', $inscricao);
 
-        $this->inscricaoService->reativar($inscricao);
+        /** @var User $actor */
+        $actor = $request->user();
+        $statusAnterior = $inscricao->status;
+        DB::transaction(function () use ($request, $actor, $inscricao, $statusAnterior, $auditLogger): void {
+            $this->inscricaoService->reativar($inscricao);
+            $auditLogger->record(
+                $request,
+                $actor,
+                AuditEvent::ACTION_ENROLLMENT_REACTIVATED,
+                $inscricao,
+                "Matrícula {$inscricao->getKey()}",
+                ['status' => ['before' => $statusAnterior, 'after' => $inscricao->status]],
+            );
+        });
 
         return redirect()->route('tenant.dashboard.inscricoes.index');
     }

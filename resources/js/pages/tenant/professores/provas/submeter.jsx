@@ -1,8 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import {
-  ArrowLeft,
-  Lock,
-} from 'lucide-react';
+import { ArrowLeft, Lock } from 'lucide-react';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -38,6 +35,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/spinner';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/professor/provas';
 
 export default function Submeter({
   prazo,
@@ -64,6 +64,10 @@ export default function Submeter({
     });
   };
 
+  setMobileHeader({
+    title: `Submeter: ${prazo.titulo}`,
+    backUrl: mobileHeaderDestination().url,
+  });
   return (
     <>
       <Head title={`Submeter: ${prazo.titulo}`} />
@@ -113,9 +117,7 @@ export default function Submeter({
                 <FieldSet>
                   {/* Turma */}
                   <Field>
-                    <FieldLabel htmlFor="turma_id">
-                      Turma *
-                    </FieldLabel>
+                    <FieldLabel htmlFor="turma_id">Turma *</FieldLabel>
 
                     {turmaVemDoCard ? (
                       <div className="flex items-center gap-2 border bg-muted/40 p-3">
@@ -133,9 +135,7 @@ export default function Submeter({
                     ) : (
                       <Select
                         value={data.turma_id}
-                        onValueChange={(value) =>
-                          setData('turma_id', value)
-                        }
+                        onValueChange={(value) => setData('turma_id', value)}
                         disabled={processing}
                       >
                         <SelectTrigger id="turma_id" className="w-full">
@@ -228,9 +228,7 @@ export default function Submeter({
                       id="comentario"
                       rows={3}
                       value={data.comentario}
-                      onChange={(e) =>
-                        setData('comentario', e.target.value)
-                      }
+                      onChange={(e) => setData('comentario', e.target.value)}
                       placeholder="Observações sobre a prova..."
                       disabled={processing}
                       className="resize-none"

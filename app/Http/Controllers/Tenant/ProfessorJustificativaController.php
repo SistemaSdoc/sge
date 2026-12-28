@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\JustificativaNaoSubmissao;
 use App\Models\Tenant\PrazoProva;
 use App\Models\Tenant\Professor;
 use App\Models\Tenant\SubmissaoProva;
 use App\Models\Tenant\Turma;
+use App\Models\Tenant\User;
 use App\Services\Tenant\PrazoNotificacaoService;
+use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -90,8 +93,12 @@ class ProfessorJustificativaController extends Controller
     // GUARDAR JUSTIFICATIVA
     // ============================================================
 
-    public function store(Request $request, PrazoProva $prazo, Turma $turma)
-    {
+    public function store(
+        Request $request,
+        PrazoProva $prazo,
+        Turma $turma,
+        TenantAuditLogger $auditLogger,
+    ) {
         if ($prazo->instituicao_id !== $this->getInstituicaoId()) {
             return back()->with('error', 'Este prazo não pertence à sua instituição.');
         }
@@ -123,18 +130,43 @@ class ProfessorJustificativaController extends Controller
                 return back()->with('error', 'Esta justificativa já foi avaliada e não pode ser alterada.');
             }
 
-            $justificativa = JustificativaNaoSubmissao::updateOrCreate(
-                [
-                    'prazo_prova_id' => $prazo->id,
-                    'professor_id' => $professor->id,
-                    'turma_id' => $turma->id,
-                ],
-                [
-                    'motivo' => $request->motivo,
-                    'status' => 'pendente',
-                    'data_justificativa' => now(),
-                ]
-            );
+            /** @var User $actor */
+            $actor = $request->user();
+            $statusAnterior = $existente?->status;
+            $justificativa = DB::transaction(function () use (
+                $request,
+                $actor,
+                $prazo,
+                $professor,
+                $turma,
+                $statusAnterior,
+                $auditLogger,
+            ): JustificativaNaoSubmissao {
+                $justificativa = JustificativaNaoSubmissao::updateOrCreate(
+                    [
+                        'prazo_prova_id' => $prazo->id,
+                        'professor_id' => $professor->id,
+                        'turma_id' => $turma->id,
+                    ],
+                    [
+                        'motivo' => $request->input('motivo'),
+                        'status' => 'pendente',
+                        'data_justificativa' => now(),
+                    ]
+                );
+                $auditLogger->record(
+                    $request,
+                    $actor,
+                    AuditEvent::ACTION_EXAM_JUSTIFICATION_SUBMITTED,
+                    $justificativa,
+                    'Justificativa de não submissão',
+                    [
+                        'status' => ['before' => $statusAnterior, 'after' => $justificativa->status],
+                    ],
+                );
+
+                return $justificativa;
+            });
 
             $justificativa->load(['professor.user', 'prazo.disciplina', 'prazo.classe', 'turma']);
             $this->notificacaoService->notificarDiretoresJustificativa($justificativa);

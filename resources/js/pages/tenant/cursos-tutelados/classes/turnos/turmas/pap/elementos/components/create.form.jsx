@@ -1,6 +1,14 @@
-import { Loader2 } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { ArrowUpLeft } from 'lucide-react';
+import { Spinner } from '@/components/spinner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import {
   Field,
   FieldError,
@@ -16,12 +24,16 @@ export function CreateForm({
   alunos = [],
   alunoIds,
   setAlunoIds,
+  backUrl,
 }) {
   return (
     <div className="mx-auto w-full max-w-sm px-6 py-6 md:max-w-md lg:max-w-195">
       <Card className="overflow-visible">
         <CardHeader className="border-b">
           <CardTitle>Adicionar elementos ao grupo PAP</CardTitle>
+          <CardDescription>
+            Selecione os alunos que farão parte do grupo PAP.
+          </CardDescription>
         </CardHeader>
 
         <CardContent>
@@ -51,14 +63,24 @@ export function CreateForm({
               </Field>
 
               <Field>
-                <Button type="submit" disabled={processing}>
+                <Button
+                  type="submit"
+                  disabled={processing || alunoIds.length === 0}
+                >
                   {processing ? (
                     <>
-                      <Loader2 className="animate-spin" /> A adicionar...
+                      <Spinner className="size-4" /> A adicionar...
                     </>
                   ) : (
                     <>Adicionar</>
                   )}
+                </Button>
+
+                <Button asChild variant="outline">
+                  <Link href={backUrl}>
+                    <ArrowUpLeft aria-hidden="true" />
+                    Voltar aos integrantes
+                  </Link>
                 </Button>
               </Field>
             </FieldSet>

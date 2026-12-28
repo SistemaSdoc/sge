@@ -1,11 +1,13 @@
 import { Form } from '@inertiajs/react';
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import AlunoForm from './components/aluno-form';
 import {
   update,
   index,
 } from '@/actions/App/Http/Controllers/Tenant/AlunoController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Edit() {
   const {
@@ -70,12 +72,19 @@ export default function Edit() {
     setTurmaId(undefined);
   };
 
+  setMobileHeader({ title: 'Editar alunos', backUrl: index().url });
+
   return (
     <Form
       action={update({ id: aluno.id })}
       method="patch"
       transform={(data) => ({ ...data, turma_id: turmaId })}
       onSuccess={() => router.visit(index({}))}
+      onError={(errors) => {
+        if (errors.turma_id) {
+          toast.error(errors.turma_id);
+        }
+      }}
     >
       {({ errors, processing }) => (
         <AlunoForm

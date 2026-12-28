@@ -1,9 +1,15 @@
 import { Head, Link } from '@inertiajs/react';
+import {
+  edit,
+  index,
+} from '@/actions/App/Http/Controllers/Central/DisciplinaController';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { edit } from '@/actions/App/Http/Controllers/Central/DisciplinaController';
+import { setMobileHeader } from '@/utils/mobile-header';
 
 export default function Show({ disciplina }) {
+  setMobileHeader({ title: disciplina.nome, backUrl: index().url });
+
   return (
     <>
       <Head title={disciplina.nome} />
