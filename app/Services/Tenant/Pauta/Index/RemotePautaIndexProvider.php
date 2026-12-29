@@ -12,6 +12,7 @@ use App\Services\Tenant\Pauta\Index\Data\PautaIndexContext;
 use App\Services\Tenant\Pauta\Index\Data\PautaIndexData;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Consulta cursos e turmas nos tenants tutelados com vínculos visíveis.
@@ -193,6 +194,10 @@ final class RemotePautaIndexProvider
      */
     private function obterTurmas(array $idsCursos, string $anoLectivoId, User $user): Collection
     {
+        $isDirector = $user->hasAnyRole(['Director', 'Subdirector'])
+            && ! $user->hasRole('Secretario do Curso')
+            && ! $user->hasRole('Professor');
+
         /** @var EloquentCollection<int, Turma> $turmasRemotas */
         $turmasRemotas = Turma::query()
             ->whereHas(
@@ -200,6 +205,19 @@ final class RemotePautaIndexProvider
                 fn ($query) => $query->whereIn('curso_tutelado_id', $idsCursos),
             )
             ->where('ano_lectivo_id', $anoLectivoId)
+            ->when($isDirector, function ($query): void {
+                $query->whereIn('id', function ($sub): void {
+                    $sub->select('turma_id')
+                        ->from('turma_disciplina_professor')
+                        ->whereExists(function ($q): void {
+                            $q->select(DB::raw(1))
+                                ->from('pauta_status')
+                                ->whereColumn('pauta_status.turma_disciplina_professor_id', 'turma_disciplina_professor.id')
+                                ->where('pauta_status.status', 'finalizada')
+                                ->whereNotNull('pauta_status.submetida_director_em');
+                        });
+                });
+            })
             ->with($this->turmaRelations())
             ->latest('created_at')
             ->get();

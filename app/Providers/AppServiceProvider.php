@@ -51,17 +51,11 @@ use Spatie\Permission\Models\Role;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
         //
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
         $this->app->make(ChannelManager::class)->extend(
@@ -100,6 +94,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('pauta.view', [PautaPolicy::class, 'view']);
         Gate::define('pauta.viewAny', [PautaPolicy::class, 'viewAny']);
         Gate::define('pauta.viewAnyCurso', [PautaPolicy::class, 'viewAnyCurso']);
+        Gate::define('pauta.export', [PautaPolicy::class, 'export']);
 
         Gate::define('horarios.viewAny', [HorarioPolicy::class, 'viewAny']);
         Gate::define('colegios.viewAny', [ColegioPolicy::class, 'viewAny']);
@@ -175,19 +170,8 @@ class AppServiceProvider extends ServiceProvider
         Pagamento::observe(PagamentoObserver::class);
         User::observe(UserEmailAlteradoObserver::class);
         CentralUser::observe(UserEmailAlteradoObserver::class);
-
-        // Inertia::handleExceptionsUsing(function (ExceptionResponse $response) {
-        //     if (\in_array($response->statusCode(), [403, 404, 500, 503])) {
-        //         return $response->render('ErrorPage', [
-        //             'status' => $response->statusCode(),
-        //         ])->withSharedData();
-        //     }
-        // });
     }
 
-    /**
-     * Configure default behaviors for production-ready applications.
-     */
     protected function configureDefaults(): void
     {
         Date::use(CarbonImmutable::class);

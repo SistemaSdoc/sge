@@ -4,16 +4,13 @@ namespace App\Policies\Tenant;
 
 use App\Models\Central\CursoTuteladoShared;
 use App\Models\Tenant\CursoTutelado;
+use App\Models\Tenant\PautaStatus;
 use App\Models\Tenant\Turma;
+use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Models\Tenant\User;
 
 class PautaPolicy
 {
-    /**
-     * Determina se o usuário pode listar pautas.
-     *
-     * Requer a permissão 'pautas.viewAny' e uma instituição atribuída.
-     */
     public function viewAny(User $user): bool
     {
         return $user->can('pautas.viewAny')
@@ -21,13 +18,6 @@ class PautaPolicy
             && (! $user->hasRole('Secretario do Curso') || $user->cursosSecretariados()->exists());
     }
 
-    /**
-     * Determina se o usuário pode listar as turmas de um curso tutelado.
-     *
-     * Requer a permissão 'pautas.viewAny', pertencer à instituição que oferece
-     * o curso ou ser o tenant tutor activo. Professor também deve estar
-     * associado ao curso tutelado através de curso_tutelado_professor.
-     */
     public function viewAnyCurso(User $user, CursoTutelado $cursoTutelado): bool
     {
         if (! $user->can('pautas.viewAny') || $user->instituicao_id === null) {
@@ -50,13 +40,6 @@ class PautaPolicy
             || $this->professorAssociadoAoCurso($user, $cursoTutelado);
     }
 
-    /**
-     * Determina se o usuário pode consultar a pauta de uma turma específica.
-     *
-     * Requer a permissão 'pautas.view' e pertencer à instituição que oferece
-     * o curso ou ao tenant tutor activo. Professor também deve leccionar
-     * nessa turma através de turma_disciplina_professor.
-     */
     public function view(User $user, Turma $turma): bool
     {
         if (! $user->can('pautas.view') || $user->instituicao_id === null) {
@@ -78,13 +61,60 @@ class PautaPolicy
             return false;
         }
 
+        if ($user->hasAnyRole(['Director', 'Subdirector'])) {
+            return $this->todosTdpsSubmetidosAoDirector($turma);
+        }
+
         return ! $user->hasRole('Professor') || $this->isProfessorDaTurma($user, $turma);
     }
 
     /**
-     * Determina se o curso tutelado pertence à instituição do usuário,
-     * à instituição tutora ou a um tenant tutor activo.
+     * Exportação: o Director/Subdirector pode exportar SEMPRE qualquer pauta
+     * da sua instituição (ou do curso que tutela), independentemente do estado
+     * de submissão. Professor/Coordenador/Secretário seguem a regra de view().
      */
+    public function export(User $user, Turma $turma): bool
+    {
+        if (! $user->can('pautas.view') || $user->instituicao_id === null) {
+            return false;
+        }
+
+        if ($user->hasAnyRole(['Director', 'Subdirector'])) {
+            return $this->pertenceAInstituicao($user, $turma)
+                || $this->isTutorDoCurso($user, $turma);
+        }
+
+        return $this->view($user, $turma);
+    }
+
+    private function todosTdpsSubmetidosAoDirector(Turma $turma): bool
+    {
+        $tdpIds = TurmaDisciplinaProfessor::query()
+            ->where('turma_id', $turma->id)
+            ->pluck('id');
+
+        if ($tdpIds->isEmpty()) {
+            return false;
+        }
+
+        $finalizadas = PautaStatus::query()
+            ->whereIn('turma_disciplina_professor_id', $tdpIds)
+            ->where('status', 'finalizada')
+            ->count();
+
+        if ($finalizadas === 0) {
+            return false;
+        }
+
+        $submetidas = PautaStatus::query()
+            ->whereIn('turma_disciplina_professor_id', $tdpIds)
+            ->where('status', 'finalizada')
+            ->whereNotNull('submetida_director_em')
+            ->count();
+
+        return $finalizadas === $submetidas;
+    }
+
     private function pertenceAInstituicaoCurso(User $user, CursoTutelado $cursoTutelado): bool
     {
         $cursoTutelado->loadMissing('instituicaoCurso');
@@ -100,9 +130,6 @@ class PautaPolicy
         return $this->isTutorDoCurso($user, $cursoTutelado);
     }
 
-    /**
-     * Determina se o usuário é tutor activo do curso tutelado.
-     */
     private function isTutorDoCurso(User $user, CursoTutelado|Turma $resource): bool
     {
         $cursoTutelado = $resource instanceof Turma
@@ -119,9 +146,6 @@ class PautaPolicy
                 ->exists();
     }
 
-    /**
-     * Determina se o professor autenticado está associado ao curso tutelado.
-     */
     private function professorAssociadoAoCurso(User $user, CursoTutelado $cursoTutelado): bool
     {
         $professor = $user->professor;
@@ -135,7 +159,7 @@ class PautaPolicy
             ->exists();
     }
 
-    private function isCoordenadorDoCurso(User $user, CursoTutelado|Turma $resource): bool
+    public function isCoordenadorDoCurso(User $user, CursoTutelado|Turma $resource): bool
     {
         $cursoTutelado = $resource instanceof Turma
             ? $resource->cursoClasseTurno?->cursoClasse?->cursoTutelado
@@ -160,17 +184,11 @@ class PautaPolicy
             ?->instituicao_id;
     }
 
-    /**
-     * Determina se a turma pertence à instituição do usuário.
-     */
     private function pertenceAInstituicao(User $user, Turma $turma): bool
     {
         return $this->instituicaoId($turma) === $user->instituicao_id;
     }
 
-    /**
-     * Determina se o professor autenticado lecciona na turma.
-     */
     private function isProfessorDaTurma(User $user, Turma $turma): bool
     {
         $professor = $user->professor;

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Tenant\ExportarMiniPautaController;
 use App\Http\Controllers\Tenant\ExportarPautaController;
 use App\Http\Controllers\Tenant\SolicitacaoEdicaoPautaController;
+use App\Http\Controllers\Tenant\SubmeterPautaDirectorController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -44,3 +45,6 @@ Route::post('pautas/solicitar-edicao', [SolicitacaoEdicaoPautaController::class,
 
 Route::post('pautas/solicitacoes/{solicitacao}/decidir', [SolicitacaoEdicaoPautaController::class, 'decidir'])
     ->name('pautas.solicitacoes.decidir');
+
+    Route::post('pautas/{turma}/submeter-director', [SubmeterPautaDirectorController::class, 'store'])
+    ->name('pautas.submeter-director');
