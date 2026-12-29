@@ -1,5 +1,8 @@
 <?php
 
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+
 use App\Models\Central\AnoLectivo;
 use App\Models\Tenant\Aluno;
 use App\Models\Tenant\Candidato;
@@ -17,6 +20,95 @@ use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\Turno;
 use App\Models\Tenant\User;
 use App\Services\Tenant\PreencherHistoricoService;
+
+
+beforeEach(function (): void {
+    while (DB::transactionLevel() > 0) {
+        DB::rollBack();
+    }
+
+    // Ligação central SQLite independente da ligação tenant.
+    config([
+        'database.connections.central' => array_merge(
+            config('database.connections.sqlite'),
+            ['database' => ':memory:']
+        ),
+        'tenancy.database.central_connection' => 'central',
+    ]);
+
+    DB::purge('central');
+    DB::reconnect('central');
+
+    // Estrutura tenant.
+    $tenantMigrations = [
+        '0001_06_01_121708_create_classes_turnos_disciplinas_table.php',
+        '0002_06_01_122212_create_niveis_ensino_table.php',
+        '0002_06_01_122213_create_instituicoes_table.php',
+        '0006_01_01_000000_create_users_table.php',
+        '2026_06_01_125641_create_professores_alunos_table.php',
+        '2026_06_01_125720_create_inscricoes_table.php',
+        '2026_08_01_072923_add_ano_lectivo_id_to_turma_aluno_table.php',
+        '2026_10_08_090617_add_soft_deletes_to_user_tables.php',
+        '2026_09_08_140000_remove_local_curso_foreign_key_from_instituicao_curso.php',
+        '2026_09_16_000002_remove_local_ano_lectivo_foreign_keys.php',
+        '2026_09_16_000003_drop_local_ano_lectivos_table.php',
+        '2026_06_01_125810_create_notas_table.php',
+    ];
+
+    foreach ($tenantMigrations as $index => $migration) {
+        $arguments = [
+            '--database' => 'sqlite',
+            '--path' => database_path('migrations/tenant/'.$migration),
+            '--realpath' => true,
+            '--no-interaction' => true,
+        ];
+
+        $command = $index === 0 ? 'migrate:fresh' : 'migrate';
+        $exitCode = Artisan::call($command, $arguments);
+
+        if ($exitCode !== 0) {
+            throw new RuntimeException(
+                "Falha na migration tenant {$migration}:\n".Artisan::output()
+            );
+        }
+    }
+
+    // Estrutura central: fonte oficial dos anos lectivos.
+    $exitCode = Artisan::call('migrate', [
+        '--database' => 'central',
+        '--path' => database_path('migrations/2026_09_16_000001_create_central_ano_lectivos_table.php'),
+        '--realpath' => true,
+        '--no-interaction' => true,
+    ]);
+
+    if ($exitCode !== 0) {
+        throw new RuntimeException(
+            "Falha na migration central de anos lectivos:\n".Artisan::output()
+        );
+    }
+
+    // Estrutura central: cursos e soft deletes.
+    foreach ([
+        '2026_09_08_125645_create_cursos_table.php',
+        '2026_09_08_150000_add_soft_deletes_to_cursos_table.php',
+        '2026_09_16_000004_add_ano_inicio_to_central_ano_lectivos_table.php',
+    ] as $migration) {
+        $exitCode = Artisan::call('migrate', [
+            '--database' => 'central',
+            '--path' => database_path('migrations/'.$migration),
+            '--realpath' => true,
+            '--no-interaction' => true,
+        ]);
+
+        if ($exitCode !== 0) {
+            throw new RuntimeException(
+                "Falha na migration central {$migration}:\n".Artisan::output()
+            );
+        }
+    }
+});
+
+
 
 it('separa matrículas regulares dos vínculos de histórico em curso', function () {
     $instituicao = Instituicao::create([

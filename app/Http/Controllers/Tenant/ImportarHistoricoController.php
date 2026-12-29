@@ -473,8 +473,15 @@ public function previa(ImportBatch $batch): JsonResponse
             $validated = $request->validate([
                 'aluno_id' => [
                     'nullable',
+                    'required_with:turma_aluno_id',
                     'uuid',
                     'exists:alunos,id',
+                ],
+                'turma_aluno_id' => [
+                    'nullable',
+                    'required_with:aluno_id',
+                    'uuid',
+                    'exists:turma_aluno,id',
                 ],
                 'disciplina_id' => [
                     'nullable',
@@ -483,10 +490,15 @@ public function previa(ImportBatch $batch): JsonResponse
                 ],
             ]);
 
-            $this->logDebug(
-                '[IMPORTACAO] Dados de resolução validados.',
-                $contexto
-            );
+            if (
+                array_key_exists('aluno_id', $validated)
+                && $validated['aluno_id'] !== null
+                && empty($validated['turma_aluno_id'])
+            ) {
+                throw ValidationException::withMessages([
+                    'turma_aluno_id' => 'A selecção do aluno exige a selecção da matrícula.',
+                ]);
+            }
 
             $row = $this->service->resolverLinha($row, $validated);
 
@@ -500,7 +512,7 @@ public function previa(ImportBatch $batch): JsonResponse
 
             return response()->json([
                 'success' => true,
-                'row' => $row,
+                'row' => $row->load('batchAluno'),
             ]);
         } catch (Throwable $e) {
             $this->registarFalha($e, 'resolver_linha', $contexto);
@@ -569,6 +581,18 @@ public function previa(ImportBatch $batch): JsonResponse
             $this->autorizarTurmaDaLinha($row);
 
             $batch = $row->batch;
+            $matriculas = \App\Models\Tenant\TurmaAluno::query()
+                ->with('aluno:id,nome')
+                ->where('turma_id', $batch->turma_id)
+                ->where('ano_lectivo_id', $batch->ano_lectivo_id)
+                ->orderBy('aluno_id')
+                ->get([
+                    'id',
+                    'aluno_id',
+                    'turma_id',
+                    'ano_lectivo_id',
+                ]);
+
 
             $alunos = Aluno::query()
                 ->where('curso_tutelado_id', function ($query) use ($batch) {
@@ -620,6 +644,7 @@ public function previa(ImportBatch $batch): JsonResponse
 
             return response()->json([
                 'alunos' => $alunos,
+                'matriculas' => $matriculas,
                 'disciplinas' => $disciplinas,
             ]);
         } catch (Throwable $e) {
