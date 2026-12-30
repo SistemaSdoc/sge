@@ -3,7 +3,6 @@
 namespace App\Services\Tenant\Historico;
 
 use App\Imports\Historico\PautaFinalReader;
-use App\Models\Tenant\Disciplina;
 use App\Models\Tenant\HistoricoNota;
 use App\Models\Tenant\HistoricoResultado;
 use App\Models\Tenant\ImportBatch;
@@ -576,9 +575,8 @@ class ImportarHistoricoService
                                 ]
                             );
                         } else {
-                            $chaveCatalogo = $this->normalizarTexto(
-                                $nomeDisciplina
-                            );
+                            $chaveCatalogo = app(DisciplinaResolver::class)
+                                ->normalizar($nomeDisciplina);
 
                             $disciplinaId = $disciplinasCatalogo[$chaveCatalogo] ?? null;
 
@@ -1631,68 +1629,19 @@ class ImportarHistoricoService
 
         $inicio = microtime(true);
 
-        $disciplinas = Disciplina::query()->get([
-            'id',
-            'nome',
-            'sigla',
-        ]);
+        $indice = app(DisciplinaResolver::class)->obterIndice();
 
-        $this->logInfo('REGISTOS DO CATÁLOGO CARREGADOS', [
-            'total_registos' => $disciplinas->count(),
+        $this->logInfo('CATÁLOGO DE DISCIPLINAS INDEXADO', [
+            'designacoes_indexadas' => count($indice),
             'duracao_segundos' => round(
                 microtime(true) - $inicio,
                 4
             ),
-            'model' => Disciplina::class,
-            'table' => (new Disciplina())->getTable(),
-            'connection' => (new Disciplina())->getConnectionName(),
+            'resolver' => DisciplinaResolver::class,
         ]);
 
-        $indice = [];
-
-        foreach ($disciplinas as $disciplina) {
-            $id = (string) $disciplina->id;
-
-            $designacoes = array_unique(array_filter([
-                $this->normalizarTexto($disciplina->nome),
-                $this->normalizarTexto($disciplina->sigla),
-            ]));
-
-            foreach ($designacoes as $chave) {
-                if (! array_key_exists($chave, $indice)) {
-                    $indice[$chave] = $id;
-
-                    continue;
-                }
-
-                // A mesma designação aponta para disciplinas diferentes.
-                if ($indice[$chave] !== $id) {
-                    $indice[$chave] = null;
-
-                    $this->logWarning(
-                        'DESIGNAÇÃO DE DISCIPLINA AMBÍGUA NO CATÁLOGO',
-                        [
-                            'chave_normalizada' => $chave,
-                            'disciplina_id' => $id,
-                        ]
-                    );
-                }
-            }
-        }
-
-        $resultado = array_filter(
-            $indice,
-            static fn($id): bool => is_string($id)
-        );
-
-        $this->logInfo('CATÁLOGO INDEXADO', [
-            'designacoes_indexadas' => count($resultado),
-            'designacoes_ambiguas' => count($indice) - count($resultado),
-        ]);
-
-        return $resultado;
+        return $indice;
     }
-
 
     /*
     |--------------------------------------------------------------------------
