@@ -14,15 +14,19 @@ class SuperAdminSeeder extends Seeder
      */
     public function run(): void
     {
-        $superAdmin = User::create([
-            'id' => (string) Str::uuid7(),
-            'nome' => 'SDOCA',
-            'email' => 'sdoca@gmail.com',
-            'email_verified_at' => now(),
-            'password' => Hash::make('12345678'),
-            'telefone' => '900000000',
-        ]);
+        $superAdmin = User::firstOrCreate(
+    ['email' => 'sdoca@gmail.com'],
+    [
+        'id' => (string) Str::uuid7(),
+        'nome' => 'SDOCA',
+        'email_verified_at' => now(),
+        'password' => Hash::make('12345678'),
+        'telefone' => '900000000',
+    ],
+);
 
-        $superAdmin->assignRole('SuperAdmin');
+$superAdmin->assignRole('SuperAdmin');
+
     }
+    
 }
