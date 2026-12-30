@@ -50,18 +50,6 @@ class ExportarPautaController extends Controller
                 ->first();
 
             if ($shared) {
-                if ($user?->hasRole('Secretario do Curso')) {
-                    abort_unless(
-                        $user->instituicao?->tipo === 'instituto'
-                            && $user->cursosSecretariados()
-                                ->whereHas('instituicaoCurso', fn ($query) => $query->where('curso_id', $shared->curso_id))
-                                ->exists(),
-                        404,
-                    );
-                }
-
-                abort_unless($user?->can('pautas.view'), 403);
-
                 return Tenant::findOrFail($shared->tenant_tutelado_id)
                     ->run(fn () => $this->exportarExcel($cursoTutelado, $turma, $request, false, true, $user));
             }
@@ -70,16 +58,7 @@ class ExportarPautaController extends Controller
         $cursoTutelado = CursoTutelado::findOrFail($cursoTutelado);
         $turma = Turma::findOrFail($turma);
 
-        if (! $remoteTutor) {
-            $this->authorize('pauta.view', $turma);
-        } elseif ($user?->hasRole('Secretario do Curso')) {
-            abort_unless(
-                (string) $turma->cursoClasseTurno?->cursoClasse?->curso_tutelado_id === (string) $cursoTutelado->getKey(),
-                404,
-            );
-        }
-
-        $periodo = $request->query('periodo'); // '1', '2', '3' ou null (final)
+        $periodo = $request->query('periodo');
         $isTrimestral = in_array($periodo, ['1', '2', '3'], true);
         $isFinal = $periodo === null || $periodo === 'final';
         $templatePath = match (true) {
@@ -98,7 +77,6 @@ class ExportarPautaController extends Controller
             return Excel::download($export, $filename);
         }
 
-        // ── Contexto da turma ──────────────────────────────────
         $turma->loadMissing([
             'anoLectivo',
             'cursoClasseTurno.cursoClasse.cursoTutelado.instituicaoCurso.instituicao',
@@ -122,7 +100,6 @@ class ExportarPautaController extends Controller
             ->first();
         $nomeDirector = $directorDaInstituicao?->nome ?? $user?->nome ?? 'Director';
 
-        // ── Disciplinas da turma ───────────────────────────────
         $tdps = TurmaDisciplinaProfessor::with('classeTurnoDisciplina.disciplina')
             ->where('turma_id', $turma->id)
             ->get();
@@ -134,12 +111,11 @@ class ExportarPautaController extends Controller
             'tdp_id' => $tdp->id,
         ]);
 
-        // ── Alunos e notas ─────────────────────────────────────
         $turmaAlunos = TurmaAluno::with([
             'aluno.inscricao.candidato:id,nome',
             'notas' => fn ($q) => $isTrimestral
                 ? $q->where('periodo', $periodo)
-                : $q, // final: carrega todos os períodos
+                : $q,
         ])
             ->select('turma_aluno.*')
             ->join('alunos', 'alunos.id', '=', 'turma_aluno.aluno_id')
@@ -168,7 +144,6 @@ class ExportarPautaController extends Controller
                 'sigla' => $disciplina->sigla,
             ]);
 
-        // ── Montar dados dos alunos ────────────────────────────
         $alunos = $turmaAlunos
             ->values()
             ->map(function (TurmaAluno $turmaAluno, int $index) use ($disciplinas, $isTrimestral, $historicoNotas): array {
@@ -189,10 +164,6 @@ class ExportarPautaController extends Controller
 
         abort(404, 'Não existe um template Excel válido para esta pauta.');
     }
-
-    // ─────────────────────────────────────────────────────────────
-    // HELPERS
-    // ─────────────────────────────────────────────────────────────
 
     private function montarDadosAluno(
         TurmaAluno $ta,
@@ -228,7 +199,7 @@ class ExportarPautaController extends Controller
 
     private function montarNotaDisciplina(
         array $disc,
-        $notasPorTdp,   // agora é groupBy em vez de keyBy para o modo final
+        $notasPorTdp,
         bool $isTrimestral,
     ): array {
         if ($isTrimestral) {
@@ -247,7 +218,6 @@ class ExportarPautaController extends Controller
             ];
         }
 
-        // Final: notasPorTdp é groupBy('turma_disciplina_professor_id')
         $linhas = $notasPorTdp->get($disc['tdp_id']);
         if (! $linhas || $linhas->isEmpty()) {
             return [$disc['nome'] => null];
@@ -280,11 +250,6 @@ class ExportarPautaController extends Controller
         ];
     }
 
-    /**
-     * Resultado trimestral — lido directamente da situacao_trimestral.
-     * EEF tem prioridade sobre N/APTO.
-     * Se nenhuma nota foi lançada ainda, devolve vazio.
-     */
     private function resolverResultadoTrimestral(array $notas): string
     {
         $total = count($notas);
@@ -305,9 +270,6 @@ class ExportarPautaController extends Controller
         return $mediaGeral >= 10 ? 'APTO' : 'N/APTO';
     }
 
-    /**
-     * Resolve o resultado final sem depender do estado alterado pelas notas de recurso.
-     */
     private function resolverResultadoFinal(array $resultadoAcademico, Collection $disciplinas): string
     {
         $detalhes = collect($resultadoAcademico['detalhes'] ?? []);

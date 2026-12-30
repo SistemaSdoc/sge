@@ -17,6 +17,7 @@ use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Models\Tenant\User;
+use App\Policies\Tenant\PautaPolicy;
 use App\Services\Tenant\NotaService;
 use App\Services\Tenant\Pauta\PautaService;
 use App\Services\Tenant\TenantAuditLogger;
@@ -56,22 +57,27 @@ class NotaDisciplinaController extends Controller
         }
 
         Gate::authorize('view', $tdp);
+
+        /** @var User $user */
+        $user = Auth::guard('tenant')->user();
+        $isDirecao = $user->hasAnyRole(['Director', 'Subdirector']);
+        $ehCoordenador = app(PautaPolicy::class)->isCoordenadorDoCurso($user, $turma);
+
         $periodosLancados = $this->notaService->periodosLancados($tdp->id);
         $periodosDisponiveis = $this->notaService->periodosDisponiveis($tdp->id);
-        $podeLancarNotas = Auth::guard('tenant')->user()->hasAnyRole(['Director', 'Subdirector'])
-            || ! (
-                $periodosLancados[1]
-                && $periodosLancados[2]
-                && $periodosLancados[3]
-            );
-        $todosDisponiveis = Auth::guard('tenant')->user()->hasAnyRole(['Director', 'Subdirector'])
-            || (
-                $periodosLancados[1]
-                && $periodosLancados[2]
-                && $periodosLancados[3]
-            );
 
-        // Adicionar antes do map dos alunos
+        $podeLancarNotas = $isDirecao || $ehCoordenador || ! (
+            $periodosLancados[1]
+            && $periodosLancados[2]
+            && $periodosLancados[3]
+        );
+
+        $todosDisponiveis = $isDirecao || $ehCoordenador || (
+            $periodosLancados[1]
+            && $periodosLancados[2]
+            && $periodosLancados[3]
+        );
+
         $pautaStatusIndex = [
             1 => $this->notaService->getPautaStatusSoLeitura($tdp->id, 1),
             2 => $this->notaService->getPautaStatusSoLeitura($tdp->id, 2),
@@ -98,8 +104,8 @@ class NotaDisciplinaController extends Controller
             ->latest('turma_aluno.created_at')
             ->paginate(20, ['*'], 'page_alunos');
 
-        $professorDono = Auth::guard('tenant')->user()->professor?->id === $tdp->professor_id;
-        $podeVerRascunho = $professorDono || Auth::guard('tenant')->user()->hasAnyRole(['Director', 'Subdirector']);
+        $professorDono = $user->professor?->id === $tdp->professor_id;
+        $podeVerRascunho = $professorDono || $ehCoordenador || $isDirecao;
 
         return Inertia::render('tenant/cursos-tutelados/classes/turnos/turmas/disciplinas/notas/index', [
             'instituicao' => $instituicao->id,
@@ -109,9 +115,9 @@ class NotaDisciplinaController extends Controller
             'turma' => $turma->id,
             'tdp' => $tdp->id,
             'can' => [
-                'create' => Auth::guard('tenant')->user()->can('create', [Nota::class, $tdp]),
-                'export' => Auth::guard('tenant')->user()->can('export', [Nota::class, $tdp]),
-                'overrideLockedPeriods' => Auth::guard('tenant')->user()->hasAnyRole(['Director', 'Subdirector']),
+                'create' => $user->can('create', [Nota::class, $tdp]),
+                'export' => $user->can('export', [Nota::class, $tdp]),
+                'overrideLockedPeriods' => $isDirecao || $ehCoordenador,
             ],
             'disciplina' => [
                 'id' => $classeTurnoDisciplina->id,
@@ -154,7 +160,6 @@ class NotaDisciplinaController extends Controller
             'pode_lancar_notas' => $podeLancarNotas,
             'todos_disponiveis' => $todosDisponiveis,
         ]);
-
     }
 
     /**
@@ -183,13 +188,14 @@ class NotaDisciplinaController extends Controller
         Gate::authorize('create', [Nota::class, $tdp]);
 
         $isDirecao = $user->hasAnyRole(['Director', 'Subdirector']);
+        $ehCoordenador = app(PautaPolicy::class)->isCoordenadorDoCurso($user, $turma);
 
         $periodosLancados = $this->notaService->periodosLancados($tdp->id);
         $periodosDisponiveis = $this->notaService->periodosDisponiveis($tdp->id);
         $todosPeriodosLancados = $periodosLancados[1] && $periodosLancados[2] && $periodosLancados[3];
 
-        $podeLancarNotas = $isDirecao || ! $todosPeriodosLancados;
-        $todosDisponiveis = $isDirecao || $todosPeriodosLancados;
+        $podeLancarNotas = $isDirecao || $ehCoordenador || ! $todosPeriodosLancados;
+        $todosDisponiveis = $isDirecao || $ehCoordenador || $todosPeriodosLancados;
 
         $pautaStatus = collect([1, 2, 3])
             ->mapWithKeys(fn ($periodo) => [$periodo => $this->notaService->getPautaStatus($tdp->id, $periodo)]);
@@ -263,9 +269,9 @@ class NotaDisciplinaController extends Controller
             ],
             'notas' => [
                 'create' => $user->can('create', [Nota::class, $tdp]),
-                'overrideLockedPeriods' => $isDirecao,
-                'finalizar' => $user->can('pautas.finalizar'),
-                'solicitarEdicao' => ! $isDirecao && $user->can('pautas.solicitarEdicao'),
+                'overrideLockedPeriods' => $isDirecao || $ehCoordenador,
+                'finalizar' => $user->can('pautas.finalizar') || $ehCoordenador,
+                'solicitarEdicao' => ! $isDirecao && ! $ehCoordenador && $user->can('pautas.solicitarEdicao'),
                 'exportar' => $user->can('export', [Nota::class, $tdp]),
             ],
         ];
@@ -346,15 +352,19 @@ class NotaDisciplinaController extends Controller
         ]);
 
         $tdp = TurmaDisciplinaProfessor::findOrFail($validated['tdp_id']);
-
         $periodo = (int) $validated['periodo'];
 
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
-        $isDirector = $user->hasAnyRole(['Director', 'Subdirector']);
+        $isDirecao = $user->hasAnyRole(['Director', 'Subdirector']);
+        $ehCoordenador = app(PautaPolicy::class)->isCoordenadorDoCurso($user, $turma);
+
+        // O director/subdirector não altera notas — apenas visualiza e exporta.
+        if ($isDirecao) {
+            abort(403, 'O director não tem permissão para alterar notas. Apenas visualização e exportação.');
+        }
 
         Gate::authorize('view', $tdp);
-
         Gate::authorize('create', [Nota::class, $tdp]);
 
         if (! $this->notaService->periodoPodeSerLancado($tdp->id, $periodo)) {
@@ -363,12 +373,14 @@ class NotaDisciplinaController extends Controller
             ]);
         }
 
-        // USAR $instituicao->id directamente — já vem na rota, não precisas navegar relações
+        // O override de direcção/coordenação só se aplica para destrancar
+        // gravações fora do prazo (rascunhos), mas NUNCA ignora a necessidade
+        // de uma Solicitação de Edição aprovada quando a pauta já está finalizada.
         $verificacao = $this->notaService->podeSalvarOuFinalizar(
             $tdp->id,
             $periodo,
-            $instituicao->id, // ← directo, sem navegar relações
-            $isDirector
+            $instituicao->id,
+            false
         );
 
         if (! $verificacao['pode']) {
@@ -391,7 +403,7 @@ class NotaDisciplinaController extends Controller
             ]);
         }
 
-        $accao = $request->input('accao', 'guardar'); // 'guardar' ou 'finalizar'
+        $accao = $request->input('accao', 'guardar');
         $turmaAlunoIds = array_keys($validated['notas']);
         $periodosAuditados = $periodo === 4 ? [4] : [1, 2, 3];
         $turmaAlunos = TurmaAluno::query()
@@ -432,6 +444,16 @@ class NotaDisciplinaController extends Controller
                 $this->pautaService->actualizarResultadoAluno($ta);
             });
 
+            // Qualquer alteração às notas invalida a submissão anterior ao director.
+            // A coordenação terá de submeter novamente a pauta actualizada.
+            PautaStatus::query()
+                ->where('turma_disciplina_professor_id', $tdp->id)
+                ->where('periodo', $periodo)
+                ->update([
+                    'submetida_director_em' => null,
+                    'submetida_director_por' => null,
+                ]);
+
             $statusAnterior = PautaStatus::query()
                 ->where('turma_disciplina_professor_id', $tdp->id)
                 ->where('periodo', $periodo)
@@ -440,7 +462,13 @@ class NotaDisciplinaController extends Controller
             if ($accao === 'finalizar') {
                 PautaStatus::updateOrCreate(
                     ['turma_disciplina_professor_id' => $tdp->id, 'periodo' => $periodo],
-                    ['status' => 'finalizada', 'finalizada_em' => now(), 'finalizada_automaticamente' => false]
+                    [
+                        'status' => 'finalizada',
+                        'finalizada_em' => now(),
+                        'finalizada_automaticamente' => false,
+                        'submetida_director_em' => null,
+                        'submetida_director_por' => null,
+                    ]
                 );
 
                 SolicitacaoEdicaoPauta::where('turma_disciplina_professor_id', $tdp->id)
@@ -546,64 +574,7 @@ class NotaDisciplinaController extends Controller
         return $accao === 'finalizar'
             ? back()->with('success', 'Pauta finalizada com sucesso.')
             : back()->with('success', 'Rascunho guardado.');
-
     }
-
-    // NOVO endpoint
-    // public function finalizar(Request $request, ...$routeParams)
-    // {
-    //     $validated = $request->validate([
-    //         'tdp_id' => 'required|exists:turma_disciplina_professor,id',
-    //         'periodo' => 'required|integer|in:1,2,3,4',
-    //         'notas' => 'required|array',
-    //         'notas.*.mac' => 'nullable|numeric|min:0|max:20',
-    //         'notas.*.npp' => 'nullable|numeric|min:0|max:20',
-    //         'notas.*.npt' => 'nullable|numeric|min:0|max:20',
-    //         'notas.*.faltas' => 'nullable|integer|min:0',
-    //         'notas.*.nota_recurso' => 'nullable|numeric|min:0|max:20',
-    //     ]);
-
-    //     $tdp = TurmaDisciplinaProfessor::findOrFail($validated['tdp_id']);
-    //     $periodo = (int) $validated['periodo'];
-    //     $isDirector = Auth::guard('tenant')->user()->hasAnyRole(['Director', 'Subdirector']);
-
-    //     $verificacao = $this->notaService->podeSalvarOuFinalizar(
-    //         $tdp->id,
-    //         $periodo,
-    //         $tdp = TurmaDisciplinaProfessor::with([
-    //             'turma.cursoClasseTurno.cursoClasse.cursoTutelado'
-    //         ])->findOrFail($validated['tdp_id']),
-    //         $isDirector
-    //     );
-
-    //     if (!$verificacao['pode']) {
-    //         throw ValidationException::withMessages(['periodo' => '...']);
-    //     }
-
-    //     // Salva as notas
-    //     $this->notaService->lancarNotas($validated['notas'], $tdp->id, $periodo);
-
-    //     // Finaliza
-    //     PautaStatus::updateOrCreate(
-    //         ['turma_disciplina_professor_id' => $tdp->id, 'periodo' => $periodo],
-    //         [
-    //             'status' => 'finalizada',
-    //             'finalizada_em' => now(),
-    //             'finalizada_automaticamente' => false,
-    //         ]
-    //     );
-
-    //     // Marcar autorização como usada (se era edição autorizada)
-    //     SolicitacaoEdicaoPauta::where('turma_disciplina_professor_id', $tdp->id)
-    //         ->where('periodo', $periodo)
-    //         ->where('status', 'aprovada')
-    //         ->whereNull('usada_em')
-    //         ->update(['usada_em' => now()]);
-
-    //     // recalculo...
-
-    //     return back()->with('success', 'Pauta finalizada com sucesso.');
-    // }
 
     private function resolveTurmaDisciplinaProfessor(
         Turma $turma,
@@ -650,9 +621,6 @@ class NotaDisciplinaController extends Controller
             ->first();
     }
 
-    /**
-     * Função para formatar as notas de uma aluno de uma disciplina
-     */
     private function formatarNota(Nota $n): array
     {
         return [

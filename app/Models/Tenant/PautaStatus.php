@@ -17,13 +17,28 @@ class PautaStatus extends Model
         'status',
         'finalizada_automaticamente',
         'finalizada_em',
+        'submetida_director_em',
+        'submetida_director_por',
     ];
 
-    protected $casts = ['finalizada_em' => 'datetime'];
+    protected $casts = [
+        'finalizada_em' => 'datetime',
+        'submetida_director_em' => 'datetime',
+    ];
 
     public function estaFinalizada(): bool
     {
         return $this->status === 'finalizada';
+    }
+
+    public function foiSubmetidaAoDirector(): bool
+    {
+        return $this->status === 'finalizada' && $this->submetida_director_em !== null;
+    }
+
+    public function aguardaSubmissaoAoDirector(): bool
+    {
+        return $this->status === 'finalizada' && $this->submetida_director_em === null;
     }
 
     public function turmaDisciplinaProfessor()

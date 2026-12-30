@@ -1,4 +1,5 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -21,11 +22,16 @@ import { store } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaCon
 export function TurmaForm({
   cursos = [],
   classes = [],
+  turnos: turnosIniciais = [],
+  anoLectivoActual,
+  anosLectivos = [],
   onSuccess,
   closeDrawer,
   instituicaoId,
 }) {
-  const { anoLectivoActual, anosLectivos = [], turnos = [] } = usePage().props;
+  // Estado local: o drawer guarda o elemento quando é aberto,
+  // por isso as props não se actualizam sozinhas.
+  const [turnos, setTurnos] = useState(turnosIniciais);
 
   const { data, setData, post, processing, errors } = useForm({
     curso_tutelado_id: '',
@@ -34,14 +40,15 @@ export function TurmaForm({
     nome: '',
     sala: '',
     max_alunos: '',
-    ano_lectivo_id: anoLectivoActual,
+    ano_lectivo_id: anoLectivoActual ? String(anoLectivoActual) : '',
   });
 
   const classesFiltradas = data.curso_tutelado_id
-    ? classes.filter((c) => c.curso_tutelado_id == data.curso_tutelado_id)
+    ? classes.filter((c) => String(c.curso_tutelado_id) === data.curso_tutelado_id)
     : [];
 
   const handleCursoChange = (value) => {
+    setTurnos([]);
     setData((prev) => ({
       ...prev,
       curso_tutelado_id: value,
@@ -52,6 +59,7 @@ export function TurmaForm({
   };
 
   const handleClasseChange = (value) => {
+    setTurnos([]);
     setData((prev) => ({
       ...prev,
       curso_classe_id: value,
@@ -67,6 +75,7 @@ export function TurmaForm({
       only: ['turnos'],
       preserveState: true,
       preserveScroll: true,
+      onSuccess: (page) => setTurnos(page.props.turnos ?? []),
     });
   };
 
@@ -280,6 +289,7 @@ export function TurmaForm({
           </Button>
 
           <Button
+            type="button"
             variant="outline"
             onClick={closeDrawer}
             disabled={processing}
