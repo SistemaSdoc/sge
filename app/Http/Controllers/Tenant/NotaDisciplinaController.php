@@ -373,14 +373,13 @@ class NotaDisciplinaController extends Controller
             ]);
         }
 
-        // O override de direcção/coordenação só se aplica para destrancar
-        // gravações fora do prazo (rascunhos), mas NUNCA ignora a necessidade
-        // de uma Solicitação de Edição aprovada quando a pauta já está finalizada.
+        // A coordenação pode gravar em pauta finalizada sem solicitação (bypass).
+        // O professor não coordenador precisa de SolicitacaoEdicaoPauta aprovada.
         $verificacao = $this->notaService->podeSalvarOuFinalizar(
             $tdp->id,
             $periodo,
             $instituicao->id,
-            false
+            $ehCoordenador
         );
 
         if (! $verificacao['pode']) {

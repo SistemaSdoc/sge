@@ -7,6 +7,7 @@ use App\Models\Tenant\AuditEvent;
 use App\Models\Tenant\PautaStatus;
 use App\Models\Tenant\PeriodoLancamentoNotas;
 use App\Models\Tenant\SolicitacaoEdicaoPauta;
+use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Models\Tenant\User;
 use App\Services\Tenant\TenantAuditLogger;
 use App\Traits\NotificaProfessor;
@@ -14,20 +15,14 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
 class SolicitacaoEdicaoPautaController extends Controller
 {
     use NotificaProfessor;
 
-    /**
-     * Display a listing of the resource.
-     */
-    // App/Http/Controllers/SolicitacaoEdicaoPautaController.php
     public function index(Request $request)
     {
-
         $this->authorize('viewAny', SolicitacaoEdicaoPauta::class);
 
         /** @var User $user */
@@ -66,15 +61,16 @@ class SolicitacaoEdicaoPautaController extends Controller
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request, TenantAuditLogger $auditLogger): RedirectResponse
     {
         /** @var User $user */
         $user = Auth::guard('tenant')->user();
 
+        // Director/Subdirector não solicitam edição.
         abort_if($user->hasAnyRole(['Director', 'Subdirector']), 403);
+
+        // Apenas o professor dono da disciplina pode solicitar.
+        abort_unless($user->hasRole('Professor'), 403, 'Apenas o professor da disciplina pode solicitar edição.');
         abort_unless($user->can('pautas.solicitarEdicao'), 403);
 
         $validated = $request->validate([
@@ -83,6 +79,15 @@ class SolicitacaoEdicaoPautaController extends Controller
             'motivo' => 'required|string|max:500',
             'tipo' => 'required|in:reabertura_edicao,extensao_prazo',
         ]);
+
+        $tdp = TurmaDisciplinaProfessor::findOrFail($validated['tdp_id']);
+
+        // Verificação crítica: só o professor dono do TDP pode solicitar.
+        abort_if(
+            $tdp->professor_id !== $user->professor?->id,
+            403,
+            'Apenas o professor da disciplina pode solicitar edição da pauta.'
+        );
 
         // Verificar se o estado da pauta justifica o tipo de solicitação
         $status = PautaStatus::where('turma_disciplina_professor_id', $validated['tdp_id'])
@@ -148,7 +153,6 @@ class SolicitacaoEdicaoPautaController extends Controller
         return back()->with('success', 'Pedido enviado ao director.');
     }
 
-    // Decidir uma solicitação de edição de pauta (aprovada ou rejeitada)
     public function decidir(
         Request $request,
         SolicitacaoEdicaoPauta $solicitacao,
@@ -298,32 +302,5 @@ class SolicitacaoEdicaoPautaController extends Controller
         };
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create() {}
-
-    // Director decide
-    // public function decidir(Request $request, SolicitacaoEdicaoPauta $solicitacao)
-    // {
-    //     Gate::authorize('decidirSolicitacaoEdicao'); // permissão do director
-
-    //     $validated = $request->validate([
-    //         'decisao' => 'required|in:aprovada,rejeitada',
-    //         'observacao' => 'nullable|string|max:500',
-    //     ]);
-
-    //     $solicitacao->update([
-    //         'status' => $validated['decisao'],
-    //         'decidido_por' => Auth::guard('tenant')->id(),
-    //         'decidido_em' => now(),
-    //         'observacao' => $validated['observacao'],
-    //     ]);
-
-    //     // Se aprovada: apenas a flag muda, o professor pode voltar a salvar
-    //     // Notificar professor
-    //     // $solicitacao->professor->notify(new DecisaoEdicaoNotification($solicitacao));
-
-    //     return back()->with('success', 'Decisão registada.');
-    // }
 }
