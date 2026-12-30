@@ -4,8 +4,8 @@ namespace App\Models\Tenant;
 
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 
 #[Fillable([
     'classe_turno_disciplina_id',
@@ -61,12 +61,22 @@ class TurmaDisciplinaProfessor extends Pivot
                 ->exists()
             || $this->solicitacoesEdicaoPauta()->exists();
     }
+
     public function decisoesConselho(): HasMany
-{
-    return $this->hasMany(
-        ConselhoNotaDecisao::class,
-        'turma_disciplina_professor_id',
-        'id'
-    );
-}
+    {
+        return $this->hasMany(
+            ConselhoNotaDecisao::class,
+            'turma_disciplina_professor_id',
+            'id'
+        );
+    }
+
+    public function miniPautaArquivos(): HasMany
+    {
+        return $this->hasMany(
+            MiniPautaArquivo::class,
+            'turma_disciplina_professor_id',
+            'id'
+        );
+    }
 }

@@ -5,7 +5,7 @@ use App\Http\Controllers\Tenant\ExportarPautaController;
 use App\Http\Controllers\Tenant\SolicitacaoEdicaoPautaController;
 use App\Http\Controllers\Tenant\SubmeterPautaDirectorController;
 use Illuminate\Support\Facades\Route;
-
+use App\Http\Controllers\Tenant\MiniPautaArquivoController;
 /*
 |--------------------------------------------------------------------------
 | Pautas
@@ -14,6 +14,14 @@ use Illuminate\Support\Facades\Route;
 | Rotas para gerenciar e visualizar pautas de turmas e solicitações de edição.
 |
 */
+Route::prefix('mini-pautas/{tdp}/arquivos')
+    ->name('mini-pautas.arquivos.')
+    ->controller(MiniPautaArquivoController::class)
+    ->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{arquivo}/download', 'download')->name('download');
+    });
 
 /**
  * Exporta a mini-pauta de uma disciplina de uma turma.
