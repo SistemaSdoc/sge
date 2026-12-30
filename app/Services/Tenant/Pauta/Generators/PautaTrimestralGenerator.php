@@ -8,6 +8,8 @@ use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
 use App\Services\Tenant\Pauta\Concerns\CarregaDisciplinas;
 use App\Services\Tenant\Pauta\Concerns\ResolveSituacaoNota;
+use App\Services\Tenant\ConselhoNotaResolverService;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 class PautaTrimestralGenerator
@@ -15,14 +17,15 @@ class PautaTrimestralGenerator
     use CarregaDisciplinas, ResolveSituacaoNota;
 
     public function __construct(
-        private readonly int $periodo
+        private readonly int $periodo,
+        private readonly ConselhoNotaResolverService $conselhoNotaResolver,
     ) {}
 
     public function gerar(Turma $turma, int $perPage = 20, ?string $filtro = null): array
     {
         $disciplinas = $this->carregarDisciplinas($turma);
 
-        $query = TurmaAluno::with([
+        $turmaAlunos = TurmaAluno::with([
             'aluno.inscricao.candidato:id,nome',
             'notas' => fn ($q) => $q->where('periodo', $this->periodo),
         ])
@@ -34,61 +37,50 @@ class PautaTrimestralGenerator
             ->whereHas('aluno', fn ($query) => $query->inscricaoNaoCancelada())
             ->where('turma_aluno.activo', true)
             ->orderBy('candidatos.nome')
-            ->orderBy('turma_aluno.id');
+            ->orderBy('turma_aluno.id')
+            ->get();
 
-        if ($filtro) {
-            if ($filtro === 'sem_notas') {
-                // Alunos que têm pelo menos uma disciplina SEM nota lançada
-                // = alunos onde o count de notas do período < total de disciplinas
-                $query->where(function ($q) use ($turma) {
-                    $totalDisciplinas = TurmaDisciplinaProfessor::where('turma_id', $turma->id)->count();
+        $alunosCalculados = $turmaAlunos
+            ->map(fn ($ta, int $index) => $this->montarAluno(
+                $this->conselhoNotaResolver->resolver($ta),
+                $index + 1,
+                $disciplinas,
+            ));
 
-                    $q->whereDoesntHave('notas', fn ($q) => $q->where('periodo', $this->periodo))
-                        ->orWhereHas('notas', fn ($q) => $q
-                            ->where('periodo', $this->periodo)
-                            ->whereNull('media_trimestral')
-                        );
-                });
+        $alunosFiltrados = $filtro
+            ? $alunosCalculados->filter(function (array $aluno) use ($filtro): bool {
+                $notas = collect($aluno['notas']);
 
-            } elseif ($filtro === 'APTO') {
-                // Todas as disciplinas APTO e nenhuma sem nota
-                $query->whereHas('notas', fn ($q) => $q
-                    ->where('periodo', $this->periodo)
-                    ->where('situacao_trimestral', 'APTO')
-                )->whereDoesntHave('notas', fn ($q) => $q
-                    ->where('periodo', $this->periodo)
-                    ->where(fn ($q) => $q
-                        ->where('situacao_trimestral', '!=', 'APTO')
-                        ->orWhereNull('situacao_trimestral')
-                    )
-                );
-            } elseif ($filtro === 'N/APTO') {
-                // Pelo menos uma N/APTO e nenhuma sem nota
-                $query->whereHas('notas', fn ($q) => $q
-                    ->where('periodo', $this->periodo)
-                    ->where('situacao_trimestral', 'N/APTO')
-                )->whereDoesntHave('notas', fn ($q) => $q
-                    ->where('periodo', $this->periodo)
-                    ->whereNull('situacao_trimestral')
-                );
-            } else {
-                $query->whereHas('notas', fn ($q) => $q
-                    ->where('periodo', $this->periodo)
-                    ->where('situacao_trimestral', $filtro)
-                );
-            }
-        }
+                return match ($filtro) {
+                    'sem_notas' => $notas->contains(
+                        fn ($nota) => $nota['media'] === null
+                    ),
+                    'APTO' => $notas->isNotEmpty()
+                        && $notas->every(fn ($nota) => $nota['situacao'] === 'APTO'),
+                    'N/APTO' => $notas->contains(
+                        fn ($nota) => $nota['situacao'] === 'N/APTO'
+                    ) && ! $notas->contains(
+                        fn ($nota) => $nota['situacao'] === null
+                    ),
+                    default => $notas->contains(
+                        fn ($nota) => $nota['situacao'] === $filtro
+                    ),
+                };
+            })->values()
+            : $alunosCalculados->values();
 
-        $paginator = $query->paginate($perPage, ['*'], 'page_pautas');
+        $pagina = LengthAwarePaginator::resolveCurrentPage('page_pautas');
 
-        $offset = ($paginator->currentPage() - 1) * $paginator->perPage();
-
-        $alunos = $paginator->through(
-            function ($ta) use ($disciplinas, &$offset) {
-                $offset++;
-
-                return $this->montarAluno($ta, $offset, $disciplinas);
-            }
+        $alunos = new LengthAwarePaginator(
+            $alunosFiltrados->forPage($pagina, $perPage)->values(),
+            $alunosFiltrados->count(),
+            $perPage,
+            $pagina,
+            [
+                'path' => LengthAwarePaginator::resolveCurrentPath(),
+                'query' => request()->query(),
+                'pageName' => 'page_pautas',
+            ],
         );
 
         return [
@@ -100,7 +92,7 @@ class PautaTrimestralGenerator
                 'sigla' => $d['sigla'],
                 'nome' => $d['nome'],
             ])->values(),
-            'resumo' => $this->calcularResumo($turma),
+            'resumo' => $this->calcularResumo($alunosCalculados),
             'alunos' => $alunos,
         ];
     }
@@ -136,43 +128,12 @@ class PautaTrimestralGenerator
         ];
     }
 
-    private function calcularResumo(Turma $turma): array
+    private function calcularResumo(Collection $alunos): array
     {
-        $totalAlunos = TurmaAluno::where('turma_id', $turma->id)
-            ->whereHas('aluno', fn ($query) => $query->inscricaoNaoCancelada())
-            ->where('activo', true)
-            ->count();
-
-        $disciplinas = $this->carregarDisciplinas($turma);
-        $totalDisciplinas = $disciplinas->count();
-
-        $turmaAlunos = TurmaAluno::with([
-            'notas' => fn ($q) => $q->where('periodo', $this->periodo),
-        ])
-            ->where('turma_id', $turma->id)
-            ->whereHas('aluno', fn ($query) => $query->inscricaoNaoCancelada())
-            ->where('activo', true)
-            ->get();
-
         $resumo = ['apto' => 0, 'nao_apto' => 0, 'EEF' => 0, 'incompletos' => 0];
 
-        foreach ($turmaAlunos as $ta) {
-            $notas = $disciplinas->mapWithKeys(function ($disc) use ($ta) {
-                $nota = $ta->notas
-                    ->where('turma_disciplina_professor_id', $disc['tdp_id'])
-                    ->first();
-
-                return [
-                    $disc['id'] => [
-                        'media' => $nota?->media_trimestral,
-                        'situacao' => $nota?->situacao_trimestral,
-                    ],
-                ];
-            });
-
-            $resultado = $this->resolverResultadoTrimestral($notas, $totalDisciplinas);
-
-            match ($resultado) {
+        foreach ($alunos as $aluno) {
+            match ($aluno['resultado']) {
                 'APTO' => $resumo['apto']++,
                 'N/APTO' => $resumo['nao_apto']++,
                 'EEF' => $resumo['EEF']++,

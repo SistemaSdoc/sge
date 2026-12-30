@@ -15,7 +15,9 @@ use App\Services\Tenant\TenantAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
+use RuntimeException;
 use Symfony\Component\Process\Process;
+use Throwable;
 
 class DocumentosController extends Controller
 {
@@ -44,7 +46,7 @@ class DocumentosController extends Controller
 
         return response($pdf)
             ->header('Content-Type', 'application/pdf')
-            ->header('Content-Disposition', 'attachment; filename="Certificado_'.str_replace(' ', '_', $candidato->nome).'.pdf"');
+            ->header('Content-Disposition', 'attachment; filename="Certificado_' . str_replace(' ', '_', $candidato->nome) . '.pdf"');
     }
 
     private function emitirDeclaracaoSemNotas(Aluno $aluno, Turma $turma, $candidato, string $classeNome, ?string $efeito): mixed
@@ -59,10 +61,17 @@ class DocumentosController extends Controller
         $inst = $ct->instituicaoCurso->instituicao;
 
         $docx = $this->declaracaoService->gerar($inst, $ct, $cc, $cct, $turma, $aluno, $efeito);
-        $pdf = $this->converterParaPdf($docx);
+
+        try {
+            $pdf = $this->converterParaPdf($docx);
+        } finally {
+            if (is_file($docx)) {
+                @unlink($docx);
+            }
+        }
 
         return response()
-            ->download($pdf, 'Declaracao_Sem_Notas_'.str_replace(' ', '_', $candidato->nome).'.pdf', ['Content-Type' => 'application/pdf'])
+            ->download($pdf, 'Declaracao_Sem_Notas_' . str_replace(' ', '_', $candidato->nome) . '.pdf', ['Content-Type' => 'application/pdf'])
             ->deleteFileAfterSend(true);
     }
 
@@ -85,29 +94,108 @@ class DocumentosController extends Controller
         }
 
         $docx = $this->declaracaoComNotaService->gerar($aluno, $turma, $efeito);
-        $pdf = $this->converterParaPdf($docx);
+
+        try {
+            $pdf = $this->converterParaPdf($docx);
+        } finally {
+            if (is_file($docx)) {
+                @unlink($docx);
+            }
+        }
 
         return response()
-            ->download($pdf, 'Declaracao_Com_Notas_'.str_replace(' ', '_', $candidato->nome).'.pdf', ['Content-Type' => 'application/pdf'])
+            ->download($pdf, 'Declaracao_Com_Notas_' . str_replace(' ', '_', $candidato->nome) . '.pdf', ['Content-Type' => 'application/pdf'])
             ->deleteFileAfterSend(true);
     }
 
     private function converterParaPdf(string $docx): string
     {
-        $outDir = sys_get_temp_dir();
-        $process = new Process([
-            '/usr/bin/soffice',
-            '--headless',
-            '--convert-to',
-            'pdf',
-            '--outdir',
-            $outDir,
-            $docx,
-        ]);
-        $process->setTimeout(30);
-        $process->run();
+        if (! is_file($docx) || ! is_readable($docx)) {
+            throw new RuntimeException('O ficheiro DOCX da declaração não existe ou não pode ser lido.');
+        }
 
-        return $outDir.'/'.pathinfo($docx, PATHINFO_FILENAME).'.pdf';
+        if (! is_executable('/usr/bin/soffice')) {
+            throw new RuntimeException('O LibreOffice não está instalado ou não está disponível para conversão.');
+        }
+
+        $outDir = sys_get_temp_dir();
+        $pdf = $outDir . '/' . pathinfo($docx, PATHINFO_FILENAME) . '.pdf';
+
+        $profileDir = $outDir . '/libreoffice-' . bin2hex(random_bytes(16));
+
+        if (! mkdir($profileDir, 0700, true)) {
+            throw new RuntimeException('Não foi possível criar o perfil temporário do LibreOffice.');
+        }
+
+        try {
+            foreach (['cache', 'config'] as $directory) {
+                if (! mkdir($profileDir . '/' . $directory, 0700, true)) {
+                    throw new RuntimeException('Não foi possível preparar o ambiente temporário do LibreOffice.');
+                }
+            }
+
+            $process = new Process([
+                '/usr/bin/soffice',
+                '-env:UserInstallation=file://' . $profileDir,
+                '--headless',
+                '--convert-to',
+                'pdf',
+                '--outdir',
+                $outDir,
+                $docx,
+            ]);
+
+            $process->setEnv([
+                'HOME' => $profileDir,
+                'XDG_CACHE_HOME' => $profileDir . '/cache',
+                'XDG_CONFIG_HOME' => $profileDir . '/config',
+            ]);
+
+            $process->setTimeout(60);
+            $process->run();
+
+            if (! $process->isSuccessful()) {
+                $detalhe = trim($process->getErrorOutput() ?: $process->getOutput());
+
+                throw new RuntimeException(
+                    'O LibreOffice não conseguiu converter a declaração para PDF.'
+                        . ($detalhe !== '' ? ' ' . $detalhe : '')
+                );
+            }
+
+            clearstatcache(true, $pdf);
+
+            if (! is_file($pdf) || filesize($pdf) === 0) {
+                throw new RuntimeException('A conversão terminou, mas o ficheiro PDF não foi criado correctamente.');
+            }
+
+            return $pdf;
+        } catch (Throwable $exception) {
+            if (is_file($pdf)) {
+                @unlink($pdf);
+            }
+
+            throw $exception;
+        } finally {
+            foreach (['cache', 'config'] as $directory) {
+                $path = $profileDir . '/' . $directory;
+
+                if (is_dir($path)) {
+                    $iterator = new \RecursiveIteratorIterator(
+                        new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS),
+                        \RecursiveIteratorIterator::CHILD_FIRST
+                    );
+
+                    foreach ($iterator as $item) {
+                        $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+                    }
+
+                    @rmdir($path);
+                }
+            }
+
+            @rmdir($profileDir);
+        }
     }
 
     // private function emitirCertificado(Aluno $aluno, Turma $turma, $candidato, string $classeNome): mixed
@@ -211,7 +299,7 @@ class DocumentosController extends Controller
             ->with('documento')
             ->orderBy('created_at', 'desc')
             ->get(['id', 'nome', 'curso_classe_id', 'valor'])
-            ->map(fn ($item) => [
+            ->map(fn($item) => [
                 'id' => $item->id,
                 'nome' => $item->nome,
                 'subtipo' => $item->documento?->subtipo,
@@ -244,9 +332,9 @@ class DocumentosController extends Controller
             ->where('instituicao_id', $user->instituicao_id)
             ->when(
                 $subtipo === 'certificado',
-                fn ($query) => $query->whereHas(
+                fn($query) => $query->whereHas(
                     'turmaActual.cursoClasseTurno.cursoClasse.classe',
-                    fn ($classeQuery) => $classeQuery->where('nome', 'like', '13%')
+                    fn($classeQuery) => $classeQuery->where('nome', 'like', '13%')
                 )
             )
             ->where(function ($query) use ($q) {
@@ -254,7 +342,7 @@ class DocumentosController extends Controller
                     ->orWhere('numero_processo', 'like', "%{$q}%")
                     ->orWhereHas(
                         'inscricao.candidato',
-                        fn ($q2) => $q2->where('nome', 'like', "%{$q}%")
+                        fn($q2) => $q2->where('nome', 'like', "%{$q}%")
                     );
             })
             ->with([
@@ -353,7 +441,9 @@ class DocumentosController extends Controller
         $this->authorize('exportar', $documento);
 
         // Resolver aluno com tudo o que os services precisam
-        $aluno = Aluno::where('id', $request->aluno_id)
+        $aluno = Aluno::query()
+            ->where('id', $request->aluno_id)
+            ->where('instituicao_id', $user->instituicao_id)
             ->with([
                 'inscricao.candidato',
                 'inscricao.anoLectivo',
@@ -366,9 +456,9 @@ class DocumentosController extends Controller
         $turma = $aluno->turmaActual()
             ->when(
                 $request->classe_id,
-                fn ($q) => $q->whereHas(
+                fn($q) => $q->whereHas(
                     'cursoClasseTurno.cursoClasse',
-                    fn ($q2) => $q2->where('id', $request->classe_id)
+                    fn($q2) => $q2->where('id', $request->classe_id)
                 )
             )
             ->with([
@@ -383,9 +473,9 @@ class DocumentosController extends Controller
             $turma = $aluno->turmas()
                 ->when(
                     $request->classe_id,
-                    fn ($q) => $q->whereHas(
+                    fn($q) => $q->whereHas(
                         'cursoClasseTurno.cursoClasse',
-                        fn ($q2) => $q2->where('id', $request->classe_id)
+                        fn($q2) => $q2->where('id', $request->classe_id)
                     )
                 )
                 ->with([

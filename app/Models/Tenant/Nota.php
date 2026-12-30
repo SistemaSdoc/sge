@@ -6,6 +6,7 @@ use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'turma_aluno_id',
@@ -121,4 +122,10 @@ class Nota extends Model
             set: fn ($v) => max(0, (int) ($v ?? 0)),
         );
     }
+    public function decisoesConselho(): HasMany
+    {
+        return $this->hasMany(ConselhoNotaDecisao::class);
+    }
+
+
 }

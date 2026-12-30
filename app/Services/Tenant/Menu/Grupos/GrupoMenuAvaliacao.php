@@ -15,6 +15,7 @@ use App\Models\Tenant\SolicitacaoEdicaoPauta;
 use App\Services\Tenant\Menu\ContextoMenuInstituicao;
 use App\Services\Tenant\Menu\GrupoMenu;
 use App\Services\Tenant\Menu\ItemMenu;
+use App\Http\Controllers\Tenant\ConselhoNotaController;
 
 /**
  * Constrói os itens relacionados com avaliação e provas.
@@ -37,21 +38,28 @@ final class GrupoMenuAvaliacao
                 title: 'Pautas',
                 href: action([PautaController::class, 'index']),
                 icon: 'FileText',
-                can: fn () => $gate->allows('pauta.viewAny'),
+                can: fn() => $gate->allows('pauta.viewAny'),
+            ),
+            new ItemMenu(
+                key: 'conselho-notas',
+                title: 'Conselho de Notas',
+                href: action([ConselhoNotaController::class, 'index']),
+                icon: 'Scale',
+                can: fn() => $gate->allows('conselhoNotas.viewAny'),
             ),
             new ItemMenu(
                 key: 'solicitacao-lancamento-notas',
                 title: 'Solicitações de Lançamentos',
                 href: action([SolicitacaoEdicaoPautaController::class, 'index']),
                 icon: 'ClipboardPen',
-                can: fn () => $gate->allows('viewAny', SolicitacaoEdicaoPauta::class),
+                can: fn() => $gate->allows('viewAny', SolicitacaoEdicaoPauta::class),
             ),
             new ItemMenu(
                 key: 'submeter-provas',
                 title: 'Propostas de Provas',
                 href: action([SubmissaoProvaController::class, 'index']),
                 icon: 'FileUp',
-                can: fn () => $user->hasRole('Professor')
+                can: fn() => $user->hasRole('Professor')
                     && $gate->allows('submissao-prova.viewAny'),
             ),
             new ItemMenu(
@@ -59,21 +67,21 @@ final class GrupoMenuAvaliacao
                 title: 'Calendário de Provas',
                 href: action([CalendarioProvaController::class, 'index']),
                 icon: 'Calendar1',
-                can: fn () => $gate->allows('calendario-prova.viewAny'),
+                can: fn() => $gate->allows('calendario-prova.viewAny'),
             ),
             new ItemMenu(
                 key: 'regras-avaliacao',
                 title: 'Regras de Avaliação',
                 href: action([RegraAvaliacaoController::class, 'index']),
                 icon: 'Scale',
-                can: fn () => $gate->allows('viewAny', RegraAvaliacao::class),
+                can: fn() => $gate->allows('viewAny', RegraAvaliacao::class),
             ),
             new ItemMenu(
                 key: 'prazos-provas',
                 title: 'Proposta de Provas',
                 href: action([PrazoProvaController::class, 'index']),
                 icon: 'CalendarCheck',
-                can: fn () => $gate->allows('prazo-prova.viewAny'),
+                can: fn() => $gate->allows('prazo-prova.viewAny'),
             ),
             new ItemMenu(
                 key: 'minhas-notas',
@@ -81,7 +89,7 @@ final class GrupoMenuAvaliacao
                 shortTitle: 'Notas',
                 href: action([NotaAlunoController::class, 'index']),
                 icon: 'FileTextIcon',
-                can: fn () => ! $user->isSuperAdmin()
+                can: fn() => ! $user->isSuperAdmin()
                     && $user->hasRole('Aluno')
                     && $gate->allows('viewAny', Nota::class),
             ),

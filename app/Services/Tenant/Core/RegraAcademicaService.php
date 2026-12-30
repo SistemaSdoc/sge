@@ -9,6 +9,7 @@ use App\Services\Tenant\Core\RegraAcademica\Disciplina\Disciplina;
 use App\Services\Tenant\Core\RegraAcademica\Recurso\Recurso;
 use App\Services\Tenant\Core\RegraAcademica\RegraAplicavel\RegraAplicavel;
 use App\Services\Tenant\Core\RegraAcademica\Resultado\Resultado;
+use App\Services\Tenant\ConselhoNotaResolverService;
 
 class RegraAcademicaService
 {
@@ -18,6 +19,7 @@ class RegraAcademicaService
         private readonly Disciplina $disciplina,
         private readonly Resultado $resultado,
         private readonly Recurso $recurso,
+        private readonly ConselhoNotaResolverService $conselhoNotaResolverService,
     ) {}
 
     /**
@@ -28,6 +30,8 @@ class RegraAcademicaService
      */
     public function resolverSituacaoAcademica(TurmaAluno $turmaAluno): array
     {
+        $turmaAluno = $this->conselhoNotaResolverService->resolver($turmaAluno);
+
         $contexto = $this->contexto->forAluno($turmaAluno);
 
         $notasTrimestrais = $turmaAluno->notas
@@ -170,15 +174,30 @@ class RegraAcademicaService
      */
     public function resolverSituacaoRecurso(TurmaAluno $turmaAluno): array
     {
+        return $this->resolverSituacaoRecursoComMatricula($turmaAluno)['resultado'];
+    }
+
+    /**
+     * Resolve o recurso e devolve também a matrícula com as notas oficiais.
+     *
+     * @return array{resultado: array<string, mixed>, turma_aluno: TurmaAluno}
+     */
+    public function resolverSituacaoRecursoComMatricula(TurmaAluno $turmaAluno): array
+    {
+        $turmaAlunoResolvido = $this->conselhoNotaResolverService->resolver($turmaAluno);
+
         $avaliacaoRecurso = $this->recurso->avaliar(
-            turmaAluno: $turmaAluno,
+            turmaAluno: $turmaAlunoResolvido,
         );
 
-        return $this->resultado->construir(
-            $avaliacaoRecurso['situacao'],
-            $avaliacaoRecurso['mensagem'],
-            $avaliacaoRecurso['detalhes'],
-        );
+        return [
+            'resultado' => $this->resultado->construir(
+                $avaliacaoRecurso['situacao'],
+                $avaliacaoRecurso['mensagem'],
+                $avaliacaoRecurso['detalhes'],
+            ),
+            'turma_aluno' => $turmaAlunoResolvido,
+        ];
     }
 
     private function mediaFinalBase(TurmaAluno $turmaAluno, Nota $notaPeriodo3): float

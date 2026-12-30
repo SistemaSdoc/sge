@@ -21,6 +21,7 @@ use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Permission\Traits\HasRoles;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'instituicao_id',
@@ -187,4 +188,12 @@ class User extends Authenticatable implements PasskeyUser
     {
         return $this->belongsTo(Instituicao::class, 'instituicao_id');
     }
+    public function decisoesConselho(): HasMany
+{
+    return $this->hasMany(
+        ConselhoNotaDecisao::class,
+        'user_id',
+        'id'
+    );
+}
 }

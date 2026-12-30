@@ -25,9 +25,11 @@ use App\Policies\Tenant\AulaPolicy;
 use App\Policies\Tenant\CalendarioProvaPolicy;
 use App\Policies\Tenant\ColegioPolicy;
 use App\Policies\Tenant\ConfirmacaoMatriculaPolicy;
+use App\Policies\Tenant\ConselhoNotaPolicy;
 use App\Policies\Tenant\DocumentoPolicy;
 use App\Policies\Tenant\GrelhaCurricularPolicy;
 use App\Policies\Tenant\GrupoPapPolicy;
+use App\Policies\Tenant\HistoricoImportacaoPolicy;
 use App\Policies\Tenant\HorarioPolicy;
 use App\Policies\Tenant\ItemPagavelPolicy;
 use App\Policies\Tenant\PautaPolicy;
@@ -105,6 +107,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('confirmacoes.matricula.viewAny', [ConfirmacaoMatriculaPolicy::class, 'viewAny']);
         Gate::define('confirmacoes.matricula.confirmar', [ConfirmacaoMatriculaPolicy::class, 'confirmar']);
 
+        Gate::define('conselhoNotas.viewAny', [ConselhoNotaPolicy::class, 'viewAny']);
+        Gate::define('conselhoNotas.view', [ConselhoNotaPolicy::class, 'view']);
+        Gate::define('conselhoNotas.approve', [ConselhoNotaPolicy::class, 'approve']);
+        Gate::define('conselhoNotas.reverse', [ConselhoNotaPolicy::class, 'reverse']);
+
         Gate::define('prazo-prova.viewAny', [PrazoProvaPolicy::class, 'viewAny']);
         Gate::define('prazo-prova.view', [PrazoProvaPolicy::class, 'view']);
         Gate::define('prazo-prova.create', [PrazoProvaPolicy::class, 'create']);
@@ -142,7 +149,20 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('colegios.viewAny', [ColegioPolicy::class, 'viewAny']);
 
+        Gate::define(
+            'manageHistorico',
+            [HistoricoImportacaoPolicy::class, 'manage']
+        );
         Gate::before(function ($user, $ability, array $arguments) {
+            if (in_array($ability, [
+                'conselhoNotas.viewAny',
+                'conselhoNotas.view',
+                'conselhoNotas.approve',
+                'conselhoNotas.reverse',
+            ], true)) {
+                return $user->hasRole('SuperAdmin') ? false : null;
+            }
+
             if (in_array($ability, [
                 'downloadLogFile',
                 'downloadLogFolder',
