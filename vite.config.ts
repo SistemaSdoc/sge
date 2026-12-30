@@ -35,17 +35,24 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     server: {
-      host: appDomain,
+      host: '0.0.0.0',
       port: 5173,
-      allowedHosts: [appDomain, `.${appDomain}`],
+      strictPort: true,
+      allowedHosts: [
+        appDomain,
+        `.${appDomain}`,
+        'localhost',
+        '.localhost',
+      ],
       cors: {
         origin: new RegExp(
-          `^https?:\\/\\/(?:localhost|${appDomainPattern})(?::\\d+)?$`,
+          `^https?:\\/\\/(?:localhost|(?:[a-z0-9-]+\\.)*localhost|${appDomainPattern})(?::\\d+)?$`,
           'i',
         ),
+        credentials: true,
       },
       hmr: {
-        host: appDomain,
+        host: 'localhost',
         port: 5173,
       },
     },

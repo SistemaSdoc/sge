@@ -15,7 +15,7 @@ class GrupoPapPolicy
     public function viewAny(User $user): bool
     {
         return $user->hasRole('Secretario do Curso')
-            || (! $user->hasRole('Aluno') && $user->can('grupopap.viewAny'));
+            || ! $user->hasRole('Aluno') && $user->can('grupopap.viewAny');
     }
 
     /**
@@ -340,16 +340,6 @@ class GrupoPapPolicy
     }
 
     /**
-     * Determina se o utilizador pode trocar o professor tutor do grupo.
-     */
-    public function alterarTutor(User $user, GrupoPap $grupoPap): bool
-    {
-        return ! $user->hasRole('Secretario do Curso')
-            && $user->can('grupopap.alterarTutor')
-            && $grupoPap->instituicao()?->id === $user->instituicao_id;
-    }
-
-    /**
      * Só o professor tutor do grupo pode solicitar correção como tutor.
      */
     public function solicitarCorrecaoTrabalhoComoTutor(User $user, GrupoPap $grupoPap): bool
@@ -474,10 +464,5 @@ class GrupoPapPolicy
         return $professorId !== null
             && $grupoPap->professor_tutor_id !== null
             && $grupoPap->professor_tutor_id === $professorId;
-    }
-
-    private function isPapDirector(User $user): bool
-    {
-        return $user->hasAnyRole(['Director', 'Subdirector']);
     }
 }

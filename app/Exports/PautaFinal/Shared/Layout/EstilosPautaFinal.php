@@ -69,7 +69,7 @@ final class EstilosPautaFinal
     {
         $cor = match (true) {
             $resultado === 'transita' => self::COR_APTO,
-            in_array($resultado, ['recurso', 'reprovado', 'reprovado_negativas', 'EEF'], true) => self::COR_RECURSO,
+            \in_array($resultado, ['recurso', 'reprovado', 'reprovado_negativas', 'EEF'], true) => self::COR_RECURSO,
             default => '000000',
         };
 

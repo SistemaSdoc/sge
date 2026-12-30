@@ -18,6 +18,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'aprovado_por',
     'aprovado_em',
 ])]
+/**
+ * @property string|null $curso_tutelado_id
+ * @property string|null $titulo
+ * @property string|null $observacao_aprovacao
+ * @property string|null $estado_aprovacao
+ * @property-read CursoTutelado|null $cursoTutelado
+ * @property-read User|null $aprovadoPor
+ */
 class SugestaoTemaPap extends Model
 {
     use HasUuid;
@@ -29,7 +37,7 @@ class SugestaoTemaPap extends Model
         'aprovado_em' => 'datetime',
     ];
 
-    public function cursoTutelado()
+    public function cursoTutelado(): BelongsTo
     {
         return $this->belongsTo(CursoTutelado::class, 'curso_tutelado_id');
     }
@@ -39,7 +47,7 @@ class SugestaoTemaPap extends Model
         return $this->belongsTo(User::class, 'criado_por');
     }
 
-    public function aprovadoPor()
+    public function aprovadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'aprovado_por');
     }

@@ -91,7 +91,7 @@ final class RedimensionadorDisciplinasClasse10
         $folha->insertNewColumnBefore(CoordenadasPlanilha::coluna($resultado), \count($novas) * self::LARGURA_BLOCO);
 
         foreach ($novas as $indice => $disciplina) {
-            $destino = $resultado + ($indice * self::LARGURA_BLOCO);
+            $destino = $resultado + $indice * self::LARGURA_BLOCO;
 
             $this->copiador->copiar($folha, $origem, $fimOrigem, $destino, $ultimaLinha, $mesclagens);
 

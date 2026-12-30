@@ -122,9 +122,6 @@ class CursoTuteladoResourceShow extends JsonResource
             'descricao' => data_get($sugestao, 'descricao'),
             'ativo' => (bool) data_get($sugestao, 'ativo'),
             'estado_aprovacao' => data_get($sugestao, 'estado_aprovacao', 'pendente'),
-            'observacao_aprovacao' => data_get($sugestao, 'observacao_aprovacao'),
-            'aprovado_por' => data_get($sugestao, 'aprovadoPor.nome'),
-            'aprovado_em' => data_get($sugestao, 'aprovado_em'),
         ]);
         if ($searchSugestoes !== '') {
             $sugestoesCollection = $sugestoesCollection
@@ -133,13 +130,16 @@ class CursoTuteladoResourceShow extends JsonResource
                 )
                 ->values();
         }
+        $sugestoesPendentes = $sugestoesCollection
+            ->filter(fn (array $sugestao): bool => $sugestao['estado_aprovacao'] === 'pendente')
+            ->values();
         $paginaSugestoes = min(
             max(1, (int) $request->input('page_sugestoes', 1)),
-            max(1, (int) ceil($sugestoesCollection->count() / $perPage))
+            max(1, (int) ceil($sugestoesPendentes->count() / $perPage))
         );
         $sugestoes = new LengthAwarePaginator(
-            $sugestoesCollection->forPage($paginaSugestoes, $perPage)->values(),
-            $sugestoesCollection->count(),
+            $sugestoesPendentes->forPage($paginaSugestoes, $perPage)->values(),
+            $sugestoesPendentes->count(),
             $perPage,
             $paginaSugestoes,
             ['path' => $request->url(), 'query' => $request->query()]

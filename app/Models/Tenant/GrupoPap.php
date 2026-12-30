@@ -9,6 +9,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 #[Fillable([
     'professor_tutor_id',
@@ -36,6 +37,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'encerrado_em',
 ])]
 
+/**
+ * @property string|null $professor_tutor_id
+ * @property string|null $tema_grupo
+ * @property Carbon|null $encerrado_em
+ * @property TemaPapStatus|null $status_aprovacao
+ */
 class GrupoPap extends Model
 {
     use HasSearch, HasUuid;
@@ -50,23 +57,23 @@ class GrupoPap extends Model
 
     protected $primaryKey = 'id';
 
-    const APROVACAO_RASCUNHO = TemaPapStatus::RASCUNHO->value;
+    public const APROVACAO_RASCUNHO = TemaPapStatus::RASCUNHO->value;
 
-    const APROVACAO_SUBMETIDO = TemaPapStatus::SUBMETIDO->value;
+    public const APROVACAO_SUBMETIDO = TemaPapStatus::SUBMETIDO->value;
 
-    const APROVACAO_PENDENTE = TemaPapStatus::PENDENTE->value;
+    public const APROVACAO_PENDENTE = TemaPapStatus::PENDENTE->value;
 
-    const APROVACAO_APROVADO = TemaPapStatus::APROVADO->value;
+    public const APROVACAO_APROVADO = TemaPapStatus::APROVADO->value;
 
-    const APROVACAO_REPROVADO = TemaPapStatus::REPROVADO->value;
+    public const APROVACAO_REPROVADO = TemaPapStatus::REPROVADO->value;
 
-    const APROVACAO_MELHORIA = TemaPapStatus::MELHORIA_SOLICITADA->value;
+    public const APROVACAO_MELHORIA = TemaPapStatus::MELHORIA_SOLICITADA->value;
 
-    const APROVACAO_MELHORIA_TUTOR = TemaPapStatus::MELHORIA_SOLICITADA_TUTOR->value;
+    public const APROVACAO_MELHORIA_TUTOR = TemaPapStatus::MELHORIA_SOLICITADA_TUTOR->value;
 
-    const APROVACAO_MELHORIA_COORDENACAO = TemaPapStatus::MELHORIA_SOLICITADA_COORDENACAO->value;
+    public const APROVACAO_MELHORIA_COORDENACAO = TemaPapStatus::MELHORIA_SOLICITADA_COORDENACAO->value;
 
-    const APROVACAO_ARQUIVADO = TemaPapStatus::ARQUIVADO->value;
+    public const APROVACAO_ARQUIVADO = TemaPapStatus::ARQUIVADO->value;
 
     protected function casts(): array
     {
@@ -121,7 +128,7 @@ class GrupoPap extends Model
         return $this->belongsToMany(Aluno::class, 'elementos_grupo_pap', 'grupo_pap_id', 'aluno_id');
     }
 
-    public function instituicao()
+    public function instituicao(): ?Instituicao
     {
         return $this->turma
             ?->cursoClasseTurno
@@ -183,18 +190,9 @@ class GrupoPap extends Model
         ]);
     }
 
-    /*public function podeSerAprovado(): bool
-    {
-        // Pode aprovar se ainda não foi finalizado (aprovado ou reprovado)
-        return in_array($this->status_aprovacao, [
-            TemaPapStatus::PENDENTE,
-            TemaPapStatus::MELHORIA_SOLICITADA,
-        ], true);
-    }*/
-
     public function podeSerReenviado(): bool
     {
-        return in_array($this->status_aprovacao, [
+        return \in_array($this->status_aprovacao, [
             TemaPapStatus::REPROVADO,
             TemaPapStatus::MELHORIA_SOLICITADA,
             TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
@@ -204,7 +202,7 @@ class GrupoPap extends Model
 
     public function podeSerEditado(): bool
     {
-        return in_array($this->status_aprovacao, [
+        return \in_array($this->status_aprovacao, [
             TemaPapStatus::REPROVADO,
             TemaPapStatus::MELHORIA_SOLICITADA,
             TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
@@ -214,7 +212,7 @@ class GrupoPap extends Model
 
     public function podeDefinirTema(): bool
     {
-        return in_array($this->status_aprovacao, [
+        return \in_array($this->status_aprovacao, [
             TemaPapStatus::RASCUNHO,
             TemaPapStatus::MELHORIA_SOLICITADA,
             TemaPapStatus::MELHORIA_SOLICITADA_TUTOR,
@@ -226,7 +224,7 @@ class GrupoPap extends Model
     {
         return ! $this->tutelaEncerrada()
             && $this->status_aprovacao === TemaPapStatus::RASCUNHO
-            && ! is_null($this->tema_grupo);
+            && ! \is_null($this->tema_grupo);
     }
 
     public function podeSerAprovadoPeloTutor(): bool

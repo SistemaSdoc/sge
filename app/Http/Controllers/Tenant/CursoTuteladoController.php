@@ -216,6 +216,34 @@ class CursoTuteladoController extends Controller
     }
 
     /**
+     * Apresenta o histórico de sugestões decididas de um curso tutelado.
+     */
+    public function historicoSugestoesTemas(
+        Request $request,
+        Instituicao $instituicao,
+        CursoTutelado $cursoTutelado
+    ) {
+        Gate::authorize('view', $cursoTutelado);
+
+        $cursoTutelado->loadMissing('instituicaoCurso.curso:id,nome');
+
+        return Inertia::render('tenant/cursos-tutelados/sugestoes-temas/historico', [
+            'instituicao' => [
+                'id' => $instituicao->id,
+                'nome' => $instituicao->nome,
+            ],
+            'cursoTutelado' => [
+                'id' => $cursoTutelado->id,
+                'nome' => $cursoTutelado->instituicaoCurso?->curso?->nome,
+            ],
+            'sugestoes' => $cursoTutelado
+                ->resolverHistoricoSugestoesTemas($request->string('search')->toString())
+                ->toArray(),
+            'filters' => $request->only('search'),
+        ]);
+    }
+
+    /**
      * Apresenta o formulário de edição de um curso tutelado.
      */
     public function edit(

@@ -8,6 +8,7 @@ use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 #[Fillable([
@@ -115,9 +116,95 @@ class CursoTutelado extends Model
                 ->first();
 
             return $tutor
-                ? $tutor->sugestoesTemas()->get(['id', 'titulo', 'descricao', 'ativo'])
+                ? $tutor->sugestoesTemas()
+                    ->where('estado_aprovacao', 'pendente')
+                    ->get([
+                        'id',
+                        'curso_tutelado_id',
+                        'titulo',
+                        'descricao',
+                        'ativo',
+                        'estado_aprovacao',
+                    ])
                 : collect();
         });
+    }
+
+    public function resolverHistoricoSugestoesTemas(string $search = ''): LengthAwarePaginator
+    {
+        if ($this->tipo_tutela !== 'externa' || ! $this->curso_tutelado_shared_id) {
+            return $this->paginarHistoricoSugestoesTemas($this, $search);
+        }
+
+        $shared = $this->relationLoaded('cursoTuteladoShared')
+            ? $this->cursoTuteladoShared
+            : $this->cursoTuteladoShared()->first();
+
+        if (! $shared?->tenant_tutor_id || ! $shared?->curso_id) {
+            return $this->paginatorHistoricoVazio();
+        }
+
+        $tenantTutor = Tenant::find($shared->tenant_tutor_id);
+
+        if (! $tenantTutor) {
+            return $this->paginatorHistoricoVazio();
+        }
+
+        return $tenantTutor->run(function () use ($shared, $search): LengthAwarePaginator {
+            $cursoTuteladoTutor = CursoTutelado::query()
+                ->where('tipo_tutela', 'propria')
+                ->whereHas(
+                    'instituicaoCurso',
+                    fn ($query) => $query->where('curso_id', $shared->curso_id)
+                )
+                ->first();
+
+            return $cursoTuteladoTutor
+                ? $this->paginarHistoricoSugestoesTemas($cursoTuteladoTutor, $search)
+                : $this->paginatorHistoricoVazio();
+        });
+    }
+
+    private function paginarHistoricoSugestoesTemas(
+        CursoTutelado $cursoTutelado,
+        string $search
+    ): LengthAwarePaginator {
+        $search = trim($search);
+        $searchEstado = str_replace([' ', '-'], '_', mb_strtolower($search));
+
+        return $cursoTutelado->sugestoesTemas()
+            ->select(['id', 'titulo', 'estado_aprovacao', 'aprovado_por', 'aprovado_em'])
+            ->whereIn('estado_aprovacao', ['aprovada', 'rejeitada', 'melhoria_solicitada'])
+            ->when($search !== '', function ($query) use ($search, $searchEstado): void {
+                $query->where(function ($query) use ($search, $searchEstado): void {
+                    $query->where('titulo', 'like', "%{$search}%")
+                        ->orWhere('estado_aprovacao', 'like', "%{$searchEstado}%")
+                        ->orWhereHas('aprovadoPor', fn ($actor) => $actor->where('nome', 'like', "%{$search}%"));
+                });
+            })
+            ->with('aprovadoPor:id,nome')
+            ->orderByDesc('aprovado_em')
+            ->orderByDesc('id')
+            ->paginate(5)
+            ->withQueryString()
+            ->through(fn (SugestaoTemaPap $sugestao): array => [
+                'id' => $sugestao->id,
+                'titulo' => $sugestao->titulo,
+                'estado_aprovacao' => $sugestao->estado_aprovacao,
+                'aprovado_em' => $sugestao->aprovado_em?->toISOString(),
+                'aprovado_por' => $sugestao->aprovadoPor?->nome,
+            ]);
+    }
+
+    private function paginatorHistoricoVazio(): LengthAwarePaginator
+    {
+        return new LengthAwarePaginator(
+            [],
+            0,
+            5,
+            1,
+            ['path' => request()->url(), 'query' => request()->query()]
+        );
     }
 
     /**

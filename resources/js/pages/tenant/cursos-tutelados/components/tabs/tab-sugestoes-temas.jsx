@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { BookOpenText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,26 +31,24 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useDialog } from '@/hooks/use-dialog';
 import { TableSearch } from '@/components/table-search';
 import { useTableSearch } from '@/hooks/use-table-search';
 import TablePagination from '@/components/table-pagination';
 import {
-  destroySugestaoTema,
   storeSugestaoTema,
   updateSugestaoTema,
   aprovarSugestaoTema,
   rejeitarSugestaoTema,
   solicitarMelhoriaSugestaoTema,
-  resubmeterSugestaoTema,
+  historicoSugestoesTemas,
 } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoController';
 import { SugestaoTemaDetailsDialog } from './sugestao-tema-details-dialog';
 
-const ESTADO_CONFIG = {
+export const ESTADO_CONFIG = {
   pendente: { label: 'Pendente', variant: 'secondary' },
   aprovada: { label: 'Aprovada', variant: 'default' },
   rejeitada: { label: 'Rejeitada', variant: 'destructive' },
-  melhoria_solicitada: { label: 'Melhoria solicitada', variant: 'warning' },
+  melhoria_solicitada: { label: 'Melhoria solicitada', variant: 'outline' },
 };
 
 const MODAL_CONFIG = {
@@ -95,7 +93,6 @@ export function TabSugestoesTemas({
   const [processando, setProcessando] = useState(false);
 
   const [sugestaoEmVisualizacao, setSugestaoEmVisualizacao] = useState(null);
-  const { deleteConfirm } = useDialog();
   const { data, setData, post, put, processing, errors, reset, clearErrors } =
     useForm({ titulo: '', descricao: '' });
 
@@ -147,31 +144,11 @@ export function TabSugestoesTemas({
     post(storeSugestaoTema(base).url, options);
   };
 
-  const removerSugestao = (sugestao) => {
-    deleteConfirm({
-      title: 'Remover sugestão?',
-      description: `A sugestão "${sugestao.titulo}" deixará de estar disponível para este curso.`,
-      confirmLabel: 'Remover',
-      confirmFn: () =>
-        router.delete(destroySugestaoTema(paramsSugestao(sugestao)).url, {
-          preserveScroll: true,
-        }),
-    });
-  };
-
   // ── Acções de aprovação ──────────────────────────────────────────────────
 
   const aprovar = (sugestao) => {
     router.post(
       aprovarSugestaoTema(paramsSugestao(sugestao)).url,
-      {},
-      { preserveScroll: true },
-    );
-  };
-
-  const resubmeter = (sugestao) => {
-    router.post(
-      resubmeterSugestaoTema(paramsSugestao(sugestao)).url,
       {},
       { preserveScroll: true },
     );
@@ -221,20 +198,25 @@ export function TabSugestoesTemas({
       <Card className="gap-0">
         <CardHeader className="border-b">
           <CardTitle>
-            Sugestões de temas ({pagination.total ?? sugestoes.length})
+            Sugestões pendentes ({pagination.total ?? sugestoes.length})
           </CardTitle>
           <CardDescription>
             {tutelaExterna
               ? 'Temas de referência definidos pela instituição tutora para orientar a escolha dos temas da PAP neste curso.'
               : 'Registe temas de referência para orientar a escolha dos temas da PAP neste curso.'}
           </CardDescription>
-          {canManage && (
-            <CardAction>
+          <CardAction className="flex gap-2">
+            <Button variant="outline" asChild>
+              <Link href={historicoSugestoesTemas(params).url}>
+                Ver histórico
+              </Link>
+            </Button>
+            {canManage && (
               <Button onClick={abrirFormularioCriacao}>
                 Adicionar sugestão
               </Button>
-            </CardAction>
-          )}
+            )}
+          </CardAction>
         </CardHeader>
 
         <CardContent className="p-0!">
@@ -242,11 +224,11 @@ export function TabSugestoesTemas({
             <EmptyState
               variant="table"
               icon={BookOpenText}
-              title="Nenhuma sugestão cadastrada"
+              title="Nenhuma sugestão pendente"
               description={
                 tutelaExterna
-                  ? 'A instituição tutora ainda não registou sugestões de temas.'
-                  : 'Adicione temas de referência para este curso.'
+                  ? 'Não existem sugestões pendentes para este curso.'
+                  : 'As novas sugestões de temas aparecerão aqui.'
               }
               action={
                 canManage && {
@@ -316,43 +298,16 @@ export function TabSugestoesTemas({
                                   {/* Acções de quem gere */}
                                   {canManage && (
                                     <>
-                                      {sugestao.estado_aprovacao ===
-                                        'melhoria_solicitada' && (
-                                        <Button
-                                          variant="outline"
-                                          size="xs"
-                                          className="text-[10px]"
-                                          onClick={() => resubmeter(sugestao)}
-                                        >
-                                          Resubmeter
-                                        </Button>
-                                      )}
-                                      {sugestao.estado_aprovacao !==
-                                        'aprovada' && (
-                                        <Button
-                                          variant="outline"
-                                          size="xs"
-                                          className="text-[10px]"
-                                          onClick={() =>
-                                            abrirFormularioEdicao(sugestao)
-                                          }
-                                        >
-                                          Editar
-                                        </Button>
-                                      )}
-                                      {sugestao.estado_aprovacao !==
-                                        'pendente' && (
-                                        <Button
-                                          variant="destructive"
-                                          size="xs"
-                                          className="text-[10px]"
-                                          onClick={() =>
-                                            removerSugestao(sugestao)
-                                          }
-                                        >
-                                          Remover
-                                        </Button>
-                                      )}
+                                      <Button
+                                        variant="outline"
+                                        size="xs"
+                                        className="text-[10px]"
+                                        onClick={() =>
+                                          abrirFormularioEdicao(sugestao)
+                                        }
+                                      >
+                                        Editar
+                                      </Button>
                                     </>
                                   )}
 

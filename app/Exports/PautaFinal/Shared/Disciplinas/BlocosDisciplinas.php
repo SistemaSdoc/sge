@@ -147,7 +147,7 @@ final class BlocosDisciplinas
             'NDEDIREITO' => ['NOCOESDEDIREITO'],
         ];
 
-        return in_array($direita, $aliases[$esquerda] ?? [], true)
-            || in_array($esquerda, $aliases[$direita] ?? [], true);
+        return \in_array($direita, $aliases[$esquerda] ?? [], true)
+            || \in_array($esquerda, $aliases[$direita] ?? [], true);
     }
 }

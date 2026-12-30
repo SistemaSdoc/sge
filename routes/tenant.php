@@ -937,6 +937,11 @@ Route::middleware([
 
             Route::get('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}', [CursoTuteladoController::class, 'show'])
                 ->name('instituicoes.cursos-tutelados.show');
+
+            Route::get(
+                'instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/sugestoes-temas/historico',
+                [CursoTuteladoController::class, 'historicoSugestoesTemas']
+            )->name('instituicoes.cursos-tutelados.sugestoes-temas.historico');
         });
 
     Route::middleware([

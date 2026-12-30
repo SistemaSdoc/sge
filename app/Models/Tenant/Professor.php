@@ -16,6 +16,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'nivel_academico',
 ])]
 
+/**
+ * @property string $id
+ */
 class Professor extends Model implements HasUserCleanup
 {
     use HasSearch, HasUuid, SoftDeletes;

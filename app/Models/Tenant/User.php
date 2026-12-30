@@ -42,7 +42,12 @@ use Spatie\Permission\Traits\HasRoles;
     'remember_token',
 ])]
 
-/** @use HasFactory<UserFactory> */
+/**
+ * @property string $id
+ * @property string|null $instituicao_id
+ *
+ * @use HasFactory<UserFactory>
+ */
 class User extends Authenticatable implements PasskeyUser
 {
     use HasFactory, HasRoles, HasSearch, HasUuid, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;

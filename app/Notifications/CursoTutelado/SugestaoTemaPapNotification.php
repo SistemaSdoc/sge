@@ -3,6 +3,7 @@
 namespace App\Notifications\CursoTutelado;
 
 use App\Models\Tenant\SugestaoTemaPap;
+use App\Models\Tenant\User;
 use App\Notifications\Concerns\ReliableNotification;
 use App\Notifications\Concerns\TenantNotificationUrl;
 use Illuminate\Bus\Queueable;
@@ -67,7 +68,7 @@ class SugestaoTemaPapNotification extends Notification implements ShouldQueue, S
             'mensagem' => $conteudo['mensagem'],
             'curso_tutelado_id' => $this->sugestao->curso_tutelado_id,
             'sugestao_tema_id' => $this->sugestao->getKey(),
-            'aprovado_por' => in_array($this->evento, [self::APROVADA, self::REJEITADA, self::MELHORIA_SOLICITADA], true)
+            'aprovado_por' => \in_array($this->evento, [self::APROVADA, self::REJEITADA, self::MELHORIA_SOLICITADA], true)
                 ? $this->nomeAprovador()
                 : null,
             'observacao' => $this->sugestao->observacao_aprovacao,
@@ -112,7 +113,7 @@ class SugestaoTemaPapNotification extends Notification implements ShouldQueue, S
     private function nomeAprovador(): string
     {
         if ($this->sugestao->relationLoaded('aprovadoPor')) {
-            return $this->sugestao->getRelation('aprovadoPor')?->nome ?? 'a coordenação';
+            return $this->nomeAprovadorCarregado();
         }
 
         if (! $this->sugestao->getAttribute('aprovado_por')) {
@@ -125,7 +126,15 @@ class SugestaoTemaPapNotification extends Notification implements ShouldQueue, S
             return 'a coordenação';
         }
 
-        return $this->sugestao->aprovadoPor?->nome ?? 'a coordenação';
+        return $this->nomeAprovadorCarregado();
+    }
+
+    private function nomeAprovadorCarregado(): string
+    {
+        /** @var User|null $aprovador */
+        $aprovador = $this->sugestao->getRelation('aprovadoPor');
+
+        return (string) ($aprovador?->getAttribute('nome') ?? 'a coordenação');
     }
 
     private function nomeCurso(): string
