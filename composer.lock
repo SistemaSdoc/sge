@@ -5,6 +5,7 @@
         "This file is @generated automatically"
     ],
     "content-hash": "40e559b855f5abdec8f9fb151dce1f43",
+    "content-hash": "5d8eae7b04153962c884a4323d032c4a",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -1401,6 +1402,7 @@
                 }
             ],
             "time": "2026-02-05T07:01:58+00:00"
+<<<<<<< HEAD
         },
         {
             "name": "evenement/evenement",
@@ -1448,6 +1450,8 @@
                 "source": "https://github.com/igorw/evenement/tree/v3.0.2"
             },
             "time": "2023-08-08T05:53:35+00:00"
+=======
+>>>>>>> origin/pre-deploy
         },
         {
             "name": "facade/ignition-contracts",

@@ -200,39 +200,57 @@ class GrupoPapPolicy
      * Determina se o utilizador pode atualizar a nota do grupo PAP.
      *
      * Requer permission e que o grupo pertença à sua instituição.
+     * Apenas o Tutor ou a Coordenação do Curso podem aprovar.
      */
     public function aprovar(User $user, GrupoPap $grupoPap): bool
     {
-        return ! $user->hasRole('Secretario do Curso')
-            && $user->can('grupopap.aprovar')
-            && $grupoPap->podeSerAprovado()
-            && $grupoPap->instituicaoTutora()?->id === $user->instituicao_id; // ← adicionar
+        if ($user->hasRole('Secretario do Curso')
+            || ! $user->can('grupopap.aprovar')
+            || ! $grupoPap->podeSerAprovado()
+            || $grupoPap->instituicaoTutora()?->id !== $user->instituicao_id) {
+            return false;
+        }
+
+        return $this->isAssignedTutor($user, $grupoPap)
+            || $this->isCoordenadorDoCursoDoGrupo($user, $grupoPap);
     }
 
     /**
      * Determina se o utilizador pode reprovar o grupo PAP.
      *
      * Requer permission e que o grupo pertença à sua instituição.
+     * Apenas o Tutor ou a Coordenação do Curso podem reprovar.
      */
     public function reprovar(User $user, GrupoPap $grupoPap): bool
     {
-        return ! $user->hasRole('Secretario do Curso')
-            && $user->can('grupopap.reprovar')
-            && $grupoPap->podeSerAprovado()
-            && $grupoPap->instituicaoTutora()?->id === $user->instituicao_id; // ← adicionar
+        if ($user->hasRole('Secretario do Curso')
+            || ! $user->can('grupopap.reprovar')
+            || ! $grupoPap->podeSerAprovado()
+            || $grupoPap->instituicaoTutora()?->id !== $user->instituicao_id) {
+            return false;
+        }
+
+        return $this->isAssignedTutor($user, $grupoPap)
+            || $this->isCoordenadorDoCursoDoGrupo($user, $grupoPap);
     }
 
     /**
      * Determina se o utilizador pode solicitar melhoria para o grupo PAP.
      *
      * Requer permission e que o grupo pertença à sua instituição.
+     * Apenas o Tutor ou a Coordenação do Curso podem solicitar melhoria.
      */
     public function solicitarMelhoria(User $user, GrupoPap $grupoPap): bool
     {
-        return ! $user->hasRole('Secretario do Curso')
-            && $user->can('grupopap.solicitarMelhoria')
-            && $grupoPap->podeSerAprovado()
-            && $grupoPap->instituicaoTutora()?->id === $user->instituicao_id; // ← adicionar
+        if ($user->hasRole('Secretario do Curso')
+            || ! $user->can('grupopap.solicitarMelhoria')
+            || ! $grupoPap->podeSerAprovado()
+            || $grupoPap->instituicaoTutora()?->id !== $user->instituicao_id) {
+            return false;
+        }
+
+        return $this->isAssignedTutor($user, $grupoPap)
+            || $this->isCoordenadorDoCursoDoGrupo($user, $grupoPap);
     }
 
     /**
@@ -356,6 +374,7 @@ class GrupoPapPolicy
 
     /**
      * Coordenação da instituição tutora aprova definitivamente.
+     * Apenas o Tutor ou a Coordenação do Curso podem aprovar.
      */
     public function aprovarTrabalhoComoCoordenacao(User $user, GrupoPap $grupoPap): bool
     {
@@ -367,11 +386,16 @@ class GrupoPapPolicy
 
         return $trabalho?->podeSerAnalisadoPelaCoordenacao()
             && $user->can('grupopap.aprovar')
-            && $grupoPap->instituicaoTutora()?->id === $user->instituicao_id;
+            && $grupoPap->instituicaoTutora()?->id === $user->instituicao_id
+            && (
+                $this->isAssignedTutor($user, $grupoPap)
+                || $this->isCoordenadorDoCursoDoGrupo($user, $grupoPap)
+            );
     }
 
     /**
      * Coordenação da instituição tutora solicita correção.
+     * Apenas o Tutor ou a Coordenação do Curso podem solicitar correção.
      */
     public function solicitarCorrecaoTrabalhoComoCoordenacao(User $user, GrupoPap $grupoPap): bool
     {
@@ -383,7 +407,11 @@ class GrupoPapPolicy
 
         return $trabalho?->podeSerAnalisadoPelaCoordenacao()
             && $user->can('grupopap.aprovar')
-            && $grupoPap->instituicaoTutora()?->id === $user->instituicao_id;
+            && $grupoPap->instituicaoTutora()?->id === $user->instituicao_id
+            && (
+                $this->isAssignedTutor($user, $grupoPap)
+                || $this->isCoordenadorDoCursoDoGrupo($user, $grupoPap)
+            );
     }
 
     /**
@@ -464,5 +492,34 @@ class GrupoPapPolicy
         return $professorId !== null
             && $grupoPap->professor_tutor_id !== null
             && $grupoPap->professor_tutor_id === $professorId;
+    }
+
+    /**
+     * Verifica se o utilizador é coordenador do curso tutelado associado ao grupo PAP.
+     */
+    private function isCoordenadorDoCursoDoGrupo(User $user, GrupoPap $grupoPap): bool
+    {
+        $professorId = $user->professor?->id;
+
+        if ($professorId === null) {
+            return false;
+        }
+
+        $cursoTuteladoId = $grupoPap->turma?->cursoClasseTurno?->cursoClasse?->curso_tutelado_id;
+
+        if ($cursoTuteladoId === null) {
+            return false;
+        }
+
+        return CursoTuteladoProfessor::query()
+            ->where('professor_id', $professorId)
+            ->where('curso_tutelado_id', $cursoTuteladoId)
+            ->where('coordenador', true)
+            ->exists();
+    }
+
+    private function isPapDirector(User $user): bool
+    {
+        return $user->hasAnyRole(['Director', 'Subdirector']);
     }
 }
