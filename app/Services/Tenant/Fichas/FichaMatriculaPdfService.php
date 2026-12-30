@@ -27,24 +27,33 @@ class FichaMatriculaPdfService
         ]);
 
         $html = view('fichas.ficha-matricula', $this->montarDados($aluno))->render();
+        $homeDir = sys_get_temp_dir().'/browsershot-home-ficha';
+        $userDataDir = sys_get_temp_dir().'/browsershot-chrome-ficha';
+
+        foreach ([$homeDir, $userDataDir] as $dir) {
+            if (! is_dir($dir) && ! mkdir($dir, 0777, true) && ! is_dir($dir)) {
+                throw new \RuntimeException("Não foi possível criar o directório temporário: {$dir}");
+            }
+        }
+
+        putenv('HOME='.$homeDir);
 
         $conteudo = Browsershot::html($html)
             ->setChromePath(BrowsershotHelper::getChromePath())
             ->setNodeBinary(BrowsershotHelper::getNodeBinary())
             ->setNpmBinary(BrowsershotHelper::getNpmBinary())
-            ->addChromiumArguments([
+            ->userDataDir($userDataDir)
+            ->timeout(60000)
+            ->format('A4')
+            ->portrait()
+            ->setOption('args', [
                 '--no-sandbox',
                 '--disable-setuid-sandbox',
                 '--disable-dev-shm-usage',
                 '--disable-gpu',
-                '--headless=new',
+                '--disable-crash-reporter',
                 '--no-zygote',
-                '--single-process',
             ])
-            ->timeout(60000)
-            ->format('A4')
-            ->portrait()
-            ->noSandbox()
             ->waitUntilNetworkIdle()
             ->margins(0, 0, 0, 0)
             ->pdf();
