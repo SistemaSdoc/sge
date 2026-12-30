@@ -1,23 +1,34 @@
+
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+
 import {
   Card,
-  CardAction,
   CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+
 import { Button } from '@/components/ui/button';
-import { ArrowUpLeft, ArrowUpRight, MoreHorizontalIcon } from 'lucide-react';
+
+import {
+  ArrowUpLeft,
+  ArrowUpRight,
+  MoreHorizontalIcon,
+  FileSpreadsheet,
+} from 'lucide-react';
+
 import { Link, router } from '@inertiajs/react';
+
 import { show as showClasse } from '@/actions/App/Http/Controllers/Tenant/CursoClasseController';
 import { show as showCurso } from '@/actions/App/Http/Controllers/Tenant/CursoTuteladoController';
 import { edit as editTurma } from '@/actions/App/Http/Controllers/Tenant/ClasseTurnoTurmaController';
 import { index } from '@/actions/App/Http/Controllers/Tenant/ConfirmacaoMatriculaController';
+
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -38,12 +49,13 @@ export function Header({
   anoLectivoId,
   params,
   deleteFn,
+  onImportarHistorico,
 }) {
   return (
     <Card className="gap-0! overflow-visible pb-0">
       <CardHeader className="border-b">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          {/* Breadcrumb e Descrição */}
+          {/* Breadcrumb e descrição */}
           <div className="min-w-0 space-y-1">
             <CardTitle className="flex items-center gap-1">
               <Breadcrumb>
@@ -140,114 +152,128 @@ export function Header({
             </CardDescription>
           </div>
 
-          {/* Botões - Responsivos */}
-          {(can.curso?.view ||
-            turma.can?.edit ||
-            can.confirmarMatricula.viewAny) && (
-            <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-              {/* Botão de voltar */}
-              {can.classe?.view && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full justify-center hover:cursor-pointer sm:w-auto"
-                  onClick={() =>
-                    router.visit(
-                      showClasse({
-                        instituicao: params.instituicao.id,
-                        cursoTutelado: params.cursoTutelado.id,
-                        cursoClasse: params.cursoClasse.id,
-                      }).url,
-                    )
-                  }
-                >
-                  <ArrowUpLeft className="shrink-0" /> Voltar a classe
-                </Button>
-              )}
-
-              {/* Botão de edição de turma */}
-              {turma.can?.edit && (
-                <Button
-                  size="sm"
-                  className="w-full justify-center hover:cursor-pointer sm:w-auto"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    router.visit(
-                      editTurma({
-                        instituicao: params.instituicao.id,
-                        cursoTutelado: params.cursoTutelado.id,
-                        cursoClasse: params.cursoClasse.id,
-                        cursoClasseTurno: params.cursoClasseTurno.id,
-                        turma: params.turma,
-                      }).url + '?origem=classe',
-                    );
-                  }}
-                >
-                  Editar Turma
-                </Button>
-              )}
-
-              {/* Botão Confirmar Matrículas - Normal em mobile, hidden em sm+ */}
-              {can.confirmarMatricula.viewAny && (
+          {/* Botões de acção */}
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+            {/* Importação de pauta histórica */}
+            {typeof onImportarHistorico === 'function' && (
+              <Link
+                href={`/dashboard/historico/importar/novo?turma_id=${encodeURIComponent(turma.id)}&ano_lectivo_id=${encodeURIComponent(anoLectivoId)}`}
+              >
                 <Button
                   size="sm"
                   variant="outline"
-                  className="w-full justify-center hover:cursor-pointer sm:hidden"
-                  onClick={() =>
-                    router.visit(
-                      index({
-                        instituicao: params.instituicao.id,
-                        cursoTutelado: params.cursoTutelado.id,
-                        cursoClasse: params.cursoClasse.id,
-                        cursoClasseTurno: params.cursoClasseTurno.id,
-                        turma: params.turma,
-                      }).url,
-                    )
-                  }
+                  className="w-full justify-center hover:cursor-pointer sm:w-auto"
                 >
-                  Confirmar Matrículas
-                  <ArrowUpRight className="shrink-0" />
+                  <FileSpreadsheet className="mr-2 size-4" />
+                  Importar pauta histórica
                 </Button>
-              )}
+              </Link>
+            )}
 
-              {/* Dropdown Menu - Hidden em mobile, visible em sm+ */}
-              {can.confirmarMatricula.viewAny && (
-                <div className="hidden sm:block">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        className="hover:cursor-pointer"
-                      >
-                        <MoreHorizontalIcon />
-                      </Button>
-                    </DropdownMenuTrigger>
+            {/* Voltar à classe */}
+            {can.classe?.view && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full justify-center hover:cursor-pointer sm:w-auto"
+                onClick={() =>
+                  router.visit(
+                    showClasse({
+                      instituicao: params.instituicao.id,
+                      cursoTutelado: params.cursoTutelado.id,
+                      cursoClasse: params.cursoClasse.id,
+                    }).url,
+                  )
+                }
+              >
+                <ArrowUpLeft className="shrink-0" />
+                Voltar à classe
+              </Button>
+            )}
 
-                    <DropdownMenuContent align="end" className="w-auto">
-                      <DropdownMenuItem
-                        className="hover:cursor-pointer"
-                        onClick={() =>
-                          router.visit(
-                            index({
-                              instituicao: params.instituicao.id,
-                              cursoTutelado: params.cursoTutelado.id,
-                              cursoClasse: params.cursoClasse.id,
-                              cursoClasseTurno: params.cursoClasseTurno.id,
-                              turma: params.turma,
-                            }).url,
-                          )
-                        }
-                      >
-                        Confirmar Matrículas
-                        <ArrowUpRight />
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              )}
-            </div>
-          )}
+            {/* Editar turma */}
+            {turma.can?.edit && (
+              <Button
+                size="sm"
+                className="w-full justify-center hover:cursor-pointer sm:w-auto"
+                onClick={(e) => {
+                  e.stopPropagation();
+
+                  router.visit(
+                    editTurma({
+                      instituicao: params.instituicao.id,
+                      cursoTutelado: params.cursoTutelado.id,
+                      cursoClasse: params.cursoClasse.id,
+                      cursoClasseTurno: params.cursoClasseTurno.id,
+                      turma: params.turma,
+                    }).url + '?origem=classe',
+                  );
+                }}
+              >
+                Editar Turma
+              </Button>
+            )}
+
+            {/* Confirmar matrículas - mobile */}
+            {can.confirmarMatricula.viewAny && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full justify-center hover:cursor-pointer sm:hidden"
+                onClick={() =>
+                  router.visit(
+                    index({
+                      instituicao: params.instituicao.id,
+                      cursoTutelado: params.cursoTutelado.id,
+                      cursoClasse: params.cursoClasse.id,
+                      cursoClasseTurno: params.cursoClasseTurno.id,
+                      turma: params.turma,
+                    }).url,
+                  )
+                }
+              >
+                Confirmar Matrículas
+                <ArrowUpRight className="shrink-0" />
+              </Button>
+            )}
+
+            {/* Menu de acções - desktop */}
+            {can.confirmarMatricula.viewAny && (
+              <div className="hidden sm:block">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      className="hover:cursor-pointer"
+                    >
+                      <MoreHorizontalIcon />
+                    </Button>
+                  </DropdownMenuTrigger>
+
+                  <DropdownMenuContent align="end" className="w-auto">
+                    <DropdownMenuItem
+                      className="hover:cursor-pointer"
+                      onClick={() =>
+                        router.visit(
+                          index({
+                            instituicao: params.instituicao.id,
+                            cursoTutelado: params.cursoTutelado.id,
+                            cursoClasse: params.cursoClasse.id,
+                            cursoClasseTurno: params.cursoClasseTurno.id,
+                            turma: params.turma,
+                          }).url,
+                        )
+                      }
+                    >
+                      Confirmar Matrículas
+                      <ArrowUpRight />
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
+          </div>
         </div>
       </CardHeader>
 
@@ -262,7 +288,9 @@ export function Header({
               0}
           </p>
 
-          <p className="text-xs text-muted-foreground">Alunos nesta turma</p>
+          <p className="text-xs text-muted-foreground">
+            Alunos nesta turma
+          </p>
         </div>
 
         <div className="px-4 py-4">

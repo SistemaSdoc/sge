@@ -1,10 +1,9 @@
 import { router, usePage } from '@inertiajs/react';
-import { PautaTable } from './components/pauta-table';
 import { usePagination } from '@/hooks/use-pagination';
-import { ResumoCards } from './components/resumo-cards';
-import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
-import { setMobileHeader } from '@/utils/mobile-header';
 import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/pautas';
+import { setMobileHeader } from '@/utils/mobile-header';
+import { PautaTable } from './components/pauta-table';
+import { ResumoCards } from './components/resumo-cards';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useState } from 'react';
@@ -14,20 +13,32 @@ export default function Show({ cursoTutelado, turma_id, pauta, periodo, filtro, 
   const { handlePageChange } = usePagination('pautas');
   const [aSubmeter, setASubmeter] = useState(false);
 
-  const handlePeriodoChange = (novoPeriodo) => {
-    router.visit(url, {
-      data: { periodo: novoPeriodo },
+  const navegarComParametros = (alteracoes) => {
+    const [pathname, query = ''] = url.split('?');
+    const params = new URLSearchParams(query);
+
+    Object.entries(alteracoes).forEach(([chave, valor]) => {
+      if (valor === null || valor === undefined || valor === '') {
+        params.delete(chave);
+      } else {
+        params.set(chave, String(valor));
+      }
+    });
+
+    params.delete('page_pautas');
+
+    router.visit(`${pathname}?${params.toString()}`, {
       preserveState: false,
       preserveScroll: false,
     });
   };
 
+  const handlePeriodoChange = (novoPeriodo) => {
+    navegarComParametros({ periodo: novoPeriodo, filtro: null });
+  };
+
   const handleFiltro = (novoFiltro) => {
-    router.visit(window.location.pathname, {
-      data: { periodo, filtro: novoFiltro },
-      preserveState: false,
-      preserveScroll: false,
-    });
+    navegarComParametros({ periodo, filtro: novoFiltro });
   };
 
   const handleSubmeterDirector = () => {

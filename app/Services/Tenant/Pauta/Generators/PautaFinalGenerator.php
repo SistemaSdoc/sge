@@ -8,6 +8,7 @@ use App\Models\Tenant\TurmaAluno;
 use App\Services\Tenant\Pauta\Concerns\CarregaDisciplinas;
 use App\Services\Tenant\Pauta\Concerns\ResolveSituacaoNota;
 use App\Services\Tenant\Pauta\Concerns\VerificaClasseSeguinte;
+use App\Services\Tenant\ConselhoNotaResolverService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
@@ -15,12 +16,17 @@ class PautaFinalGenerator
 {
     use CarregaDisciplinas, ResolveSituacaoNota, VerificaClasseSeguinte;
 
+    public function __construct(
+        private readonly ConselhoNotaResolverService $conselhoNotaResolver,
+    ) {}
+
     public function gerar(Turma $turma, int $perPage = 20, ?string $filtro = null): array
     {
         $disciplinas = $this->carregarDisciplinas($turma);
 
         $query = TurmaAluno::with([
             'aluno.inscricao.candidato:id,nome',
+            'turma.cursoClasseTurno.cursoClasse.classe',
             'notas' => fn ($q) => $q->whereIn('periodo', [1, 2, 3]),
         ])
             ->select('turma_aluno.*')
@@ -35,7 +41,11 @@ class PautaFinalGenerator
 
         $alunosCalculados = $query->get()
             ->values()
-            ->map(fn ($ta, int $index) => $this->montarAluno($ta, $index + 1, $disciplinas));
+            ->map(fn ($ta, int $index) => $this->montarAluno(
+                $this->conselhoNotaResolver->resolver($ta),
+                $index + 1,
+                $disciplinas,
+            ));
         $alunosFiltrados = $filtro
             ? $alunosCalculados->where('resultado', $filtro)->values()
             : $alunosCalculados;
@@ -66,11 +76,15 @@ class PautaFinalGenerator
         ];
     }
 
-    private function montarAluno($ta, int $numero, Collection $disciplinas): array
-    {
+    private function montarAluno(
+        $ta,
+        int $numero,
+        Collection $disciplinas,
+        ?Collection $disciplinasClasseSeguinte = null,
+    ): array {
         $notasPorTdp = $ta->notas->groupBy('turma_disciplina_professor_id');
 
-        $disciplinasClasseSeguinte = $this->disciplinasNaClasseSeguinte($ta);
+        $disciplinasClasseSeguinte ??= $this->disciplinasNaClasseSeguinte($ta);
 
         $notas = $disciplinas->mapWithKeys(
             function ($disc) use ($notasPorTdp, $disciplinasClasseSeguinte) {

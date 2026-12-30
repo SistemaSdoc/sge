@@ -8,12 +8,17 @@ use App\Models\Tenant\ElementoGrupoPap;
 use App\Models\Tenant\Turma;
 use App\Models\Tenant\TurmaAluno;
 use App\Models\Tenant\TurmaDisciplinaProfessor;
+use App\Services\Tenant\ConselhoNotaResolverService;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Writer\PngWriter;
 use Spatie\Browsershot\Browsershot;
 
 class CertificadoService
 {
+    public function __construct(
+        private readonly ConselhoNotaResolverService $conselhoNotaResolver,
+    ) {}
+
     // ─── Cálculo central ──────────────────────────────────────────────────────
     public function calcular(Aluno $aluno, Turma $turma): array
     {
@@ -26,6 +31,7 @@ class CertificadoService
             ->get();
 
         $porDisciplina = [];
+        $turmasAlunosResolvidos = [];
 
         foreach ($tdps as $tdp) {
             $disciplina = $tdp->classeTurnoDisciplina?->disciplina;
@@ -33,17 +39,27 @@ class CertificadoService
                 continue;
             }
 
-            $turmaAluno = TurmaAluno::where('turma_id', $tdp->turma_id)
-                ->where('aluno_id', $aluno->id)
-                ->first();
+            if (! array_key_exists($tdp->turma_id, $turmasAlunosResolvidos)) {
+                $turmaAluno = TurmaAluno::where('turma_id', $tdp->turma_id)
+                    ->where('aluno_id', $aluno->id)
+                    ->first();
+
+                $turmasAlunosResolvidos[$tdp->turma_id] = $turmaAluno
+                    ? $this->conselhoNotaResolver->resolver($turmaAluno)
+                    : null;
+            }
+
+            $turmaAluno = $turmasAlunosResolvidos[$tdp->turma_id];
+
             if (! $turmaAluno) {
                 continue;
             }
 
-            $nota = $turmaAluno->notas()
-                ->where('turma_disciplina_professor_id', $tdp->id)
-                ->whereNotNull('media_final')
-                ->first();
+            $notasDaDisciplina = $turmaAluno->notas
+                ->where('turma_disciplina_professor_id', $tdp->id);
+
+            $nota = $notasDaDisciplina
+                ->first(fn ($nota) => $nota->media_final !== null);
 
             if (! $nota) {
                 continue;
@@ -52,11 +68,9 @@ class CertificadoService
             $mediaFinal = (float) $nota->media_final;
 
             // Verificar se existe nota de recurso (período 4)
-            $notaRecurso = $turmaAluno->notas()
-                ->where('turma_disciplina_professor_id', $tdp->id)
-                ->where('periodo', 4)
-                ->whereNotNull('media_trimestral')
-                ->first();
+            $notaRecurso = $notasDaDisciplina
+                ->first(fn ($nota) => (int) $nota->periodo === 4
+                    && $nota->media_trimestral !== null);
 
             // Usar a maior entre média final e nota do recurso
             if ($notaRecurso && (float) $notaRecurso->media_trimestral > $mediaFinal) {

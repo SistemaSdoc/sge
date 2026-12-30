@@ -309,7 +309,17 @@ class CursoTuteladoViewService
                 $query->with('user:id,nome,instituicao_id')
                     ->orderBy('created_at', 'desc');
             },
-            'sugestoesTemas' => fn ($query) => $query->with('aprovadoPor:id,nome')->orderBy('titulo'),
+            'sugestoesTemas' => fn ($query) => $query
+                ->where('estado_aprovacao', 'pendente')
+                ->select([
+                    'id',
+                    'curso_tutelado_id',
+                    'titulo',
+                    'descricao',
+                    'ativo',
+                    'estado_aprovacao',
+                ])
+                ->orderBy('titulo'),
             'secretarios:id,nome,email',
         ]);
     }

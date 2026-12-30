@@ -85,7 +85,7 @@ class RolePermissionSeeder extends Seeder
                 // Pautas
                 'pautas.viewAny',
                 'pautas.view',
-
+'historico.manage',
                 // Notas
                 'notas.create',
                 'notas.update',
@@ -252,6 +252,7 @@ class RolePermissionSeeder extends Seeder
                 // Pautas
                 'pautas.viewAny',
                 'pautas.view',
+                'historico.manage',
 
                 // Notas
                 'notas.create',
@@ -376,6 +377,7 @@ class RolePermissionSeeder extends Seeder
                 // Pautas
                 'pautas.viewAny',
                 'pautas.view',
+                'historico.manage',
 
                 // Professores
                 'professores.viewAny',
@@ -492,6 +494,7 @@ class RolePermissionSeeder extends Seeder
                 'alunos.view',
                 'pautas.viewAny',
                 'pautas.view',
+                'historico.manage',
 
                 'calendario-prova.viewAny',
                 'calendario-prova.view',
@@ -523,6 +526,7 @@ class RolePermissionSeeder extends Seeder
 
                 'pautas.viewAny',
                 'pautas.view',
+                'historico.manage',
 
                 'pautas.solicitarEdicao',
                 'pautas.finalizar',

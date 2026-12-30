@@ -6,7 +6,7 @@ use App\Models\Tenant\InstituicaoCurso;
 use App\Models\Tenant\SugestaoTemaPap;
 use App\Models\Tenant\User;
 use App\Notifications\CursoTutelado\SugestaoTemaPapNotification;
-use App\Traits\NotificaSugestaoTemaPap;
+use App\Traits\NotificaSugestaoTemaPapTeste;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\RouteCollection;
@@ -135,7 +135,7 @@ it('sends the database notification immediately and queues email separately', fu
     $user->setAttribute('id', 'destinatario-teste');
     $notifier = new class
     {
-        use NotificaSugestaoTemaPap;
+        use NotificaSugestaoTemaPapTeste;
 
         public function enviar(Collection $destinatarios, SugestaoTemaPap $sugestao): void
         {
@@ -172,7 +172,7 @@ it('includes the suggestion creator among disciplinary decision recipients', fun
     $suggestion = criarSugestaoTemaParaNotificacao()->setRelation('criadoPor', $creator);
     $notifier = new class
     {
-        use NotificaSugestaoTemaPap;
+        use NotificaSugestaoTemaPapTeste;
 
         public function adicionarCriador(Collection $recipients, SugestaoTemaPap $suggestion): Collection
         {

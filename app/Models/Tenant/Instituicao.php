@@ -28,6 +28,9 @@ use Throwable;
     'municipio',
 ])]
 
+/**
+ * @property string $id
+ */
 class Instituicao extends Model
 {
     use HasFactory, HasSearch, HasUuid, SoftDeletes;

@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 
-trait NotificaSugestaoTemaPap
+trait NotificaSugestaoTemaPapTeste
 {
     protected function notificarSugestaoTemaCriada(SugestaoTemaPap $sugestao, ?User $actor): void
     {

@@ -42,7 +42,11 @@ export default function Show({
   errors = {},
 }) {
   const { deleteConfirm } = useDialog();
-  const [activeTab, setActiveTab] = useState('turmas');
+  const [activeTab, setActiveTab] = useState(() =>
+    typeof window === 'undefined'
+      ? 'turmas'
+      : (new URLSearchParams(window.location.search).get('tab') ?? 'turmas'),
+  );
 
   const params = {
     instituicao,

@@ -17,92 +17,142 @@ use App\Models\Tenant\Turno;
 use App\Services\Tenant\AnoLectivo\AnoLectivoResolverService;
 use App\Services\Tenant\Core\RegraAcademicaService;
 use App\Services\Tenant\NotaAlunoService;
+use App\Services\Tenant\ConselhoNotaResolverService;
 use Illuminate\Database\Eloquent\Collection;
 use Tests\TestCase;
 
 uses(TestCase::class);
 
 test('classes disponíveis colocam a classe da matrícula atual primeiro', function (): void {
-    $instituicao = Instituicao::create([
-        'nome' => 'Instituição Teste',
-        'sigla' => 'INST',
-        'tipo' => 'instituto',
-        'status' => 1,
+    \Illuminate\Support\Facades\Artisan::call('migrate:fresh', [
+        '--database' => 'sqlite',
+        '--path' => database_path('migrations'),
+        '--realpath' => true,
+        '--no-interaction' => true,
     ]);
-    $anoLectivo = AnoLectivo::create([
-        'nome' => '2026/2027',
-        'data_inicio' => now()->startOfYear(),
-        'data_fim' => now()->endOfYear(),
-        'activo' => true,
-        'estado' => 'em_curso',
-    ]);
-    $curso = Curso::create(['nome' => 'Curso Teste', 'duracao_anos' => 3, 'status' => 1]);
-    $instituicaoCurso = InstituicaoCurso::create([
-        'instituicao_id' => $instituicao->id,
-        'curso_id' => $curso->id,
-        'duracao_anos' => 3,
-    ]);
-    $cursoTutelado = CursoTutelado::create([
-        'instituicao_curso_id' => $instituicaoCurso->id,
-        'instituicao_tutora_id' => $instituicao->id,
-        'nome' => 'Curso Tutelado Teste',
-    ]);
-    $turno = Turno::create(['nome' => 'Manhã']);
-    $turmas = [];
 
-    foreach ([['10ª', 'Turma Antiga'], ['12ª', 'Turma Atual']] as [$nomeClasse, $nomeTurma]) {
-        $classe = Classe::create(['nome' => $nomeClasse]);
-        $cursoClasse = CursoClasse::create([
-            'curso_tutelado_id' => $cursoTutelado->id,
-            'classe_id' => $classe->id,
+    $tenant = \App\Models\Central\Tenant::create([
+        'id' => 'nota-aluno-classes-test',
+        'status' => 'active',
+    ]);
+
+    $tenantDatabasePath = database_path($tenant->database()->getName());
+
+    \Illuminate\Support\Facades\File::put($tenantDatabasePath, '');
+
+    try {
+        \Illuminate\Support\Facades\Artisan::call('tenants:migrate', [
+            '--tenants' => [$tenant->id],
+            '--force' => true,
+            '--no-interaction' => true,
         ]);
-        $cursoClasseTurno = CursoClasseTurno::create([
-            'curso_classe_id' => $cursoClasse->id,
-            'turno_id' => $turno->id,
-        ]);
-        $turmas[$nomeClasse] = Turma::create([
-            'curso_classe_turno_id' => $cursoClasseTurno->id,
-            'ano_lectivo_id' => $anoLectivo->id,
-            'nome' => $nomeTurma,
-        ]);
+
+        $tenant->run(function (): void {
+            $instituicao = Instituicao::create([
+                'nome' => 'Instituição Teste',
+                'sigla' => 'INST',
+                'tipo' => 'instituto',
+                'status' => 1,
+            ]);
+
+            $anoLectivo = AnoLectivo::create([
+                'nome' => '2026/2027',
+                'data_inicio' => now()->startOfYear(),
+                'data_fim' => now()->endOfYear(),
+                'activo' => true,
+                'estado' => 'em_curso',
+            ]);
+
+            $curso = Curso::create([
+                'nome' => 'Curso Teste',
+                'duracao_anos' => 3,
+                'status' => 1,
+            ]);
+
+            $instituicaoCurso = InstituicaoCurso::create([
+                'instituicao_id' => $instituicao->id,
+                'curso_id' => $curso->id,
+                'duracao_anos' => 3,
+            ]);
+
+            $cursoTutelado = CursoTutelado::create([
+                'instituicao_curso_id' => $instituicaoCurso->id,
+                'instituicao_tutora_id' => $instituicao->id,
+                'nome' => 'Curso Tutelado Teste',
+            ]);
+
+            $turno = Turno::create(['nome' => 'Manhã']);
+            $turmas = [];
+
+            foreach ([['10ª', 'Turma Antiga'], ['12ª', 'Turma Atual']] as [$nomeClasse, $nomeTurma]) {
+                $classe = Classe::create(['nome' => $nomeClasse]);
+
+                $cursoClasse = CursoClasse::create([
+                    'curso_tutelado_id' => $cursoTutelado->id,
+                    'classe_id' => $classe->id,
+                ]);
+
+                $cursoClasseTurno = CursoClasseTurno::create([
+                    'curso_classe_id' => $cursoClasse->id,
+                    'turno_id' => $turno->id,
+                ]);
+
+                $turmas[$nomeClasse] = Turma::create([
+                    'curso_classe_turno_id' => $cursoClasseTurno->id,
+                    'ano_lectivo_id' => $anoLectivo->id,
+                    'nome' => $nomeTurma,
+                ]);
+            }
+
+            $aluno = Aluno::create([
+                'instituicao_id' => $instituicao->id,
+                'numero_processo' => '00001',
+                'situacao' => 'activo',
+            ]);
+
+            TurmaAluno::create([
+                'turma_id' => $turmas['10ª']->id,
+                'aluno_id' => $aluno->id,
+                'activo' => false,
+                'ano_lectivo_id' => $anoLectivo->id,
+                'estado_matricula' => 'concluido',
+            ]);
+
+            TurmaAluno::create([
+                'turma_id' => $turmas['12ª']->id,
+                'aluno_id' => $aluno->id,
+                'activo' => true,
+                'situacao' => 'recurso',
+                'ano_lectivo_id' => $anoLectivo->id,
+                'estado_matricula' => 'activo',
+            ]);
+
+            $service = new NotaAlunoService(
+                Mockery::mock(AnoLectivoResolverService::class),
+                Mockery::mock(RegraAcademicaService::class),
+                Mockery::mock(ConselhoNotaResolverService::class),
+            );
+
+            expect($service->classesDisponiveis($aluno))
+                ->toMatchArray([
+                    ['nome' => '12ª'],
+                    ['nome' => '10ª'],
+                ]);
+        });
+    } finally {
+        tenancy()->end();
+
+        \Illuminate\Support\Facades\File::delete($tenantDatabasePath);
+
+        $tenant->delete();
     }
-    $aluno = Aluno::create([
-        'instituicao_id' => $instituicao->id,
-        'numero_processo' => '00001',
-        'situacao' => 'activo',
-    ]);
-    TurmaAluno::create([
-        'turma_id' => $turmas['10ª']->id,
-        'aluno_id' => $aluno->id,
-        'activo' => false,
-        'ano_lectivo_id' => $anoLectivo->id,
-        'estado_matricula' => 'concluido',
-    ]);
-    TurmaAluno::create([
-        'turma_id' => $turmas['12ª']->id,
-        'aluno_id' => $aluno->id,
-        'activo' => true,
-        'situacao' => 'recurso',
-        'ano_lectivo_id' => $anoLectivo->id,
-        'estado_matricula' => 'activo',
-    ]);
-
-    $service = new NotaAlunoService(
-        Mockery::mock(AnoLectivoResolverService::class),
-        Mockery::mock(RegraAcademicaService::class),
-    );
-
-    expect($service->classesDisponiveis($aluno))
-        ->toMatchArray([
-            ['nome' => '12ª'],
-            ['nome' => '10ª'],
-        ]);
 });
 
 test('nota de recurso gravada fica visível sem status de pauta', function (): void {
     $service = new NotaAlunoService(
         Mockery::mock(AnoLectivoResolverService::class),
         Mockery::mock(RegraAcademicaService::class),
+        Mockery::mock(ConselhoNotaResolverService::class),
     );
     $method = new ReflectionMethod($service, 'notaVisivelParaAluno');
     $method->setAccessible(true);
@@ -165,6 +215,7 @@ test('resultado da pauta final permanece independente do resultado do recurso', 
     $service = new NotaAlunoService(
         Mockery::mock(AnoLectivoResolverService::class),
         $regraAcademicaService,
+        Mockery::mock(ConselhoNotaResolverService::class),
     );
     $disciplina = (object) [
         'id' => 'disciplina-1',
@@ -277,6 +328,7 @@ test('dados finais do aluno mantêm os resultados de pauta final e recurso separ
     $service = new NotaAlunoService(
         Mockery::mock(AnoLectivoResolverService::class),
         $regraAcademicaService,
+        Mockery::mock(ConselhoNotaResolverService::class),
     );
     $disciplina = (object) [
         'id' => 'disciplina-1',

@@ -21,6 +21,7 @@ use App\Http\Controllers\Tenant\ClasseTurnoDisciplinaHorarioController;
 use App\Http\Controllers\Tenant\ClasseTurnoTurmaController;
 use App\Http\Controllers\Tenant\Colegios\ExportarListaAlunosTurmaController;
 use App\Http\Controllers\Tenant\CompletarPerfilController;
+use App\Http\Controllers\Tenant\ConselhoNotaController;
 use App\Http\Controllers\Tenant\CursoClasseController;
 use App\Http\Controllers\Tenant\CursoClasseTurnoController;
 use App\Http\Controllers\Tenant\CursoTuteladoController;
@@ -34,6 +35,7 @@ use App\Http\Controllers\Tenant\FichaMatriculaController;
 use App\Http\Controllers\Tenant\FolhaAprovacaoController;
 use App\Http\Controllers\Tenant\GrelhaCurricularController;
 use App\Http\Controllers\Tenant\HorarioController;
+use App\Http\Controllers\Tenant\ImportarHistoricoController;
 use App\Http\Controllers\Tenant\InscricaoController;
 use App\Http\Controllers\Tenant\InstituicaoController;
 use App\Http\Controllers\Tenant\InstituicaoCurso\TurmaDisciplinaProfessorController;
@@ -198,6 +200,8 @@ Route::middleware([
             require base_path('routes/modules/acess-management.php');
             require base_path('routes/modules/certificado.php');
             require base_path('routes/modules/pautas.php');
+            // A consulta e a configuração dos quadros herdam a autenticação tenant acima.
+            require base_path('routes/modules/quadro-honra.php');
             require base_path('routes/modules/notas.php');
             require base_path('routes/modules/pap-grupo-detalhes.php');
             require base_path('routes/settings.php');
@@ -875,15 +879,95 @@ Route::middleware([
                 ->middleware('propina.em.dia')
                 ->name('notas.aluno.index');
 
+
             Route::get('grelha-curricular', [GrelhaCurricularController::class, 'index'])
                 ->middleware('propina.em.dia')
                 ->name('grelha-curricular.index');
+            Route::prefix('historico/importar')
+                ->name('historico.importar.')
+                ->group(function () {
+                    Route::get(
+                        '/novo',
+                        [ImportarHistoricoController::class, 'indexPage']
+                    )->name('index');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Pautas - Solicitações de Edição
-            |--------------------------------------------------------------------------
-            */
+                    Route::post('/preparar', [ImportarHistoricoController::class, 'preparar'])
+                        ->name('preparar');
+
+                    Route::get('/{batch}/previa', [ImportarHistoricoController::class, 'previa'])
+                        ->name('previa');
+
+                    Route::post('/{batch}/confirmar', [ImportarHistoricoController::class, 'confirmar'])
+                        ->name('confirmar');
+
+                    Route::post('/{batch}/cancelar', [ImportarHistoricoController::class, 'cancelar'])
+                        ->name('cancelar');
+
+                    Route::post('linha/{row}/resolver', [ImportarHistoricoController::class, 'resolverLinha']);
+                    Route::get('{batch}/relatorio', [ImportarHistoricoController::class, 'relatorio']);
+                    Route::get('linha/{row}/opcoes', [ImportarHistoricoController::class, 'opcoesResolver']);
+                });
+            Route::get('conselho-notas', [ConselhoNotaController::class, 'index'])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.index');
+
+            Route::get('conselho-notas/turmas/{turma}', [
+                ConselhoNotaController::class,
+                'show',
+            ])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.turmas.show');
+
+            Route::get('conselho-notas/turmas/{turma}/gestao', [
+                ConselhoNotaController::class,
+                'gestao',
+            ])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.turmas.gestao');
+
+            Route::post('conselho-notas/turmas/{turma}/notas/{nota}/alterar', [
+                ConselhoNotaController::class,
+                'alterar',
+            ])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.turmas.notas.alterar');
+
+            Route::post('conselho-notas/turmas/{turma}/decisoes/{decisao}/reverter', [
+                ConselhoNotaController::class,
+                'reverter',
+            ])
+                ->middleware([
+                    'auth:tenant',
+                    EnsureEnrollmentNotCancelled::class,
+                    'verified',
+                    'role:Director|Subdirector|Coordenador',
+                    CheckTenantStatus::class,
+                ])
+                ->name('conselho-notas.turmas.decisoes.reverter');
 
             Route::get('pautas/solicitacoes', [SolicitacaoEdicaoPautaController::class, 'index'])
                 ->name('pautas.solicitacoes.index');
@@ -935,6 +1019,11 @@ Route::middleware([
 
             Route::get('instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}', [CursoTuteladoController::class, 'show'])
                 ->name('instituicoes.cursos-tutelados.show');
+
+            Route::get(
+                'instituicoes/{instituicao}/cursos-tutelados/{cursoTutelado}/sugestoes-temas/historico',
+                [CursoTuteladoController::class, 'historicoSugestoesTemas']
+            )->name('instituicoes.cursos-tutelados.sugestoes-temas.historico');
         });
 
     Route::middleware([
@@ -952,6 +1041,8 @@ Route::middleware([
 
             Route::get('alunos/{aluno}', [AlunoController::class, 'show'])
                 ->name('alunos.show');
+
+         
 
             Route::get('turmas', [TurmaController::class, 'index'])
                 ->name('turmas.index');

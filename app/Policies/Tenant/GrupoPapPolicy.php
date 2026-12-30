@@ -15,7 +15,7 @@ class GrupoPapPolicy
     public function viewAny(User $user): bool
     {
         return $user->hasRole('Secretario do Curso')
-            || (! $user->hasRole('Aluno') && $user->can('grupopap.viewAny'));
+            || ! $user->hasRole('Aluno') && $user->can('grupopap.viewAny');
     }
 
     /**

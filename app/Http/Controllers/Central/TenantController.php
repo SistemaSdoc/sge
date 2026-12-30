@@ -36,7 +36,7 @@ class TenantController extends Controller
             'tenants' => $tenantsPagineted,
             'filters' => $request->only('search', 'tipo'),
         ]);
-    }
+    } 
 
     /**
      * Exibe formulário de criação de tenant.
