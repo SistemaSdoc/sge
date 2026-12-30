@@ -91,7 +91,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
-
+use App\Http\Controllers\Tenant\LancarNotasController;
 /*
 |--------------------------------------------------------------------------
 | Tenant Routes
@@ -242,6 +242,15 @@ Route::middleware([
             // ─────────────────────────────────────────────────────────────
             Route::get('aulas', [AulaController::class, 'index'])->name('aulas.index');
             Route::get('aulas/{aula}', [AulaController::class, 'show'])->name('aulas.show');
+
+            /*
+|--------------------------------------------------------------------------
+| Lançamento de Notas
+|--------------------------------------------------------------------------
+*/
+
+Route::get('lancar-notas', [LancarNotasController::class, 'index'])
+    ->name('lancar-notas.index');
 
             Route::resource('users', UserController::class)->except(['show']);
 
