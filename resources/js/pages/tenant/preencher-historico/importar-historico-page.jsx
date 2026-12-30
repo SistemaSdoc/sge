@@ -185,78 +185,23 @@ function obterCampo(row, campo) {
 }
 
 function obterAvaliacoes(row) {
-  const dados = obterDadosOrigem(row);
-  const valores = dados?.valores ?? {};
-  const documentais = Array.isArray(dados?.avaliacoes_documentais)
-    ? dados.avaliacoes_documentais
-    : [];
+  const campos = [
+    { campo: 'mt1', rotulo: 'MT 1' },
+    { campo: 'mt2', rotulo: 'MT 2' },
+    { campo: 'mt3', rotulo: 'MT 3' },
+    { campo: 'mfd', rotulo: 'MFD' },
+  ];
 
-  const avaliacoes = new Map();
-
-  const rotulos = {
-    mac1: 'MAC 1',
-    mac2: 'MAC 2',
-    mac3: 'MAC 3',
-    npp1: 'PP 1',
-    npp2: 'PP 2',
-    npp3: 'PP 3',
-    npt1: 'PT 1',
-    npt2: 'PT 2',
-    npt3: 'PT 3',
-    mt1: 'MT 1',
-    mt2: 'MT 2',
-    mt3: 'MT 3',
-    mfd: 'MFD',
-    fi1: 'FI 1',
-    fi2: 'FI 2',
-    fi_anual: 'FI Anual',
-    ex1: 'EX 1',
-    ex2: 'EX 2',
-    ex3: 'EX 3',
-    mf1: 'MF 1',
-    mf2: 'MF 2',
-    mf3: 'MF 3',
-  };
-
-  Object.entries(valores).forEach(([campo, valor]) => {
-    if (campo === 'faltas_injustificadas') {
-      return;
-    }
-
-    const chave = normalizarTexto(campo);
-
-    avaliacoes.set(chave, {
-      id: chave,
-      rotulo: rotulos[campo.toLowerCase()] ?? campo.toUpperCase(),
-      valor,
-    });
-  });
-
-  documentais.forEach((item, index) => {
-    if (!item || typeof item !== 'object') {
-      return;
-    }
-
-    const rotulo =
-      item.rotulo ??
-      item.rotulo_normalizado ??
-      item.campo ??
-      `Avaliação ${index + 1}`;
-
-    const chave = normalizarTexto(rotulo);
-    const existente = avaliacoes.get(chave);
-
-    avaliacoes.set(chave, {
-      id: chave || `documental-${index}`,
+  return campos
+    .map(({ campo, rotulo }) => ({
+      id: campo,
       rotulo,
-      valor: item.valor ?? existente?.valor ?? null,
-    });
-  });
-
-  return Array.from(avaliacoes.values()).filter(
-    (item) =>
-      item.valor !== null && item.valor !== undefined && item.valor !== '',
-  );
+      valor: obterCampo(row, campo),
+    }))
+    .filter(
+      (item) =>
+        item.valor !== null && item.valor !== undefined && item.valor !== '',
+    );
 }
 
 function obterValorFaltas(row) {
@@ -882,17 +827,13 @@ function PautaHeader({ turma, anoLectivo }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-x-6 gap-y-1 border-b border-border bg-muted/30 px-6 py-2 text-[11px] sm:grid-cols-4">
-        <div>
-          <span className="font-bold">CLASSE:</span> {classe}
-        </div>
+        
 
         <div>
           <span className="font-bold">TURMA:</span> {turma?.nome ?? '—'}
         </div>
 
-        <div>
-          <span className="font-bold">CURSO:</span> {curso}
-        </div>
+    
 
         <div>
           <span className="font-bold">ANO:</span> {anoLectivo?.nome ?? '—'}
@@ -1233,7 +1174,6 @@ function GrupoRow({ grupo, idx, disciplinas, expanded, onToggle }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // DETALHES DO ALUNO
 // ═══════════════════════════════════════════════════════════════════════════
-
 function DetalhesGrupo({ grupo, disciplinas }) {
   const motivosAluno = obterMotivos(grupo.aluno?.motivos_json);
 
@@ -1298,7 +1238,7 @@ function DetalhesGrupo({ grupo, disciplinas }) {
               <div className="p-3">
                 {avaliacoes.length === 0 ? (
                   <p className="py-2 text-center text-[11px] text-muted-foreground">
-                    Não existem avaliações disponíveis.
+                    Não existem médias disponíveis.
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-x-4 gap-y-1">
@@ -1318,33 +1258,6 @@ function DetalhesGrupo({ grupo, disciplinas }) {
                     ))}
                   </div>
                 )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-border bg-muted/20 px-3 py-2 text-[11px] sm:grid-cols-3">
-                <div>
-                  <span className="text-muted-foreground">MT1:</span>{' '}
-                  <strong>{formatarValor(obterCampo(row, 'mt1'))}</strong>
-                </div>
-
-                <div>
-                  <span className="text-muted-foreground">MT2:</span>{' '}
-                  <strong>{formatarValor(obterCampo(row, 'mt2'))}</strong>
-                </div>
-
-                <div>
-                  <span className="text-muted-foreground">MT3:</span>{' '}
-                  <strong>{formatarValor(obterCampo(row, 'mt3'))}</strong>
-                </div>
-
-                <div>
-                  <span className="text-muted-foreground">MFD:</span>{' '}
-                  <strong>{formatarValor(obterCampo(row, 'mfd'))}</strong>
-                </div>
-
-                <div className="col-span-2 sm:col-span-1">
-                  <span className="text-muted-foreground">Faltas:</span>{' '}
-                  <strong>{formatarValor(obterValorFaltas(row))}</strong>
-                </div>
               </div>
 
               {motivos.length > 0 && (

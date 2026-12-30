@@ -1,27 +1,21 @@
+
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ChevronDown, ChevronUp, GraduationCap } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  GraduationCap,
+} from 'lucide-react';
 
 function valor(value) {
   if (value === null || value === undefined || value === '') {
     return '—';
-  }
-
-  return value;
-}
-
-function quadroHonra(value) {
-  if (value === null || value === undefined || value === '') {
-    return '—';
-  }
-
-  if (value === true || value === 1) {
-    return 'Sim';
-  }
-
-  if (value === false || value === 0) {
-    return 'Não';
   }
 
   return value;
@@ -32,6 +26,76 @@ function Detalhe({ label, value }) {
     <div className="space-y-1">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="text-sm font-medium">{valor(value)}</p>
+    </div>
+  );
+}
+
+function TabelaClassificacoes({ classificacoes }) {
+  if (classificacoes.length === 0) {
+    return (
+      <p className="mt-4 text-sm text-muted-foreground">
+        Não existem classificações registadas para esta inscrição.
+      </p>
+    );
+  }
+
+
+  return (
+    <div className="mt-4 space-y-2">
+      <h4 className="text-sm font-semibold">
+        Classificações por disciplina
+      </h4>
+
+      <div className="overflow-x-auto border">
+        <table className="w-full min-w-[520px] text-sm">
+          <thead className="bg-muted/50">
+            <tr className="border-b">
+              <th className="px-3 py-2 text-left font-medium">
+                Disciplina
+              </th>
+              <th className="px-3 py-2 text-center font-medium">
+                MT1
+              </th>
+              <th className="px-3 py-2 text-center font-medium">
+                MT2
+              </th>
+              <th className="px-3 py-2 text-center font-medium">
+                MT3
+              </th>
+              <th className="px-3 py-2 text-center font-medium">
+                MFD
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {classificacoes.map((classificacao) => (
+              <tr key={classificacao.id} className="border-b last:border-0">
+                <td className="px-3 py-3 font-medium">
+                  {classificacao.disciplina}
+                </td>
+                <td className="px-3 py-3 text-center tabular-nums">
+                  {valor(classificacao.mt1)}
+                </td>
+                <td className="px-3 py-3 text-center tabular-nums">
+                  {valor(classificacao.mt2)}
+                </td>
+                <td className="px-3 py-3 text-center tabular-nums">
+                  {valor(classificacao.mt3)}
+                </td>
+                <td className="px-3 py-3 text-center font-semibold tabular-nums">
+                  {valor(classificacao.mfd)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p className="text-xs text-muted-foreground">
+        MT1, MT2 e MT3 correspondem às médias dos três trimestres.
+        MFD corresponde à média final da disciplina.
+      </p>
     </div>
   );
 }
@@ -57,9 +121,12 @@ export function AlunoActivity({ aluno }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Histórico académico</CardTitle>
+        <CardTitle className="text-base">
+          Histórico académico
+        </CardTitle>
+
         <p className="text-sm text-muted-foreground">
-          Consulta do percurso académico do aluno por ano lectivo.
+          Consulta do percurso académico e das classificações por ano lectivo.
         </p>
       </CardHeader>
 
@@ -71,6 +138,7 @@ export function AlunoActivity({ aluno }) {
         ) : (
           historico.map((item) => {
             const expanded = expandedItems.has(item.id);
+            const classificacoes = item.classificacoes ?? [];
 
             return (
               <section key={item.id} className="border">
@@ -100,7 +168,8 @@ export function AlunoActivity({ aluno }) {
                         </Badge>
 
                         <span className="text-xs text-muted-foreground">
-                          {item.disciplinas_count ?? '—'} disciplinas
+                          {item.disciplinas_count ?? classificacoes.length}{' '}
+                          disciplinas
                         </span>
                       </div>
                     </div>
@@ -125,33 +194,27 @@ export function AlunoActivity({ aluno }) {
                     className="border-t bg-muted/20 p-4"
                   >
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      <Detalhe label="Classe" value={item.classe} />
-
-                      <Detalhe label="Ano lectivo" value={item.ano_lectivo} />
-
                       <Detalhe
-                        label="Resultado final"
-                        value={item.resultado ?? item.status}
+                        label="Classe"
+                        value={item.classe}
                       />
 
-                      <Detalhe label="Situação" value={item.status} />
+                      <Detalhe
+                        label="Ano lectivo"
+                        value={item.ano_lectivo}
+                      />
 
                       <Detalhe
                         label="Total de disciplinas"
                         value={item.disciplinas_count}
                       />
 
-                      <Detalhe
-                        label="Quadro de honra"
-                        value={quadroHonra(item.quadro_honra)}
-                      />
+                      
                     </div>
 
-                    <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-                      A consulta das classificações por disciplina será
-                      apresentada quando esses dados estiverem disponíveis nesta
-                      página.
-                    </p>
+                    <TabelaClassificacoes
+                      classificacoes={classificacoes}
+                    />
                   </div>
                 )}
               </section>

@@ -186,649 +186,649 @@ class ImportarHistoricoService
      * } $contexto
      */
 
-public function preparar(
-    array $contexto,
-    string $filePath,
-    string $ficheiroNome,
-    Model $user,
-): ImportBatch {
-    $this->iniciarLog('preparar', [
-        'turma_id' => $contexto['turma_id'] ?? null,
-        'ano_lectivo_id' => $contexto['ano_lectivo_id'] ?? null,
-        'modo_recebido' => $contexto['modo'] ?? null,
-        'ficheiro_nome' => $ficheiroNome,
-        'ficheiro_path' => $filePath,
-        'utilizador_id' => $user->getAuthIdentifier(),
-        'utilizador_model' => get_class($user),
-    ]);
+    public function preparar(
+        array $contexto,
+        string $filePath,
+        string $ficheiroNome,
+        Model $user,
+    ): ImportBatch {
+        $this->iniciarLog('preparar', [
+            'turma_id' => $contexto['turma_id'] ?? null,
+            'ano_lectivo_id' => $contexto['ano_lectivo_id'] ?? null,
+            'modo_recebido' => $contexto['modo'] ?? null,
+            'ficheiro_nome' => $ficheiroNome,
+            'ficheiro_path' => $filePath,
+            'utilizador_id' => $user->getAuthIdentifier(),
+            'utilizador_model' => get_class($user),
+        ]);
 
-    /*
+        /*
      * A variável é partilhada com a transacção.
      * Assim, o catch consegue identificar a etapa exacta
      * em que ocorreu uma falha dentro da closure.
      */
-    $etapaAtual = 'validar_ficheiro';
+        $etapaAtual = 'validar_ficheiro';
 
-    try {
-        $this->validarFicheiro($filePath);
+        try {
+            $this->validarFicheiro($filePath);
 
-        $tamanhoFicheiro = filesize($filePath);
+            $tamanhoFicheiro = filesize($filePath);
 
-        $this->logInfo('FICHEIRO VALIDADO', [
-            'tamanho_bytes' => $tamanhoFicheiro,
-            'extensao' => pathinfo($ficheiroNome, PATHINFO_EXTENSION),
-        ]);
+            $this->logInfo('FICHEIRO VALIDADO', [
+                'tamanho_bytes' => $tamanhoFicheiro,
+                'extensao' => pathinfo($ficheiroNome, PATHINFO_EXTENSION),
+            ]);
 
-        /*
+            /*
          * HASH DO FICHEIRO
          */
-        $etapaAtual = 'calcular_hash';
+            $etapaAtual = 'calcular_hash';
 
-        $this->definirEtapa($etapaAtual);
+            $this->definirEtapa($etapaAtual);
 
-        $hash = hash_file('sha256', $filePath);
+            $hash = hash_file('sha256', $filePath);
 
-        if ($hash === false) {
-            throw new RuntimeException(
-                'Não foi possível calcular o hash do ficheiro.'
-            );
-        }
+            if ($hash === false) {
+                throw new RuntimeException(
+                    'Não foi possível calcular o hash do ficheiro.'
+                );
+            }
 
-        $this->logInfo('HASH CALCULADO', [
-            'ficheiro_hash' => $hash,
-        ]);
+            $this->logInfo('HASH CALCULADO', [
+                'ficheiro_hash' => $hash,
+            ]);
 
-        /*
+            /*
          * VERIFICAR FICHEIRO JÁ IMPORTADO
          */
-        $etapaAtual = 'verificar_ficheiro_duplicado';
+            $etapaAtual = 'verificar_ficheiro_duplicado';
 
-        $this->definirEtapa($etapaAtual);
+            $this->definirEtapa($etapaAtual);
 
-        $jaImportado = ImportBatch::query()
-            ->where('ficheiro_hash', $hash)
-            ->where('estado', 'CONFIRMADO')
-            ->exists();
+            $jaImportado = ImportBatch::query()
+                ->where('ficheiro_hash', $hash)
+                ->where('estado', 'CONFIRMADO')
+                ->exists();
 
-        $this->logInfo('VERIFICAÇÃO DE DUPLICAÇÃO CONCLUÍDA', [
-            'ja_importado' => $jaImportado,
-            'ficheiro_hash' => $hash,
-        ]);
-
-        if ($jaImportado) {
-            $this->logWarning(
-                'FICHEIRO JÁ POSSUI LOTE CONFIRMADO'
-            );
-
-            throw ValidationException::withMessages([
-                'ficheiro' => 'Este ficheiro já possui um lote confirmado.',
+            $this->logInfo('VERIFICAÇÃO DE DUPLICAÇÃO CONCLUÍDA', [
+                'ja_importado' => $jaImportado,
+                'ficheiro_hash' => $hash,
             ]);
-        }
 
-        /*
+            if ($jaImportado) {
+                $this->logWarning(
+                    'FICHEIRO JÁ POSSUI LOTE CONFIRMADO'
+                );
+
+                throw ValidationException::withMessages([
+                    'ficheiro' => 'Este ficheiro já possui um lote confirmado.',
+                ]);
+            }
+
+            /*
          * LER EXCEL
          */
-        $etapaAtual = 'ler_pauta_excel';
-
-        $this->definirEtapa($etapaAtual);
-
-        $inicioLeitura = microtime(true);
-
-        $pauta = $this->reader->ler($filePath);
-
-        $this->logInfo('LEITURA DO EXCEL CONCLUÍDA', [
-            'duracao_segundos' => round(
-                microtime(true) - $inicioLeitura,
-                4
-            ),
-            'folha_origem' => $pauta['folha_origem'] ?? null,
-            'classificacao_folha' => $pauta['classificacao_folha'] ?? null,
-            'total_alunos' => count($pauta['alunos'] ?? []),
-            'total_disciplinas' => count($pauta['disciplinas'] ?? []),
-            'ano_lectivo_lido' => $pauta['ano_lectivo_lido'] ?? null,
-            'classe_lida' => $pauta['classe_lida'] ?? null,
-            'curso_lido' => $pauta['curso_lido'] ?? null,
-            'sala_lida' => $pauta['sala_lida'] ?? null,
-            'anomalias' => $pauta['anomalias'] ?? [],
-        ]);
-
-        /*
-         * VALIDAR PAUTA E OBTER DISCIPLINAS DINÂMICAS
-         */
-        $etapaAtual = 'validar_estrutura_pauta';
-
-        $this->definirEtapa($etapaAtual);
-
-        $this->validarPauta($pauta);
-
-        $disciplinasEsperadas = array_keys($pauta['disciplinas']);
-
-        $this->logInfo('ESTRUTURA DA PAUTA VALIDADA', [
-            'folha_origem' => $pauta['folha_origem'],
-            'classificacao_folha' => $pauta['classificacao_folha'],
-            'total_alunos' => count($pauta['alunos']),
-            'total_disciplinas' => count($disciplinasEsperadas),
-            'disciplinas_esperadas' => $disciplinasEsperadas,
-        ]);
-
-        $turmaId = $contexto['turma_id'];
-        $anoLectivoId = $contexto['ano_lectivo_id'];
-
-        /*
-         * OBTER MATRÍCULAS
-         */
-        $etapaAtual = 'obter_matriculas';
-
-        $this->definirEtapa($etapaAtual, [
-            'turma_id' => $turmaId,
-            'ano_lectivo_id' => $anoLectivoId,
-        ]);
-
-        $matriculas = $this->obterMatriculas(
-            $turmaId,
-            $anoLectivoId
-        );
-
-        $totalMatriculas = 0;
-
-        foreach ($matriculas as $grupo) {
-            $totalMatriculas += count($grupo);
-        }
-
-        $this->logInfo('MATRÍCULAS CARREGADAS', [
-            'total_nomes_normalizados' => count($matriculas),
-            'total_matriculas' => $totalMatriculas,
-            'turma_id' => $turmaId,
-            'ano_lectivo_id' => $anoLectivoId,
-        ]);
-
-        /*
-         * OBTER CATÁLOGO DE DISCIPLINAS
-         */
-        $etapaAtual = 'obter_catalogo_disciplinas';
-
-        $this->definirEtapa($etapaAtual);
-
-        $disciplinasCatalogo = $this->obterDisciplinasCatalogo();
-
-        $this->logInfo('CATÁLOGO DE DISCIPLINAS CARREGADO', [
-            'total_disciplinas_resolvidas' => count($disciplinasCatalogo),
-            'disciplinas' => array_keys($disciplinasCatalogo),
-        ]);
-
-        /*
-         * INICIAR TRANSAÇÃO
-         */
-        $etapaAtual = 'iniciar_transacao';
-
-        $this->definirEtapa($etapaAtual);
-
-        $inicioTransacao = microtime(true);
-
-        $batch = DB::transaction(function () use (
-            $pauta,
-            $ficheiroNome,
-            $hash,
-            $user,
-            $matriculas,
-            $disciplinasCatalogo,
-            $disciplinasEsperadas,
-            $anoLectivoId,
-            $turmaId,
-            &$etapaAtual
-        ): ImportBatch {
-            /*
-             * CRIAR BATCH
-             */
-            $etapaAtual = 'criar_batch';
+            $etapaAtual = 'ler_pauta_excel';
 
             $this->definirEtapa($etapaAtual);
 
-            $batch = ImportBatch::query()->create([
-                'user_id' => $user->getAuthIdentifier(),
-                'ficheiro_nome' => $ficheiroNome,
-                'ficheiro_hash' => $hash,
-                'turma_id' => $turmaId,
-                'ano_lectivo_id' => $anoLectivoId,
-                'modo' => 'PAUTA_FINAL',
-                'estado' => 'PREVIA',
-                'contadores' => [],
-            ]);
+            $inicioLeitura = microtime(true);
 
-            $this->logInfo('LOTE CRIADO', [
-                'batch_id' => $batch->id,
-                'estado' => $batch->estado,
-                'ficheiro_hash' => $hash,
-            ]);
+            $pauta = $this->reader->ler($filePath);
 
-            /*
-             * CONTADORES
-             */
-            $etapaAtual = 'inicializar_contadores';
-
-            $this->definirEtapa($etapaAtual);
-
-            $contadores = [
-                'folha_origem' => $pauta['folha_origem'],
+            $this->logInfo('LEITURA DO EXCEL CONCLUÍDA', [
+                'duracao_segundos' => round(
+                    microtime(true) - $inicioLeitura,
+                    4
+                ),
+                'folha_origem' => $pauta['folha_origem'] ?? null,
+                'classificacao_folha' => $pauta['classificacao_folha'] ?? null,
+                'total_alunos' => count($pauta['alunos'] ?? []),
+                'total_disciplinas' => count($pauta['disciplinas'] ?? []),
                 'ano_lectivo_lido' => $pauta['ano_lectivo_lido'] ?? null,
-                'ano_lectivo_id_seleccionado' => $anoLectivoId,
                 'classe_lida' => $pauta['classe_lida'] ?? null,
                 'curso_lido' => $pauta['curso_lido'] ?? null,
                 'sala_lida' => $pauta['sala_lida'] ?? null,
-                'alunos_lidos' => count($pauta['alunos']),
-                'alunos_resolvidos' => 0,
-                'alunos_pendentes' => 0,
-                'alunos_ambiguos' => 0,
-                'disciplinas_chaves' => $disciplinasEsperadas,
-                'disciplinas_processadas' => 0,
-                'linhas_criadas' => 0,
-                'disciplinas_nao_resolvidas' => [],
-                'observacoes_documentais' => $pauta['observacoes_documentais'] ?? [],
-                'anomalias_reader' => $pauta['anomalias'] ?? [],
-            ];
+                'anomalias' => $pauta['anomalias'] ?? [],
+            ]);
 
             /*
+         * VALIDAR PAUTA E OBTER DISCIPLINAS DINÂMICAS
+         */
+            $etapaAtual = 'validar_estrutura_pauta';
+
+            $this->definirEtapa($etapaAtual);
+
+            $this->validarPauta($pauta);
+
+            $disciplinasEsperadas = array_keys($pauta['disciplinas']);
+
+            $this->logInfo('ESTRUTURA DA PAUTA VALIDADA', [
+                'folha_origem' => $pauta['folha_origem'],
+                'classificacao_folha' => $pauta['classificacao_folha'],
+                'total_alunos' => count($pauta['alunos']),
+                'total_disciplinas' => count($disciplinasEsperadas),
+                'disciplinas_esperadas' => $disciplinasEsperadas,
+            ]);
+
+            $turmaId = $contexto['turma_id'];
+            $anoLectivoId = $contexto['ano_lectivo_id'];
+
+            /*
+         * OBTER MATRÍCULAS
+         */
+            $etapaAtual = 'obter_matriculas';
+
+            $this->definirEtapa($etapaAtual, [
+                'turma_id' => $turmaId,
+                'ano_lectivo_id' => $anoLectivoId,
+            ]);
+
+            $matriculas = $this->obterMatriculas(
+                $turmaId,
+                $anoLectivoId
+            );
+
+            $totalMatriculas = 0;
+
+            foreach ($matriculas as $grupo) {
+                $totalMatriculas += count($grupo);
+            }
+
+            $this->logInfo('MATRÍCULAS CARREGADAS', [
+                'total_nomes_normalizados' => count($matriculas),
+                'total_matriculas' => $totalMatriculas,
+                'turma_id' => $turmaId,
+                'ano_lectivo_id' => $anoLectivoId,
+            ]);
+
+            /*
+         * OBTER CATÁLOGO DE DISCIPLINAS
+         */
+            $etapaAtual = 'obter_catalogo_disciplinas';
+
+            $this->definirEtapa($etapaAtual);
+
+            $disciplinasCatalogo = $this->obterDisciplinasCatalogo();
+
+            $this->logInfo('CATÁLOGO DE DISCIPLINAS CARREGADO', [
+                'total_disciplinas_resolvidas' => count($disciplinasCatalogo),
+                'disciplinas' => array_keys($disciplinasCatalogo),
+            ]);
+
+            /*
+         * INICIAR TRANSAÇÃO
+         */
+            $etapaAtual = 'iniciar_transacao';
+
+            $this->definirEtapa($etapaAtual);
+
+            $inicioTransacao = microtime(true);
+
+            $batch = DB::transaction(function () use (
+                $pauta,
+                $ficheiroNome,
+                $hash,
+                $user,
+                $matriculas,
+                $disciplinasCatalogo,
+                $disciplinasEsperadas,
+                $anoLectivoId,
+                $turmaId,
+                &$etapaAtual
+            ): ImportBatch {
+                /*
+             * CRIAR BATCH
+             */
+                $etapaAtual = 'criar_batch';
+
+                $this->definirEtapa($etapaAtual);
+
+                $batch = ImportBatch::query()->create([
+                    'user_id' => $user->getAuthIdentifier(),
+                    'ficheiro_nome' => $ficheiroNome,
+                    'ficheiro_hash' => $hash,
+                    'turma_id' => $turmaId,
+                    'ano_lectivo_id' => $anoLectivoId,
+                    'modo' => 'PAUTA_FINAL',
+                    'estado' => 'PREVIA',
+                    'contadores' => [],
+                ]);
+
+                $this->logInfo('LOTE CRIADO', [
+                    'batch_id' => $batch->id,
+                    'estado' => $batch->estado,
+                    'ficheiro_hash' => $hash,
+                ]);
+
+                /*
+             * CONTADORES
+             */
+                $etapaAtual = 'inicializar_contadores';
+
+                $this->definirEtapa($etapaAtual);
+
+                $contadores = [
+                    'folha_origem' => $pauta['folha_origem'],
+                    'ano_lectivo_lido' => $pauta['ano_lectivo_lido'] ?? null,
+                    'ano_lectivo_id_seleccionado' => $anoLectivoId,
+                    'classe_lida' => $pauta['classe_lida'] ?? null,
+                    'curso_lido' => $pauta['curso_lido'] ?? null,
+                    'sala_lida' => $pauta['sala_lida'] ?? null,
+                    'alunos_lidos' => count($pauta['alunos']),
+                    'alunos_resolvidos' => 0,
+                    'alunos_pendentes' => 0,
+                    'alunos_ambiguos' => 0,
+                    'disciplinas_chaves' => $disciplinasEsperadas,
+                    'disciplinas_processadas' => 0,
+                    'linhas_criadas' => 0,
+                    'disciplinas_nao_resolvidas' => [],
+                    'observacoes_documentais' => $pauta['observacoes_documentais'] ?? [],
+                    'anomalias_reader' => $pauta['anomalias'] ?? [],
+                ];
+
+                /*
              * PROCESSAR ALUNOS
              */
-            foreach ($pauta['alunos'] as $indice => $alunoPauta) {
-                $etapaAtual = 'processar_aluno';
+                foreach ($pauta['alunos'] as $indice => $alunoPauta) {
+                    $etapaAtual = 'processar_aluno';
 
-                $nomeLido = (string) (
-                    $alunoPauta['aluno_nome_lido'] ?? ''
-                );
+                    $nomeLido = (string) (
+                        $alunoPauta['aluno_nome_lido'] ?? ''
+                    );
 
-                $linhaOrigem = $alunoPauta['linha_origem'] ?? null;
+                    $linhaOrigem = $alunoPauta['linha_origem'] ?? null;
 
-                $this->definirEtapa($etapaAtual, [
-                    'batch_id' => $batch->id,
-                    'indice_aluno' => $indice,
-                    'linha_origem' => $linhaOrigem,
-                    'nome_aluno' => $nomeLido,
-                ]);
-
-                /*
-                 * RESOLVER ALUNO
-                 */
-                $etapaAtual = 'resolver_aluno';
-
-                $resolucao = $this->resolverAluno(
-                    $nomeLido,
-                    $matriculas
-                );
-
-                $this->logInfo('RESULTADO DA RESOLUÇÃO DO ALUNO', [
-                    'nome_aluno' => $nomeLido,
-                    'estado_resolucao' => $resolucao['estado'],
-                    'aluno_id' => $resolucao['aluno_id'],
-                    'turma_aluno_id' => $resolucao['turma_aluno_id'],
-                    'motivos' => $resolucao['motivos'],
-                ]);
-
-                /*
-                 * RESULTADO FINAL E QUADRO DE HONRA
-                 */
-                $etapaAtual = 'ler_dados_globais_aluno';
-
-                $resultadoFinal = $this->valorCampo(
-                    $alunoPauta['resultado_final'] ?? null
-                );
-
-                $quadroHonra = $this->decimalCampo(
-                    $this->valorCampo(
-                        $alunoPauta['quadro_honra'] ?? null
-                    )
-                );
-
-                /*
-                 * CRIAR REGISTO DO ALUNO NO LOTE
-                 */
-                $etapaAtual = 'criar_batch_aluno';
-
-                $batchAluno = ImportBatchAluno::query()->create([
-                    'import_batch_id' => $batch->id,
-                    'aluno_id' => $resolucao['aluno_id'],
-                    'turma_aluno_id' => $resolucao['turma_aluno_id'],
-                    'numero_pauta' => $this->numeroInteiro(
-                        $this->valorCampo(
-                            $alunoPauta['numero_pauta'] ?? null
-                        )
-                    ),
-                    'nome_original' => $nomeLido,
-                    'formula_nome_original' => $this->formulaCampo(
-                        $alunoPauta['aluno_nome_lido'] ?? null
-                    ) ?? (
-                        is_string($alunoPauta['aluno_nome_formula'] ?? null)
-                        ? $alunoPauta['aluno_nome_formula']
-                        : null
-                    ),
-                    'resultado_final' => $this->textoCampo($resultadoFinal),
-                    'quadro_honra' => $quadroHonra,
-                    'estado_resolucao' => $resolucao['estado'],
-                    'motivos_json' => $resolucao['motivos'],
-                ]);
-
-                $this->logInfo('ALUNO ADICIONADO AO LOTE', [
-                    'batch_id' => $batch->id,
-                    'batch_aluno_id' => $batchAluno->id,
-                    'nome_aluno' => $nomeLido,
-                    'estado_resolucao' => $resolucao['estado'],
-                ]);
-
-                /*
-                 * ACTUALIZAR CONTADORES DE ALUNOS
-                 */
-                if ($resolucao['estado'] === 'RESOLVIDO') {
-                    $contadores['alunos_resolvidos']++;
-                } elseif ($resolucao['estado'] === 'AMBIGUO') {
-                    $contadores['alunos_ambiguos']++;
-                } else {
-                    $contadores['alunos_pendentes']++;
-                }
-
-                /*
-                 * PROCESSAR DISCIPLINAS DO ALUNO
-                 */
-                $disciplinasAluno = $alunoPauta['disciplinas'] ?? [];
-
-                foreach ($disciplinasEsperadas as $chaveDisciplina) {
-                    $etapaAtual = 'processar_disciplina';
-
-                    $dadosDisciplina = $disciplinasAluno[$chaveDisciplina] ?? [];
-
-                    if (! is_array($dadosDisciplina)) {
-                        $dadosDisciplina = [];
-                    }
-
-                    $nomeDisciplina = $pauta['disciplinas'][$chaveDisciplina]['nome'] ?? null;
-
-                    $this->logDebug('PROCESSAMENTO DA DISCIPLINA', [
+                    $this->definirEtapa($etapaAtual, [
                         'batch_id' => $batch->id,
-                        'batch_aluno_id' => $batchAluno->id,
+                        'indice_aluno' => $indice,
+                        'linha_origem' => $linhaOrigem,
                         'nome_aluno' => $nomeLido,
-                        'chave_disciplina' => $chaveDisciplina,
-                        'nome_disciplina' => $nomeDisciplina,
                     ]);
 
                     /*
+                 * RESOLVER ALUNO
+                 */
+                    $etapaAtual = 'resolver_aluno';
+
+                    $resolucao = $this->resolverAluno(
+                        $nomeLido,
+                        $matriculas
+                    );
+
+                    $this->logInfo('RESULTADO DA RESOLUÇÃO DO ALUNO', [
+                        'nome_aluno' => $nomeLido,
+                        'estado_resolucao' => $resolucao['estado'],
+                        'aluno_id' => $resolucao['aluno_id'],
+                        'turma_aluno_id' => $resolucao['turma_aluno_id'],
+                        'motivos' => $resolucao['motivos'],
+                    ]);
+
+                    /*
+                 * RESULTADO FINAL E QUADRO DE HONRA
+                 */
+                    $etapaAtual = 'ler_dados_globais_aluno';
+
+                    $resultadoFinal = $this->valorCampo(
+                        $alunoPauta['resultado_final'] ?? null
+                    );
+
+                    $quadroHonra = $this->decimalCampo(
+                        $this->valorCampo(
+                            $alunoPauta['quadro_honra'] ?? null
+                        )
+                    );
+
+                    /*
+                 * CRIAR REGISTO DO ALUNO NO LOTE
+                 */
+                    $etapaAtual = 'criar_batch_aluno';
+
+                    $batchAluno = ImportBatchAluno::query()->create([
+                        'import_batch_id' => $batch->id,
+                        'aluno_id' => $resolucao['aluno_id'],
+                        'turma_aluno_id' => $resolucao['turma_aluno_id'],
+                        'numero_pauta' => $this->numeroInteiro(
+                            $this->valorCampo(
+                                $alunoPauta['numero_pauta'] ?? null
+                            )
+                        ),
+                        'nome_original' => $nomeLido,
+                        'formula_nome_original' => $this->formulaCampo(
+                            $alunoPauta['aluno_nome_lido'] ?? null
+                        ) ?? (
+                            is_string($alunoPauta['aluno_nome_formula'] ?? null)
+                            ? $alunoPauta['aluno_nome_formula']
+                            : null
+                        ),
+                        'resultado_final' => $this->textoCampo($resultadoFinal),
+                        'quadro_honra' => $quadroHonra,
+                        'estado_resolucao' => $resolucao['estado'],
+                        'motivos_json' => $resolucao['motivos'],
+                    ]);
+
+                    $this->logInfo('ALUNO ADICIONADO AO LOTE', [
+                        'batch_id' => $batch->id,
+                        'batch_aluno_id' => $batchAluno->id,
+                        'nome_aluno' => $nomeLido,
+                        'estado_resolucao' => $resolucao['estado'],
+                    ]);
+
+                    /*
+                 * ACTUALIZAR CONTADORES DE ALUNOS
+                 */
+                    if ($resolucao['estado'] === 'RESOLVIDO') {
+                        $contadores['alunos_resolvidos']++;
+                    } elseif ($resolucao['estado'] === 'AMBIGUO') {
+                        $contadores['alunos_ambiguos']++;
+                    } else {
+                        $contadores['alunos_pendentes']++;
+                    }
+
+                    /*
+                 * PROCESSAR DISCIPLINAS DO ALUNO
+                 */
+                    $disciplinasAluno = $alunoPauta['disciplinas'] ?? [];
+
+                    foreach ($disciplinasEsperadas as $chaveDisciplina) {
+                        $etapaAtual = 'processar_disciplina';
+
+                        $dadosDisciplina = $disciplinasAluno[$chaveDisciplina] ?? [];
+
+                        if (! is_array($dadosDisciplina)) {
+                            $dadosDisciplina = [];
+                        }
+
+                        $nomeDisciplina = $pauta['disciplinas'][$chaveDisciplina]['nome'] ?? null;
+
+                        $this->logDebug('PROCESSAMENTO DA DISCIPLINA', [
+                            'batch_id' => $batch->id,
+                            'batch_aluno_id' => $batchAluno->id,
+                            'nome_aluno' => $nomeLido,
+                            'chave_disciplina' => $chaveDisciplina,
+                            'nome_disciplina' => $nomeDisciplina,
+                        ]);
+
+                        /*
                      * RESOLVER DISCIPLINA
                      */
-                    $etapaAtual = 'resolver_disciplina';
+                        $etapaAtual = 'resolver_disciplina';
 
-                    if (
-                        ! is_string($nomeDisciplina)
-                        || trim($nomeDisciplina) === ''
-                    ) {
-                        $disciplinaId = null;
-                        $disciplinaEstado = 'NAO_RESOLVIDA';
+                        if (
+                            ! is_string($nomeDisciplina)
+                            || trim($nomeDisciplina) === ''
+                        ) {
+                            $disciplinaId = null;
+                            $disciplinaEstado = 'NAO_RESOLVIDA';
 
-                        $this->registarDisciplinaNaoResolvida(
-                            $contadores,
-                            $chaveDisciplina,
-                            null,
-                            'NOME_DISCIPLINA_AUSENTE_NO_READER'
-                        );
-
-                        $this->logWarning(
-                            'NOME DA DISCIPLINA AUSENTE NO READER',
-                            [
-                                'chave_disciplina' => $chaveDisciplina,
-                                'nome_aluno' => $nomeLido,
-                            ]
-                        );
-                    } else {
-                        $chaveCatalogo = $this->normalizarTexto(
-                            $nomeDisciplina
-                        );
-
-                        $disciplinaId = $disciplinasCatalogo[$chaveCatalogo] ?? null;
-
-                        $disciplinaEstado = $disciplinaId !== null
-                            ? 'RESOLVIDA'
-                            : 'NAO_RESOLVIDA';
-
-                        if ($disciplinaId === null) {
                             $this->registarDisciplinaNaoResolvida(
                                 $contadores,
                                 $chaveDisciplina,
-                                $nomeDisciplina,
-                                'DISCIPLINA_NAO_ENCONTRADA_OU_DUPLICADA_NO_CATALOGO'
+                                null,
+                                'NOME_DISCIPLINA_AUSENTE_NO_READER'
                             );
 
                             $this->logWarning(
-                                'DISCIPLINA NÃO RESOLVIDA',
+                                'NOME DA DISCIPLINA AUSENTE NO READER',
                                 [
                                     'chave_disciplina' => $chaveDisciplina,
-                                    'nome_disciplina' => $nomeDisciplina,
-                                    'chave_normalizada' => $chaveCatalogo,
                                     'nome_aluno' => $nomeLido,
                                 ]
                             );
                         } else {
-                            $this->logDebug('DISCIPLINA RESOLVIDA', [
-                                'chave_disciplina' => $chaveDisciplina,
-                                'nome_disciplina' => $nomeDisciplina,
-                                'disciplina_id' => $disciplinaId,
-                            ]);
-                        }
-                    }
+                            $chaveCatalogo = $this->normalizarTexto(
+                                $nomeDisciplina
+                            );
 
-                    /*
+                            $disciplinaId = $disciplinasCatalogo[$chaveCatalogo] ?? null;
+
+                            $disciplinaEstado = $disciplinaId !== null
+                                ? 'RESOLVIDA'
+                                : 'NAO_RESOLVIDA';
+
+                            if ($disciplinaId === null) {
+                                $this->registarDisciplinaNaoResolvida(
+                                    $contadores,
+                                    $chaveDisciplina,
+                                    $nomeDisciplina,
+                                    'DISCIPLINA_NAO_ENCONTRADA_OU_DUPLICADA_NO_CATALOGO'
+                                );
+
+                                $this->logWarning(
+                                    'DISCIPLINA NÃO RESOLVIDA',
+                                    [
+                                        'chave_disciplina' => $chaveDisciplina,
+                                        'nome_disciplina' => $nomeDisciplina,
+                                        'chave_normalizada' => $chaveCatalogo,
+                                        'nome_aluno' => $nomeLido,
+                                    ]
+                                );
+                            } else {
+                                $this->logDebug('DISCIPLINA RESOLVIDA', [
+                                    'chave_disciplina' => $chaveDisciplina,
+                                    'nome_disciplina' => $nomeDisciplina,
+                                    'disciplina_id' => $disciplinaId,
+                                ]);
+                            }
+                        }
+
+                        /*
                      * EXTRAIR VALORES E FÓRMULAS
                      */
-                    $etapaAtual = 'extrair_valores_disciplina';
+                        $etapaAtual = 'extrair_valores_disciplina';
 
-                    $campos = [
-                        'mt1',
-                        'mt2',
-                        'mt3',
-                        'mfd',
-                        'faltas_injustificadas',
-                    ];
+                        $campos = [
+                            'mt1',
+                            'mt2',
+                            'mt3',
+                            'mfd',
+                            'faltas_injustificadas',
+                        ];
 
-                    /*
+                        /*
                      * PRESERVAR DINAMICAMENTE AS AVALIAÇÕES ORIGINAIS.
                      *
                      * Inclui MAC, NPP (PP), NPT (PT), FI, EX, MF
                      * e outros campos trimestrais reconhecidos pelo leitor.
                      */
-                    foreach (array_keys($dadosDisciplina) as $campoOrigem) {
-                        if (
-                            is_string($campoOrigem)
-                            && preg_match(
-                                '/^(?:mac|npp|npt|mt|mfd|fi|ex|mf)(?:_?\\d+|_anual)?$/i',
-                                $campoOrigem
-                            )
-                        ) {
-                            $campos[] = $campoOrigem;
+                        foreach (array_keys($dadosDisciplina) as $campoOrigem) {
+                            if (
+                                is_string($campoOrigem)
+                                && preg_match(
+                                    '/^(?:mac|npp|npt|mt|mfd|fi|ex|mf)(?:_?\\d+|_anual)?$/i',
+                                    $campoOrigem
+                                )
+                            ) {
+                                $campos[] = $campoOrigem;
+                            }
                         }
-                    }
 
-                    $campos = array_values(array_unique($campos));
+                        $campos = array_values(array_unique($campos));
 
-                    $valores = [];
-                    $formulas = [];
+                        $valores = [];
+                        $formulas = [];
 
-                    foreach ($campos as $campo) {
-                        $celula = $dadosDisciplina[$campo] ?? null;
+                        foreach ($campos as $campo) {
+                            $celula = $dadosDisciplina[$campo] ?? null;
 
-                        $valores[$campo] = $this->valorCampo($celula);
+                            $valores[$campo] = $this->valorCampo($celula);
 
-                        $formula = $this->formulaCampo($celula);
+                            $formula = $this->formulaCampo($celula);
 
-                        if ($formula !== null) {
-                            $formulas[$campo] = $formula;
+                            if ($formula !== null) {
+                                $formulas[$campo] = $formula;
+                            }
                         }
-                    }
 
-                    $estados = [
-                        'mt1_estado' => $this->estadoCampo($valores['mt1']),
-                        'mt2_estado' => $this->estadoCampo($valores['mt2']),
-                        'mt3_estado' => $this->estadoCampo($valores['mt3']),
-                        'mfd_estado' => $this->estadoCampo($valores['mfd']),
-                    ];
+                        $estados = [
+                            'mt1_estado' => $this->estadoCampo($valores['mt1']),
+                            'mt2_estado' => $this->estadoCampo($valores['mt2']),
+                            'mt3_estado' => $this->estadoCampo($valores['mt3']),
+                            'mfd_estado' => $this->estadoCampo($valores['mfd']),
+                        ];
 
-                    $this->logDebug('VALORES DA DISCIPLINA EXTRAÍDOS', [
-                        'nome_aluno' => $nomeLido,
-                        'chave_disciplina' => $chaveDisciplina,
-                        'valores' => $valores,
-                        'estados' => $estados,
-                        'campos_com_formula' => array_keys($formulas),
-                    ]);
+                        $this->logDebug('VALORES DA DISCIPLINA EXTRAÍDOS', [
+                            'nome_aluno' => $nomeLido,
+                            'chave_disciplina' => $chaveDisciplina,
+                            'valores' => $valores,
+                            'estados' => $estados,
+                            'campos_com_formula' => array_keys($formulas),
+                        ]);
 
-                    /*
+                        /*
                      * CRIAR LINHA
                      */
-                    $etapaAtual = 'criar_import_row';
+                        $etapaAtual = 'criar_import_row';
 
-                    $linha = ImportRow::query()->create([
-                        'import_batch_id' => $batch->id,
-                        'import_batch_aluno_id' => $batchAluno->id,
+                        $linha = ImportRow::query()->create([
+                            'import_batch_id' => $batch->id,
+                            'import_batch_aluno_id' => $batchAluno->id,
 
-                        'folha_origem' => $pauta['folha_origem'],
-                        'linha_origem' => $linhaOrigem,
-
-                        'disciplina_id' => $disciplinaId,
-                        'disciplina_lida' => $nomeDisciplina,
-                        'disciplina_estado' => $disciplinaEstado,
-
-                        'mt1' => $this->decimalCampo($valores['mt1']),
-                        'mt2' => $this->decimalCampo($valores['mt2']),
-                        'mt3' => $this->decimalCampo($valores['mt3']),
-                        'mfd' => $this->decimalCampo($valores['mfd']),
-
-                        'mt1_estado' => $estados['mt1_estado'],
-                        'mt2_estado' => $estados['mt2_estado'],
-                        'mt3_estado' => $estados['mt3_estado'],
-                        'mfd_estado' => $estados['mfd_estado'],
-
-                        'faltas_injustificadas' => $this->decimalCampo(
-                            $valores['faltas_injustificadas']
-                        ),
-
-                        'estado' => 'PENDENTE',
-
-                        'motivos_json' => $this->motivosDaLinha(
-                            $resolucao,
-                            $disciplinaEstado,
-                            $estados
-                        ),
-
-                        'dados_origem_json' => [
-                            'disciplina_chave' => $chaveDisciplina,
-                            'disciplina_nome' => $nomeDisciplina,
-                            'valores' => $valores,
-                            'avaliacoes_documentais' => (
-                                $dadosDisciplina['avaliacoes_documentais'] ?? []
-                            ),
-                            'resultado_final_aluno' => $resultadoFinal,
-                            'quadro_honra_aluno' => $quadroHonra,
-                            'numero_pauta' => $this->valorCampo(
-                                $alunoPauta['numero_pauta'] ?? null
-                            ),
-                            'numero_pauta_formula' => $this->formulaCampo(
-                                $alunoPauta['numero_pauta'] ?? null
-                            ) ?? ($alunoPauta['numero_pauta_formula'] ?? null),
-                            'nome_original' => $nomeLido,
+                            'folha_origem' => $pauta['folha_origem'],
                             'linha_origem' => $linhaOrigem,
-                        ],
 
-                        'formulas_json' => [
-                            'nome' => $this->formulaCampo(
-                                $alunoPauta['aluno_nome_lido'] ?? null
-                            ) ?? ($alunoPauta['aluno_nome_formula'] ?? null),
-                            'numero_pauta' => $this->formulaCampo(
-                                $alunoPauta['numero_pauta'] ?? null
-                            ) ?? ($alunoPauta['numero_pauta_formula'] ?? null),
-                            'disciplinas' => $formulas,
-                        ],
-                    ]);
+                            'disciplina_id' => $disciplinaId,
+                            'disciplina_lida' => $nomeDisciplina,
+                            'disciplina_estado' => $disciplinaEstado,
 
-                    $contadores['linhas_criadas']++;
-                    $contadores['disciplinas_processadas']++;
+                            'mt1' => $this->notaInteira($valores['mt1']),
+                            'mt2' => $this->notaInteira($valores['mt2']),
+                            'mt3' => $this->notaInteira($valores['mt3']),
+                            'mfd' => $this->notaInteira($valores['mfd']),
 
-                    $this->logDebug('LINHA DE IMPORTAÇÃO CRIADA', [
-                        'import_row_id' => $linha->id,
+                            'mt1_estado' => $estados['mt1_estado'],
+                            'mt2_estado' => $estados['mt2_estado'],
+                            'mt3_estado' => $estados['mt3_estado'],
+                            'mfd_estado' => $estados['mfd_estado'],
+
+                            'faltas_injustificadas' => $this->decimalCampo(
+                                $valores['faltas_injustificadas']
+                            ),
+
+                            'estado' => 'PENDENTE',
+
+                            'motivos_json' => $this->motivosDaLinha(
+                                $resolucao,
+                                $disciplinaEstado,
+                                $estados
+                            ),
+
+                            'dados_origem_json' => [
+                                'disciplina_chave' => $chaveDisciplina,
+                                'disciplina_nome' => $nomeDisciplina,
+                                'valores' => $valores,
+                                'avaliacoes_documentais' => (
+                                    $dadosDisciplina['avaliacoes_documentais'] ?? []
+                                ),
+                                'resultado_final_aluno' => $resultadoFinal,
+                                'quadro_honra_aluno' => $quadroHonra,
+                                'numero_pauta' => $this->valorCampo(
+                                    $alunoPauta['numero_pauta'] ?? null
+                                ),
+                                'numero_pauta_formula' => $this->formulaCampo(
+                                    $alunoPauta['numero_pauta'] ?? null
+                                ) ?? ($alunoPauta['numero_pauta_formula'] ?? null),
+                                'nome_original' => $nomeLido,
+                                'linha_origem' => $linhaOrigem,
+                            ],
+
+                            'formulas_json' => [
+                                'nome' => $this->formulaCampo(
+                                    $alunoPauta['aluno_nome_lido'] ?? null
+                                ) ?? ($alunoPauta['aluno_nome_formula'] ?? null),
+                                'numero_pauta' => $this->formulaCampo(
+                                    $alunoPauta['numero_pauta'] ?? null
+                                ) ?? ($alunoPauta['numero_pauta_formula'] ?? null),
+                                'disciplinas' => $formulas,
+                            ],
+                        ]);
+
+                        $contadores['linhas_criadas']++;
+                        $contadores['disciplinas_processadas']++;
+
+                        $this->logDebug('LINHA DE IMPORTAÇÃO CRIADA', [
+                            'import_row_id' => $linha->id,
+                            'batch_id' => $batch->id,
+                            'batch_aluno_id' => $batchAluno->id,
+                            'nome_aluno' => $nomeLido,
+                            'disciplina' => $nomeDisciplina,
+                            'disciplina_id' => $disciplinaId,
+                            'disciplina_estado' => $disciplinaEstado,
+                            'estado' => $linha->estado,
+                        ]);
+                    }
+
+                    $this->logInfo('ALUNO PROCESSADO', [
                         'batch_id' => $batch->id,
                         'batch_aluno_id' => $batchAluno->id,
                         'nome_aluno' => $nomeLido,
-                        'disciplina' => $nomeDisciplina,
-                        'disciplina_id' => $disciplinaId,
-                        'disciplina_estado' => $disciplinaEstado,
-                        'estado' => $linha->estado,
+                        'estado_resolucao' => $resolucao['estado'],
+                        'linhas_acumuladas' => $contadores['linhas_criadas'],
                     ]);
                 }
 
-                $this->logInfo('ALUNO PROCESSADO', [
-                    'batch_id' => $batch->id,
-                    'batch_aluno_id' => $batchAluno->id,
-                    'nome_aluno' => $nomeLido,
-                    'estado_resolucao' => $resolucao['estado'],
-                    'linhas_acumuladas' => $contadores['linhas_criadas'],
-                ]);
-            }
-
-            /*
+                /*
              * ACTUALIZAR CONTADORES DO LOTE
              */
-            $etapaAtual = 'actualizar_contadores';
+                $etapaAtual = 'actualizar_contadores';
 
-            $this->definirEtapa($etapaAtual, [
-                'batch_id' => $batch->id,
-            ]);
+                $this->definirEtapa($etapaAtual, [
+                    'batch_id' => $batch->id,
+                ]);
 
-            $batch->update([
-                'contadores' => $contadores,
-            ]);
+                $batch->update([
+                    'contadores' => $contadores,
+                ]);
 
-            $this->logInfo('CONTADORES ACTUALIZADOS', [
-                'batch_id' => $batch->id,
-                'contadores' => $contadores,
-            ]);
+                $this->logInfo('CONTADORES ACTUALIZADOS', [
+                    'batch_id' => $batch->id,
+                    'contadores' => $contadores,
+                ]);
 
-            /*
+                /*
              * DEVOLVER LOTE COMPLETO
              */
-            $etapaAtual = 'carregar_lote_final';
+                $etapaAtual = 'carregar_lote_final';
 
-            $this->definirEtapa($etapaAtual);
+                $this->definirEtapa($etapaAtual);
 
-            $resultado = $batch->fresh([
-                'alunos',
-                'rows',
-            ]);
+                $resultado = $batch->fresh([
+                    'alunos',
+                    'rows',
+                ]);
 
-            $this->logInfo('LOTE DE PRÉ-VISUALIZAÇÃO PREPARADO', [
+                $this->logInfo('LOTE DE PRÉ-VISUALIZAÇÃO PREPARADO', [
+                    'batch_id' => $batch->id,
+                    'total_alunos' => $resultado->alunos->count(),
+                    'total_linhas' => $resultado->rows->count(),
+                ]);
+
+                return $resultado;
+            });
+
+            $this->concluirLog([
                 'batch_id' => $batch->id,
-                'total_alunos' => $resultado->alunos->count(),
-                'total_linhas' => $resultado->rows->count(),
+                'estado' => $batch->estado,
+                'total_alunos' => $batch->alunos->count(),
+                'total_linhas' => $batch->rows->count(),
+                'duracao_transacao_segundos' => round(
+                    microtime(true) - $inicioTransacao,
+                    4
+                ),
             ]);
 
-            return $resultado;
-        });
+            return $batch;
+        } catch (Throwable $e) {
+            $this->etapa = $etapaAtual;
 
-        $this->concluirLog([
-            'batch_id' => $batch->id,
-            'estado' => $batch->estado,
-            'total_alunos' => $batch->alunos->count(),
-            'total_linhas' => $batch->rows->count(),
-            'duracao_transacao_segundos' => round(
-                microtime(true) - $inicioTransacao,
-                4
-            ),
-        ]);
+            $this->registarExcecao(
+                $e,
+                'FALHA AO PREPARAR IMPORTAÇÃO HISTÓRICA'
+            );
 
-        return $batch;
-    } catch (Throwable $e) {
-        $this->etapa = $etapaAtual;
-
-        $this->registarExcecao(
-            $e,
-            'FALHA AO PREPARAR IMPORTAÇÃO HISTÓRICA'
-        );
-
-        throw $e;
+            throw $e;
+        }
     }
-}
 
     /*
     |--------------------------------------------------------------------------
@@ -842,424 +842,424 @@ public function preparar(
      * Bloqueia todos os lotes com o mesmo hash em ordem determinística.
      */
 
-public function confirmar(ImportBatch $batch): ImportBatch
-{
-    $this->iniciarLog('confirmar', [
-        'batch_id' => $batch->id,
-        'ficheiro_hash' => $batch->ficheiro_hash,
-        'estado_actual' => $batch->estado,
-        'turma_id' => $batch->turma_id,
-        'ano_lectivo_id' => $batch->ano_lectivo_id,
-    ]);
+    public function confirmar(ImportBatch $batch): ImportBatch
+    {
+        $this->iniciarLog('confirmar', [
+            'batch_id' => $batch->id,
+            'ficheiro_hash' => $batch->ficheiro_hash,
+            'estado_actual' => $batch->estado,
+            'turma_id' => $batch->turma_id,
+            'ano_lectivo_id' => $batch->ano_lectivo_id,
+        ]);
 
-    $etapaAtual = 'iniciar_transacao_confirmacao';
+        $etapaAtual = 'iniciar_transacao_confirmacao';
 
-    try {
-        $inicio = microtime(true);
+        try {
+            $inicio = microtime(true);
 
-        $resultado = DB::transaction(function () use (
-            $batch,
-            &$etapaAtual
-        ): ImportBatch {
-            /*
+            $resultado = DB::transaction(function () use (
+                $batch,
+                &$etapaAtual
+            ): ImportBatch {
+                /*
              * BLOQUEAR LOTES COM O MESMO HASH
              */
 
-            $etapaAtual = 'bloquear_lotes_mesmo_hash';
+                $etapaAtual = 'bloquear_lotes_mesmo_hash';
 
-            $this->definirEtapa($etapaAtual, [
-                'batch_id' => $batch->id,
-                'ficheiro_hash' => $batch->ficheiro_hash,
-            ]);
-
-            $chavePrimaria = $batch->getKeyName();
-            $idBatch = $batch->getKey();
-
-            $lotesMesmoFicheiro = ImportBatch::query()
-                ->where('ficheiro_hash', $batch->ficheiro_hash)
-                ->orderBy($chavePrimaria)
-                ->lockForUpdate()
-                ->get();
-
-            $this->logInfo('LOTES COM O MESMO HASH BLOQUEADOS', [
-                'batch_id' => $idBatch,
-                'total_lotes' => $lotesMesmoFicheiro->count(),
-            ]);
-
-            $batchBloqueado = $lotesMesmoFicheiro->firstWhere(
-                $chavePrimaria,
-                $idBatch
-            );
-
-            if (! $batchBloqueado) {
-                throw ValidationException::withMessages([
-                    'batch' => 'O lote indicado já não existe ou não está acessível.',
+                $this->definirEtapa($etapaAtual, [
+                    'batch_id' => $batch->id,
+                    'ficheiro_hash' => $batch->ficheiro_hash,
                 ]);
-            }
 
-            /*
+                $chavePrimaria = $batch->getKeyName();
+                $idBatch = $batch->getKey();
+
+                $lotesMesmoFicheiro = ImportBatch::query()
+                    ->where('ficheiro_hash', $batch->ficheiro_hash)
+                    ->orderBy($chavePrimaria)
+                    ->lockForUpdate()
+                    ->get();
+
+                $this->logInfo('LOTES COM O MESMO HASH BLOQUEADOS', [
+                    'batch_id' => $idBatch,
+                    'total_lotes' => $lotesMesmoFicheiro->count(),
+                ]);
+
+                $batchBloqueado = $lotesMesmoFicheiro->firstWhere(
+                    $chavePrimaria,
+                    $idBatch
+                );
+
+                if (! $batchBloqueado) {
+                    throw ValidationException::withMessages([
+                        'batch' => 'O lote indicado já não existe ou não está acessível.',
+                    ]);
+                }
+
+                /*
              * VALIDAR ESTADO
              */
 
-            $etapaAtual = 'validar_estado_batch';
+                $etapaAtual = 'validar_estado_batch';
 
-            $this->definirEtapa($etapaAtual, [
-                'batch_id' => $batchBloqueado->id,
-                'estado' => $batchBloqueado->estado,
-            ]);
-
-            if ($batchBloqueado->estado !== 'PREVIA') {
-                throw ValidationException::withMessages([
-                    'batch' => 'Apenas lotes em pré-visualização podem ser confirmados.',
+                $this->definirEtapa($etapaAtual, [
+                    'batch_id' => $batchBloqueado->id,
+                    'estado' => $batchBloqueado->estado,
                 ]);
-            }
 
-            /*
+                if ($batchBloqueado->estado !== 'PREVIA') {
+                    throw ValidationException::withMessages([
+                        'batch' => 'Apenas lotes em pré-visualização podem ser confirmados.',
+                    ]);
+                }
+
+                /*
              * OBTER DISCIPLINAS ESPERADAS PELO LOTE
              *
              * Recupera as disciplinas persistidas durante a preparação.
              * Lotes antigos utilizam o fallback legado do método auxiliar.
              */
 
-            $etapaAtual = 'obter_disciplinas_esperadas';
+                $etapaAtual = 'obter_disciplinas_esperadas';
 
-            $disciplinasEsperadas = $this->obterDisciplinasEsperadasDoLote(
-                $batchBloqueado
-            );
+                $disciplinasEsperadas = $this->obterDisciplinasEsperadasDoLote(
+                    $batchBloqueado
+                );
 
-            $this->logInfo('DISCIPLINAS ESPERADAS DO LOTE', [
-                'batch_id' => $batchBloqueado->id,
-                'total_disciplinas' => count($disciplinasEsperadas),
-                'disciplinas' => $disciplinasEsperadas,
-            ]);
+                $this->logInfo('DISCIPLINAS ESPERADAS DO LOTE', [
+                    'batch_id' => $batchBloqueado->id,
+                    'total_disciplinas' => count($disciplinasEsperadas),
+                    'disciplinas' => $disciplinasEsperadas,
+                ]);
 
-            /*
+                /*
              * VERIFICAR OUTRO LOTE CONFIRMADO
              */
 
-            $etapaAtual = 'verificar_lote_confirmado';
+                $etapaAtual = 'verificar_lote_confirmado';
 
-            $outroLoteConfirmado = $lotesMesmoFicheiro->contains(
-                fn (ImportBatch $item): bool =>
+                $outroLoteConfirmado = $lotesMesmoFicheiro->contains(
+                    fn(ImportBatch $item): bool =>
                     $item->getKey() !== $idBatch
-                    && $item->estado === 'CONFIRMADO'
-            );
+                        && $item->estado === 'CONFIRMADO'
+                );
 
-            if ($outroLoteConfirmado) {
-                throw ValidationException::withMessages([
-                    'ficheiro' => 'Este ficheiro já foi confirmado noutro lote.',
-                ]);
-            }
+                if ($outroLoteConfirmado) {
+                    throw ValidationException::withMessages([
+                        'ficheiro' => 'Este ficheiro já foi confirmado noutro lote.',
+                    ]);
+                }
 
-            /*
+                /*
              * CARREGAR ALUNOS
              */
 
-            $etapaAtual = 'carregar_alunos_batch';
+                $etapaAtual = 'carregar_alunos_batch';
 
-            $this->definirEtapa($etapaAtual);
+                $this->definirEtapa($etapaAtual);
 
-            $alunos = ImportBatchAluno::query()
-                ->where('import_batch_id', $batchBloqueado->id)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            $this->logInfo('ALUNOS DO LOTE CARREGADOS', [
-                'batch_id' => $batchBloqueado->id,
-                'total_alunos' => $alunos->count(),
-            ]);
-
-            if ($alunos->isEmpty()) {
-                throw ValidationException::withMessages([
-                    'batch' => 'O lote não contém alunos.',
-                ]);
-            }
-
-            $matriculasProcessadas = [];
-
-            /*
-             * PROCESSAR CADA ALUNO
-             */
-
-            foreach ($alunos as $indiceAluno => $aluno) {
-                $etapaAtual = 'validar_aluno';
-
-                $this->definirEtapa($etapaAtual, [
-                    'batch_id' => $batchBloqueado->id,
-                    'batch_aluno_id' => $aluno->id,
-                    'nome_aluno' => $aluno->nome_original,
-                    'indice_aluno' => $indiceAluno,
-                ]);
-
-                if (
-                    $aluno->estado_resolucao !== 'RESOLVIDO'
-                    || ! $aluno->aluno_id
-                    || ! $aluno->turma_aluno_id
-                ) {
-                    $this->logWarning('ALUNO NÃO RESOLVIDO', [
-                        'batch_aluno_id' => $aluno->id,
-                        'nome_aluno' => $aluno->nome_original,
-                        'estado_resolucao' => $aluno->estado_resolucao,
-                        'aluno_id' => $aluno->aluno_id,
-                        'turma_aluno_id' => $aluno->turma_aluno_id,
-                    ]);
-
-                    throw ValidationException::withMessages([
-                        'alunos' => "O aluno {$aluno->nome_original} não está resolvido.",
-                    ]);
-                }
-
-                /*
-                 * EVITAR MATRÍCULA REPETIDA NO LOTE
-                 */
-
-                $etapaAtual = 'verificar_matricula_duplicada';
-
-                if (isset($matriculasProcessadas[$aluno->turma_aluno_id])) {
-                    throw ValidationException::withMessages([
-                        'alunos' => "A matrícula de {$aluno->nome_original} aparece mais de uma vez no lote.",
-                    ]);
-                }
-
-                $matriculasProcessadas[$aluno->turma_aluno_id] = true;
-
-                /*
-                 * VALIDAR MATRÍCULA
-                 */
-
-                $etapaAtual = 'validar_matricula';
-
-                $matricula = TurmaAluno::query()
-                    ->whereKey($aluno->turma_aluno_id)
-                    ->where('aluno_id', $aluno->aluno_id)
-                    ->where('turma_id', $batchBloqueado->turma_id)
-                    ->where('ano_lectivo_id', $batchBloqueado->ano_lectivo_id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $matricula) {
-                    $this->logWarning('MATRÍCULA NÃO ENCONTRADA', [
-                        'batch_aluno_id' => $aluno->id,
-                        'aluno_id' => $aluno->aluno_id,
-                        'turma_aluno_id' => $aluno->turma_aluno_id,
-                    ]);
-
-                    throw ValidationException::withMessages([
-                        'matricula' => "A matrícula de {$aluno->nome_original} já não corresponde à turma e ao ano seleccionados.",
-                    ]);
-                }
-
-                $this->logDebug('MATRÍCULA VALIDADA', [
-                    'nome_aluno' => $aluno->nome_original,
-                    'turma_aluno_id' => $matricula->id,
-                ]);
-
-                /*
-                 * CARREGAR LINHAS
-                 */
-
-                $etapaAtual = 'carregar_linhas_aluno';
-
-                $linhas = ImportRow::query()
+                $alunos = ImportBatchAluno::query()
                     ->where('import_batch_id', $batchBloqueado->id)
-                    ->where('import_batch_aluno_id', $aluno->id)
                     ->orderBy('id')
                     ->lockForUpdate()
                     ->get();
 
-                $this->logInfo('LINHAS DO ALUNO CARREGADAS', [
-                    'batch_aluno_id' => $aluno->id,
-                    'nome_aluno' => $aluno->nome_original,
-                    'total_linhas' => $linhas->count(),
+                $this->logInfo('ALUNOS DO LOTE CARREGADOS', [
+                    'batch_id' => $batchBloqueado->id,
+                    'total_alunos' => $alunos->count(),
                 ]);
 
-                /*
-                 * VALIDAR LINHAS COM BASE NAS DISCIPLINAS DETECTADAS
-                 */
-
-                $etapaAtual = 'validar_linhas_aluno';
-
-                $this->validarLinhasDoAluno(
-                    $linhas,
-                    $aluno->nome_original,
-                    $disciplinasEsperadas
-                );
-
-                $this->logInfo('LINHAS DO ALUNO VALIDADAS', [
-                    'batch_aluno_id' => $aluno->id,
-                    'total_linhas' => $linhas->count(),
-                    'total_disciplinas_esperadas' => count($disciplinasEsperadas),
-                ]);
-
-                /*
-                 * VERIFICAR RESULTADO HISTÓRICO EXISTENTE
-                 */
-
-                $etapaAtual = 'verificar_historico_resultado';
-
-                $resultadoExistente = HistoricoResultado::query()
-                    ->where('turma_aluno_id', $matricula->id)
-                    ->exists();
-
-                if ($resultadoExistente) {
-                    $this->logWarning('RESULTADO HISTÓRICO JÁ EXISTE', [
-                        'turma_aluno_id' => $matricula->id,
-                        'nome_aluno' => $aluno->nome_original,
-                    ]);
-
+                if ($alunos->isEmpty()) {
                     throw ValidationException::withMessages([
-                        'historico' => "Já existe um resultado histórico para {$aluno->nome_original}.",
+                        'batch' => 'O lote não contém alunos.',
                     ]);
                 }
 
+                $matriculasProcessadas = [];
+
                 /*
-                 * VERIFICAR HISTÓRICOS POR DISCIPLINA
+             * PROCESSAR CADA ALUNO
+             */
+
+                foreach ($alunos as $indiceAluno => $aluno) {
+                    $etapaAtual = 'validar_aluno';
+
+                    $this->definirEtapa($etapaAtual, [
+                        'batch_id' => $batchBloqueado->id,
+                        'batch_aluno_id' => $aluno->id,
+                        'nome_aluno' => $aluno->nome_original,
+                        'indice_aluno' => $indiceAluno,
+                    ]);
+
+                    if (
+                        $aluno->estado_resolucao !== 'RESOLVIDO'
+                        || ! $aluno->aluno_id
+                        || ! $aluno->turma_aluno_id
+                    ) {
+                        $this->logWarning('ALUNO NÃO RESOLVIDO', [
+                            'batch_aluno_id' => $aluno->id,
+                            'nome_aluno' => $aluno->nome_original,
+                            'estado_resolucao' => $aluno->estado_resolucao,
+                            'aluno_id' => $aluno->aluno_id,
+                            'turma_aluno_id' => $aluno->turma_aluno_id,
+                        ]);
+
+                        throw ValidationException::withMessages([
+                            'alunos' => "O aluno {$aluno->nome_original} não está resolvido.",
+                        ]);
+                    }
+
+                    /*
+                 * EVITAR MATRÍCULA REPETIDA NO LOTE
                  */
 
-                $etapaAtual = 'verificar_historico_disciplinas';
+                    $etapaAtual = 'verificar_matricula_duplicada';
 
-                foreach ($linhas as $linha) {
-                    $notaExistente = HistoricoNota::query()
+                    if (isset($matriculasProcessadas[$aluno->turma_aluno_id])) {
+                        throw ValidationException::withMessages([
+                            'alunos' => "A matrícula de {$aluno->nome_original} aparece mais de uma vez no lote.",
+                        ]);
+                    }
+
+                    $matriculasProcessadas[$aluno->turma_aluno_id] = true;
+
+                    /*
+                 * VALIDAR MATRÍCULA
+                 */
+
+                    $etapaAtual = 'validar_matricula';
+
+                    $matricula = TurmaAluno::query()
+                        ->whereKey($aluno->turma_aluno_id)
+                        ->where('aluno_id', $aluno->aluno_id)
+                        ->where('turma_id', $batchBloqueado->turma_id)
+                        ->where('ano_lectivo_id', $batchBloqueado->ano_lectivo_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $matricula) {
+                        $this->logWarning('MATRÍCULA NÃO ENCONTRADA', [
+                            'batch_aluno_id' => $aluno->id,
+                            'aluno_id' => $aluno->aluno_id,
+                            'turma_aluno_id' => $aluno->turma_aluno_id,
+                        ]);
+
+                        throw ValidationException::withMessages([
+                            'matricula' => "A matrícula de {$aluno->nome_original} já não corresponde à turma e ao ano seleccionados.",
+                        ]);
+                    }
+
+                    $this->logDebug('MATRÍCULA VALIDADA', [
+                        'nome_aluno' => $aluno->nome_original,
+                        'turma_aluno_id' => $matricula->id,
+                    ]);
+
+                    /*
+                 * CARREGAR LINHAS
+                 */
+
+                    $etapaAtual = 'carregar_linhas_aluno';
+
+                    $linhas = ImportRow::query()
+                        ->where('import_batch_id', $batchBloqueado->id)
+                        ->where('import_batch_aluno_id', $aluno->id)
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->get();
+
+                    $this->logInfo('LINHAS DO ALUNO CARREGADAS', [
+                        'batch_aluno_id' => $aluno->id,
+                        'nome_aluno' => $aluno->nome_original,
+                        'total_linhas' => $linhas->count(),
+                    ]);
+
+                    /*
+                 * VALIDAR LINHAS COM BASE NAS DISCIPLINAS DETECTADAS
+                 */
+
+                    $etapaAtual = 'validar_linhas_aluno';
+
+                    $this->validarLinhasDoAluno(
+                        $linhas,
+                        $aluno->nome_original,
+                        $disciplinasEsperadas
+                    );
+
+                    $this->logInfo('LINHAS DO ALUNO VALIDADAS', [
+                        'batch_aluno_id' => $aluno->id,
+                        'total_linhas' => $linhas->count(),
+                        'total_disciplinas_esperadas' => count($disciplinasEsperadas),
+                    ]);
+
+                    /*
+                 * VERIFICAR RESULTADO HISTÓRICO EXISTENTE
+                 */
+
+                    $etapaAtual = 'verificar_historico_resultado';
+
+                    $resultadoExistente = HistoricoResultado::query()
                         ->where('turma_aluno_id', $matricula->id)
-                        ->where('disciplina_id', $linha->disciplina_id)
                         ->exists();
 
-                    if ($notaExistente) {
-                        $this->logWarning('NOTA HISTÓRICA JÁ EXISTE', [
+                    if ($resultadoExistente) {
+                        $this->logWarning('RESULTADO HISTÓRICO JÁ EXISTE', [
                             'turma_aluno_id' => $matricula->id,
-                            'disciplina_id' => $linha->disciplina_id,
-                            'disciplina' => $linha->disciplina_lida,
                             'nome_aluno' => $aluno->nome_original,
                         ]);
 
                         throw ValidationException::withMessages([
-                            'historico' => "Já existe histórico da disciplina {$linha->disciplina_lida} para {$aluno->nome_original}.",
+                            'historico' => "Já existe um resultado histórico para {$aluno->nome_original}.",
                         ]);
                     }
-                }
 
-                /*
+                    /*
+                 * VERIFICAR HISTÓRICOS POR DISCIPLINA
+                 */
+
+                    $etapaAtual = 'verificar_historico_disciplinas';
+
+                    foreach ($linhas as $linha) {
+                        $notaExistente = HistoricoNota::query()
+                            ->where('turma_aluno_id', $matricula->id)
+                            ->where('disciplina_id', $linha->disciplina_id)
+                            ->exists();
+
+                        if ($notaExistente) {
+                            $this->logWarning('NOTA HISTÓRICA JÁ EXISTE', [
+                                'turma_aluno_id' => $matricula->id,
+                                'disciplina_id' => $linha->disciplina_id,
+                                'disciplina' => $linha->disciplina_lida,
+                                'nome_aluno' => $aluno->nome_original,
+                            ]);
+
+                            throw ValidationException::withMessages([
+                                'historico' => "Já existe histórico da disciplina {$linha->disciplina_lida} para {$aluno->nome_original}.",
+                            ]);
+                        }
+                    }
+
+                    /*
                  * GRAVAR NOTAS HISTÓRICAS
                  */
 
-                $etapaAtual = 'gravar_historico_notas';
+                    $etapaAtual = 'gravar_historico_notas';
 
-                foreach ($linhas as $linha) {
-                    $nota = HistoricoNota::query()->create([
+                    foreach ($linhas as $linha) {
+                        $nota = HistoricoNota::query()->create([
+                            'turma_aluno_id' => $matricula->id,
+                            'aluno_id' => $matricula->aluno_id,
+                            'turma_id' => $batchBloqueado->turma_id,
+                            'ano_lectivo_id' => $batchBloqueado->ano_lectivo_id,
+                            'disciplina_id' => $linha->disciplina_id,
+
+                            'mt1' => $linha->mt1,
+                            'mt2' => $linha->mt2,
+                            'mt3' => $linha->mt3,
+                            'mfd' => $linha->mfd,
+
+                            /*
+                         * Resultado global pertence a historico_resultados.
+                         * Não inventar resultado ou desistência por disciplina.
+                         */
+                            'resultado' => null,
+                            'desistencia' => false,
+
+                            'origem' => 'IMPORTADA',
+                            'import_batch_id' => $batchBloqueado->id,
+                            'import_row_id' => $linha->id,
+                        ]);
+
+                        $this->logDebug('NOTA HISTÓRICA CRIADA', [
+                            'historico_nota_id' => $nota->id,
+                            'import_row_id' => $linha->id,
+                            'batch_aluno_id' => $aluno->id,
+                            'nome_aluno' => $aluno->nome_original,
+                            'disciplina_id' => $linha->disciplina_id,
+                            'disciplina' => $linha->disciplina_lida,
+                        ]);
+
+                        $linha->update([
+                            'estado' => 'CONFIRMADA',
+                        ]);
+
+                        $this->logDebug('LINHA MARCADA COMO CONFIRMADA', [
+                            'import_row_id' => $linha->id,
+                        ]);
+                    }
+
+                    /*
+                 * GRAVAR RESULTADO GLOBAL
+                 */
+
+                    $etapaAtual = 'gravar_historico_resultado';
+
+                    $resultado = HistoricoResultado::query()->create([
                         'turma_aluno_id' => $matricula->id,
                         'aluno_id' => $matricula->aluno_id,
                         'turma_id' => $batchBloqueado->turma_id,
                         'ano_lectivo_id' => $batchBloqueado->ano_lectivo_id,
-                        'disciplina_id' => $linha->disciplina_id,
-
-                        'mt1' => $linha->mt1,
-                        'mt2' => $linha->mt2,
-                        'mt3' => $linha->mt3,
-                        'mfd' => $linha->mfd,
-
-                        /*
-                         * Resultado global pertence a historico_resultados.
-                         * Não inventar resultado ou desistência por disciplina.
-                         */
-                        'resultado' => null,
-                        'desistencia' => false,
-
-                        'origem' => 'IMPORTADA',
+                        'resultado_final' => $aluno->resultado_final,
+                        'quadro_honra' => $aluno->quadro_honra,
                         'import_batch_id' => $batchBloqueado->id,
-                        'import_row_id' => $linha->id,
                     ]);
 
-                    $this->logDebug('NOTA HISTÓRICA CRIADA', [
-                        'historico_nota_id' => $nota->id,
-                        'import_row_id' => $linha->id,
+                    $this->logInfo('RESULTADO HISTÓRICO CRIADO', [
+                        'historico_resultado_id' => $resultado->id,
                         'batch_aluno_id' => $aluno->id,
                         'nome_aluno' => $aluno->nome_original,
-                        'disciplina_id' => $linha->disciplina_id,
-                        'disciplina' => $linha->disciplina_lida,
-                    ]);
-
-                    $linha->update([
-                        'estado' => 'CONFIRMADA',
-                    ]);
-
-                    $this->logDebug('LINHA MARCADA COMO CONFIRMADA', [
-                        'import_row_id' => $linha->id,
+                        'resultado_final' => $aluno->resultado_final,
+                        'quadro_honra' => $aluno->quadro_honra,
                     ]);
                 }
 
                 /*
-                 * GRAVAR RESULTADO GLOBAL
-                 */
-
-                $etapaAtual = 'gravar_historico_resultado';
-
-                $resultado = HistoricoResultado::query()->create([
-                    'turma_aluno_id' => $matricula->id,
-                    'aluno_id' => $matricula->aluno_id,
-                    'turma_id' => $batchBloqueado->turma_id,
-                    'ano_lectivo_id' => $batchBloqueado->ano_lectivo_id,
-                    'resultado_final' => $aluno->resultado_final,
-                    'quadro_honra' => $aluno->quadro_honra,
-                    'import_batch_id' => $batchBloqueado->id,
-                ]);
-
-                $this->logInfo('RESULTADO HISTÓRICO CRIADO', [
-                    'historico_resultado_id' => $resultado->id,
-                    'batch_aluno_id' => $aluno->id,
-                    'nome_aluno' => $aluno->nome_original,
-                    'resultado_final' => $aluno->resultado_final,
-                    'quadro_honra' => $aluno->quadro_honra,
-                ]);
-            }
-
-            /*
              * CONFIRMAR LOTE
              */
 
-            $etapaAtual = 'confirmar_batch';
+                $etapaAtual = 'confirmar_batch';
 
-            $batchBloqueado->update([
-                'estado' => 'CONFIRMADO',
-                'confirmado_em' => now(),
+                $batchBloqueado->update([
+                    'estado' => 'CONFIRMADO',
+                    'confirmado_em' => now(),
+                ]);
+
+                $this->logInfo('LOTE MARCADO COMO CONFIRMADO', [
+                    'batch_id' => $batchBloqueado->id,
+                    'total_alunos' => $alunos->count(),
+                ]);
+
+                $etapaAtual = 'carregar_batch_confirmado';
+
+                return $batchBloqueado->fresh([
+                    'alunos',
+                    'rows',
+                ]);
+            }, 3);
+
+            $this->concluirLog([
+                'batch_id' => $resultado->id,
+                'estado' => $resultado->estado,
+                'total_alunos' => $resultado->alunos->count(),
+                'total_linhas' => $resultado->rows->count(),
+                'duracao_segundos' => round(
+                    microtime(true) - $inicio,
+                    4
+                ),
             ]);
 
-            $this->logInfo('LOTE MARCADO COMO CONFIRMADO', [
-                'batch_id' => $batchBloqueado->id,
-                'total_alunos' => $alunos->count(),
-            ]);
+            return $resultado;
+        } catch (Throwable $e) {
+            $this->etapa = $etapaAtual;
 
-            $etapaAtual = 'carregar_batch_confirmado';
+            $this->registarExcecao(
+                $e,
+                'FALHA AO CONFIRMAR IMPORTAÇÃO HISTÓRICA'
+            );
 
-            return $batchBloqueado->fresh([
-                'alunos',
-                'rows',
-            ]);
-        }, 3);
-
-        $this->concluirLog([
-            'batch_id' => $resultado->id,
-            'estado' => $resultado->estado,
-            'total_alunos' => $resultado->alunos->count(),
-            'total_linhas' => $resultado->rows->count(),
-            'duracao_segundos' => round(
-                microtime(true) - $inicio,
-                4
-            ),
-        ]);
-
-        return $resultado;
-    } catch (Throwable $e) {
-        $this->etapa = $etapaAtual;
-
-        $this->registarExcecao(
-            $e,
-            'FALHA AO CONFIRMAR IMPORTAÇÃO HISTÓRICA'
-        );
-
-        throw $e;
+            throw $e;
+        }
     }
-}
 
 
     /*
@@ -1271,99 +1271,99 @@ public function confirmar(ImportBatch $batch): ImportBatch
     /**
      * Valida a estrutura exacta das oito linhas de cada aluno.
      */
-/**
- * Valida as linhas de cada aluno contra as disciplinas do lote.
- */
-private function validarLinhasDoAluno(
-    $linhas,
-    string $nomeAluno,
-    array $disciplinasEsperadas
-): void {
-    $totalEsperado = count($disciplinasEsperadas);
+    /**
+     * Valida as linhas de cada aluno contra as disciplinas do lote.
+     */
+    private function validarLinhasDoAluno(
+        $linhas,
+        string $nomeAluno,
+        array $disciplinasEsperadas
+    ): void {
+        $totalEsperado = count($disciplinasEsperadas);
 
-    $this->logDebug('A VALIDAR LINHAS DO ALUNO', [
-        'nome_aluno' => $nomeAluno,
-        'total_linhas' => $linhas->count(),
-        'total_disciplinas_esperadas' => $totalEsperado,
-    ]);
-
-    if ($linhas->count() !== $totalEsperado) {
-        $this->logWarning('QUANTIDADE DE LINHAS INVÁLIDA', [
+        $this->logDebug('A VALIDAR LINHAS DO ALUNO', [
             'nome_aluno' => $nomeAluno,
-            'esperado' => $totalEsperado,
-            'recebido' => $linhas->count(),
+            'total_linhas' => $linhas->count(),
+            'total_disciplinas_esperadas' => $totalEsperado,
         ]);
 
-        throw ValidationException::withMessages([
-            'linhas' => "O aluno {$nomeAluno} não possui exactamente as disciplinas esperadas pela pauta.",
-        ]);
-    }
+        if ($linhas->count() !== $totalEsperado) {
+            $this->logWarning('QUANTIDADE DE LINHAS INVÁLIDA', [
+                'nome_aluno' => $nomeAluno,
+                'esperado' => $totalEsperado,
+                'recebido' => $linhas->count(),
+            ]);
 
-    $chavesEncontradas = [];
-    $idsDisciplinas = [];
-
-    foreach ($linhas as $linha) {
-        if (
-            $linha->disciplina_estado !== 'RESOLVIDA'
-            || ! $linha->disciplina_id
-        ) {
             throw ValidationException::withMessages([
-                'disciplinas' => "Existem disciplinas por resolver para {$nomeAluno}.",
+                'linhas' => "O aluno {$nomeAluno} não possui exactamente as disciplinas esperadas pela pauta.",
             ]);
         }
 
-        $dadosOrigem = $linha->dados_origem_json;
+        $chavesEncontradas = [];
+        $idsDisciplinas = [];
 
-        if (
-            ! is_array($dadosOrigem)
-            || ! is_string($dadosOrigem['disciplina_chave'] ?? null)
-        ) {
+        foreach ($linhas as $linha) {
+            if (
+                $linha->disciplina_estado !== 'RESOLVIDA'
+                || ! $linha->disciplina_id
+            ) {
+                throw ValidationException::withMessages([
+                    'disciplinas' => "Existem disciplinas por resolver para {$nomeAluno}.",
+                ]);
+            }
+
+            $dadosOrigem = $linha->dados_origem_json;
+
+            if (
+                ! is_array($dadosOrigem)
+                || ! is_string($dadosOrigem['disciplina_chave'] ?? null)
+            ) {
+                throw ValidationException::withMessages([
+                    'disciplinas' => "Uma linha de {$nomeAluno} não contém a chave documental da disciplina.",
+                ]);
+            }
+
+            $chave = $dadosOrigem['disciplina_chave'];
+
+            if (
+                ! in_array($chave, $disciplinasEsperadas, true)
+                || in_array($chave, $chavesEncontradas, true)
+            ) {
+                throw ValidationException::withMessages([
+                    'disciplinas' => "Existem disciplinas inesperadas ou repetidas para {$nomeAluno}.",
+                ]);
+            }
+
+            $chavesEncontradas[] = $chave;
+            $idsDisciplinas[] = (string) $linha->disciplina_id;
+        }
+
+        $chavesEsperadas = $disciplinasEsperadas;
+
+        sort($chavesEsperadas);
+        sort($chavesEncontradas);
+
+        if ($chavesEncontradas !== $chavesEsperadas) {
             throw ValidationException::withMessages([
-                'disciplinas' => "Uma linha de {$nomeAluno} não contém a chave documental da disciplina.",
+                'disciplinas' => "O conjunto de disciplinas de {$nomeAluno} não corresponde à pauta FINAL.",
             ]);
         }
 
-        $chave = $dadosOrigem['disciplina_chave'];
-
         if (
-            ! in_array($chave, $disciplinasEsperadas, true)
-            || in_array($chave, $chavesEncontradas, true)
+            count(array_unique($idsDisciplinas))
+            !== $totalEsperado
         ) {
             throw ValidationException::withMessages([
-                'disciplinas' => "Existem disciplinas inesperadas ou repetidas para {$nomeAluno}.",
+                'disciplinas' => "Existem disciplinas duplicadas no catálogo para {$nomeAluno}.",
             ]);
         }
 
-        $chavesEncontradas[] = $chave;
-        $idsDisciplinas[] = (string) $linha->disciplina_id;
-    }
-
-    $chavesEsperadas = $disciplinasEsperadas;
-
-    sort($chavesEsperadas);
-    sort($chavesEncontradas);
-
-    if ($chavesEncontradas !== $chavesEsperadas) {
-        throw ValidationException::withMessages([
-            'disciplinas' => "O conjunto de disciplinas de {$nomeAluno} não corresponde à pauta FINAL.",
+        $this->logDebug('VALIDAÇÃO DAS DISCIPLINAS CONCLUÍDA', [
+            'nome_aluno' => $nomeAluno,
+            'total_disciplinas' => $totalEsperado,
+            'disciplinas' => $chavesEncontradas,
         ]);
     }
-
-    if (
-        count(array_unique($idsDisciplinas))
-        !== $totalEsperado
-    ) {
-        throw ValidationException::withMessages([
-            'disciplinas' => "Existem disciplinas duplicadas no catálogo para {$nomeAluno}.",
-        ]);
-    }
-
-    $this->logDebug('VALIDAÇÃO DAS DISCIPLINAS CONCLUÍDA', [
-        'nome_aluno' => $nomeAluno,
-        'total_disciplinas' => $totalEsperado,
-        'disciplinas' => $chavesEncontradas,
-    ]);
-}
 
     /*
     |--------------------------------------------------------------------------
@@ -1777,7 +1777,7 @@ private function validarLinhasDoAluno(
 
                     $motivosAluno = array_values(array_filter(
                         $motivosAluno,
-                        fn ($motivo) => ! in_array(
+                        fn($motivo) => ! in_array(
                             $motivo,
                             [
                                 'MATRICULA_NAO_ENCONTRADA_NA_TURMA_E_ANO',
@@ -1853,7 +1853,7 @@ private function validarLinhasDoAluno(
                     if ($batchAluno->estado_resolucao === 'RESOLVIDO') {
                         $motivos = array_values(array_filter(
                             $motivos,
-                            fn ($motivo) => ! in_array(
+                            fn($motivo) => ! in_array(
                                 $motivo,
                                 $motivosAlunoResolucao,
                                 true
@@ -1864,7 +1864,7 @@ private function validarLinhasDoAluno(
                     if ($linhaAluno->disciplina_estado === 'RESOLVIDA') {
                         $motivos = array_values(array_filter(
                             $motivos,
-                            fn ($motivo) => $motivo !== 'DISCIPLINA_NAO_RESOLVIDA'
+                            fn($motivo) => $motivo !== 'DISCIPLINA_NAO_RESOLVIDA'
                         ));
                     }
 
@@ -1925,7 +1925,7 @@ private function validarLinhasDoAluno(
                             $contadores['disciplinas_nao_resolvidas'] = array_values(
                                 array_filter(
                                     $contadores['disciplinas_nao_resolvidas'] ?? [],
-                                    fn ($item) => ($item['chave'] ?? null) !== $chaveResolvida
+                                    fn($item) => ($item['chave'] ?? null) !== $chaveResolvida
                                 )
                             );
                         }
@@ -2008,6 +2008,31 @@ private function validarLinhasDoAluno(
     }
 
     /**
+     * Converte notas numéricas para inteiros.
+     * Arredonda metade para cima e preserva valores nulos.
+     */
+    private function notaInteira(mixed $valor): ?int
+    {
+        if ($valor === null || $valor === '') {
+            return null;
+        }
+
+        if (is_string($valor)) {
+            $valor = trim($valor);
+
+            if ($valor === '') {
+                return null;
+            }
+        }
+
+        if (! is_numeric($valor)) {
+            return null;
+        }
+
+        return (int) round((float) $valor, 0, PHP_ROUND_HALF_UP);
+    }
+
+    /**
      * Converte somente valores numéricos.
      * Zero é válido; EEF permanece no campo textual de estado.
      */
@@ -2072,48 +2097,48 @@ private function validarLinhasDoAluno(
     | Motivos de validação
     |--------------------------------------------------------------------------
     */
-/**
- * Obtém as disciplinas esperadas pelo lote.
- *
- * Lotes antigos não possuem disciplinas_chaves e utilizam
- * temporariamente a lista histórica original.
- */
-private function obterDisciplinasEsperadasDoLote(
-    ImportBatch $batch
-): array {
-    $contadores = $batch->contadores ?? [];
+    /**
+     * Obtém as disciplinas esperadas pelo lote.
+     *
+     * Lotes antigos não possuem disciplinas_chaves e utilizam
+     * temporariamente a lista histórica original.
+     */
+    private function obterDisciplinasEsperadasDoLote(
+        ImportBatch $batch
+    ): array {
+        $contadores = $batch->contadores ?? [];
 
-    $disciplinas = $contadores['disciplinas_chaves']
-        ?? self::DISCIPLINAS;
+        $disciplinas = $contadores['disciplinas_chaves']
+            ?? self::DISCIPLINAS;
 
-    if (
-        ! is_array($disciplinas)
-        || $disciplinas === []
-    ) {
-        throw ValidationException::withMessages([
-            'disciplinas' => 'O lote não contém uma definição válida das disciplinas esperadas.',
-        ]);
-    }
-
-    foreach ($disciplinas as $disciplina) {
         if (
-            ! is_string($disciplina)
-            || trim($disciplina) === ''
+            ! is_array($disciplinas)
+            || $disciplinas === []
         ) {
             throw ValidationException::withMessages([
-                'disciplinas' => 'A definição de disciplinas do lote contém chaves inválidas.',
+                'disciplinas' => 'O lote não contém uma definição válida das disciplinas esperadas.',
             ]);
         }
-    }
 
-    if (count(array_unique($disciplinas)) !== count($disciplinas)) {
-        throw ValidationException::withMessages([
-            'disciplinas' => 'A definição de disciplinas do lote contém chaves repetidas.',
-        ]);
-    }
+        foreach ($disciplinas as $disciplina) {
+            if (
+                ! is_string($disciplina)
+                || trim($disciplina) === ''
+            ) {
+                throw ValidationException::withMessages([
+                    'disciplinas' => 'A definição de disciplinas do lote contém chaves inválidas.',
+                ]);
+            }
+        }
 
-    return array_values($disciplinas);
-}
+        if (count(array_unique($disciplinas)) !== count($disciplinas)) {
+            throw ValidationException::withMessages([
+                'disciplinas' => 'A definição de disciplinas do lote contém chaves repetidas.',
+            ]);
+        }
+
+        return array_values($disciplinas);
+    }
     private function motivosDaLinha(
         array $resolucao,
         string $disciplinaEstado,

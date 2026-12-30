@@ -8,23 +8,32 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-
 #[Fillable([
     'tenant_id',
     'turma_aluno_id',
+    'historico_percurso_id',
     'aluno_id',
     'turma_id',
     'ano_lectivo_id',
     'disciplina_id',
+    'mac1',
+    'npp1',
+    'npt1',
     'mt1',
+    'mac2',
+    'npp2',
+    'npt2',
     'mt2',
+    'mac3',
+    'npp3',
+    'npt3',
     'mt3',
-    'mfd',
-    'ex',
-    'mf',
     'fi1',
     'fi2',
     'fi3',
+    'mfd',
+    'ex',
+    'mf',
     'fi_anual',
     'resultado',
     'desistencia',
@@ -39,16 +48,25 @@ class HistoricoNota extends Model
     protected function casts(): array
     {
         return [
+            'mt1' => 'integer',
+            'mt2' => 'integer',
+            'mt3' => 'integer',
+            'mfd' => 'integer',
             'desistencia' => 'boolean',
-            'mt1' => 'decimal:2',
-            'mt2' => 'decimal:2',
-            'mt3' => 'decimal:2',
-            'mfd' => 'decimal:2',
-            'ex' => 'decimal:2',
-            'mf' => 'decimal:2',
+            'mac1' => 'decimal:2',
+            'npp1' => 'decimal:2',
+            'npt1' => 'decimal:2',
+            'mac2' => 'decimal:2',
+            'npp2' => 'decimal:2',
+            'npt2' => 'decimal:2',
+            'mac3' => 'decimal:2',
+            'npp3' => 'decimal:2',
+            'npt3' => 'decimal:2',
             'fi1' => 'decimal:2',
             'fi2' => 'decimal:2',
             'fi3' => 'decimal:2',
+            'ex' => 'decimal:2',
+            'mf' => 'decimal:2',
             'fi_anual' => 'decimal:2',
         ];
     }
@@ -57,6 +75,8 @@ class HistoricoNota extends Model
     {
         return $this->belongsTo(TurmaAluno::class, 'turma_aluno_id');
     }
+
+
 
     public function importBatch(): BelongsTo
     {
@@ -77,6 +97,7 @@ class HistoricoNota extends Model
     {
         return $this->hasOne(HistoricoNota::class, 'import_row_id');
     }
+
     public function importRow(): BelongsTo
     {
         return $this->belongsTo(ImportRow::class, 'import_row_id');

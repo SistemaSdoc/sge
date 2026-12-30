@@ -29,6 +29,7 @@ use App\Policies\Tenant\ConselhoNotaPolicy;
 use App\Policies\Tenant\DocumentoPolicy;
 use App\Policies\Tenant\GrelhaCurricularPolicy;
 use App\Policies\Tenant\GrupoPapPolicy;
+use App\Policies\Tenant\HistoricoImportacaoPolicy;
 use App\Policies\Tenant\HorarioPolicy;
 use App\Policies\Tenant\ItemPagavelPolicy;
 use App\Policies\Tenant\PautaPolicy;
@@ -67,7 +68,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->make(ChannelManager::class)->extend(
             'mail',
-            fn($app) => $app->make(InstitutionLogoMailChannel::class)
+            fn ($app) => $app->make(InstitutionLogoMailChannel::class)
         );
 
         Inertia::handleExceptionsUsing(function (ExceptionResponse $response): ?ExceptionResponse {
@@ -94,7 +95,7 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define(
             'viewLogViewer',
-            fn(mixed $user): bool => $user instanceof CentralUser
+            fn (mixed $user): bool => $user instanceof CentralUser
                 && $user->hasAnyRole(['SuperAdmin', 'Developer']),
         );
 
@@ -155,7 +156,7 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define(
             'manageHistorico',
-            [\App\Policies\Tenant\HistoricoImportacaoPolicy::class, 'manage']
+            [HistoricoImportacaoPolicy::class, 'manage']
         );
         Gate::before(function ($user, $ability, array $arguments) {
             if (in_array($ability, [
@@ -216,13 +217,13 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Password::defaults(
-            fn(): ?Password => app()->isProduction()
+            fn (): ?Password => app()->isProduction()
                 ? Password::min(12)
-                ->mixedCase()
-                ->letters()
-                ->numbers()
-                ->symbols()
-                ->uncompromised()
+                    ->mixedCase()
+                    ->letters()
+                    ->numbers()
+                    ->symbols()
+                    ->uncompromised()
                 : null,
         );
     }

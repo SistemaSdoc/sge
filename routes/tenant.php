@@ -21,6 +21,7 @@ use App\Http\Controllers\Tenant\ClasseTurnoDisciplinaHorarioController;
 use App\Http\Controllers\Tenant\ClasseTurnoTurmaController;
 use App\Http\Controllers\Tenant\Colegios\ExportarListaAlunosTurmaController;
 use App\Http\Controllers\Tenant\CompletarPerfilController;
+use App\Http\Controllers\Tenant\ConselhoNotaController;
 use App\Http\Controllers\Tenant\CursoClasseController;
 use App\Http\Controllers\Tenant\CursoClasseTurnoController;
 use App\Http\Controllers\Tenant\CursoTuteladoController;
@@ -33,7 +34,10 @@ use App\Http\Controllers\Tenant\DocumentosController;
 use App\Http\Controllers\Tenant\FichaMatriculaController;
 use App\Http\Controllers\Tenant\FolhaAprovacaoController;
 use App\Http\Controllers\Tenant\GrelhaCurricularController;
+use App\Http\Controllers\Tenant\Historico\HistoricoManualController;
+use App\Http\Controllers\Tenant\HistoricoNotaController;
 use App\Http\Controllers\Tenant\HorarioController;
+use App\Http\Controllers\Tenant\ImportarHistoricoController;
 use App\Http\Controllers\Tenant\InscricaoController;
 use App\Http\Controllers\Tenant\InstituicaoController;
 use App\Http\Controllers\Tenant\InstituicaoCurso\TurmaDisciplinaProfessorController;
@@ -77,7 +81,6 @@ use App\Http\Controllers\Tenant\RoleController;
 use App\Http\Controllers\Tenant\SolicitacaoEdicaoPautaController;
 use App\Http\Controllers\Tenant\SubmissaoProvaController;
 use App\Http\Controllers\Tenant\TurmaController;
-use App\Http\Controllers\Tenant\ImportarHistoricoController;
 use App\Http\Controllers\Tenant\TurnoController;
 use App\Http\Controllers\Tenant\UserController;
 use App\Http\Controllers\Tenant\UserPermissionController;
@@ -90,7 +93,6 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
-use App\Http\Controllers\Tenant\ConselhoNotaController;
 
 /*
 |--------------------------------------------------------------------------
@@ -877,6 +879,10 @@ Route::middleware([
                 ->middleware('propina.em.dia')
                 ->name('notas.aluno.index');
 
+            Route::get('minhas-notas/historico', [HistoricoNotaController::class, 'index'])
+                ->middleware('propina.em.dia')
+                ->name('notas.aluno.historico');
+
             Route::get('grelha-curricular', [GrelhaCurricularController::class, 'index'])
                 ->middleware('propina.em.dia')
                 ->name('grelha-curricular.index');
@@ -926,7 +932,6 @@ Route::middleware([
                     CheckTenantStatus::class,
                 ])
                 ->name('conselho-notas.turmas.show');
-
 
             Route::get('conselho-notas/turmas/{turma}/gestao', [
                 ConselhoNotaController::class,
@@ -1034,6 +1039,16 @@ Route::middleware([
 
             Route::get('alunos/{aluno}', [AlunoController::class, 'show'])
                 ->name('alunos.show');
+
+            Route::get('alunos/{aluno}/historico-manual', [
+                HistoricoManualController::class,
+                'create',
+            ])->name('alunos.historico-manual.create');
+
+            Route::post('alunos/{aluno}/historico-manual', [
+                HistoricoManualController::class,
+                'store',
+            ])->name('alunos.historico-manual.store');
 
             Route::get('turmas', [TurmaController::class, 'index'])
                 ->name('turmas.index');

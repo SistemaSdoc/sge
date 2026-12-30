@@ -52,15 +52,16 @@ class ImportRow extends Model
     protected function casts(): array
     {
         return [
+            'mt1' => 'integer',
+            'mt2' => 'integer',
+            'mt3' => 'integer',
+            'mfd' => 'integer',
             'linha_origem' => 'integer',
             'desistencia' => 'boolean',
             'mac' => 'decimal:2',
             'npp' => 'decimal:2',
             'npt' => 'decimal:2',
-            'mt1' => 'decimal:2',
-            'mt2' => 'decimal:2',
-            'mt3' => 'decimal:2',
-            'mfd' => 'decimal:2',
+
             'fi1' => 'decimal:2',
             'fi2' => 'decimal:2',
             'fi3' => 'decimal:2',
@@ -88,9 +89,7 @@ class ImportRow extends Model
     }
 
     public function historicoNota(): HasOne
-{
-    return $this->hasOne(HistoricoNota::class, 'import_row_id');
-}
-
-
+    {
+        return $this->hasOne(HistoricoNota::class, 'import_row_id');
+    }
 }

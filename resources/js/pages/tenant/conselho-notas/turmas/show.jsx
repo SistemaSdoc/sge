@@ -211,13 +211,7 @@ export default function Show({
 
             <div className="space-y-6 p-4 md:p-6">
                 <div>
-                    <Link
-                        href={conselhoNotasIndex().url}
-                        className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                    >
-                        <ArrowLeft className="size-4" />
-                        Voltar às turmas
-                    </Link>
+
 
                     <Card className="gap-0! overflow-visible pb-0">
                         <CardHeader className="border-b border-foreground/10">
@@ -227,8 +221,14 @@ export default function Show({
                                         <BreadcrumbList className="flex-wrap">
                                             <BreadcrumbItem>
                                                 <BreadcrumbPage className="text-sm font-semibold text-secondary">
-                                                    Conselho de Notas
-                                                </BreadcrumbPage>
+
+                                                    <Link
+                                                        href={conselhoNotasIndex().url}
+                                                    >
+
+                                                        Conselho de Notas
+
+                                                    </Link>                     </BreadcrumbPage>
                                             </BreadcrumbItem>
 
                                             <BreadcrumbSeparator />

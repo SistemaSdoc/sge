@@ -23,6 +23,14 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbLink,
+    BreadcrumbList,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
 
 import { Input } from '@/components/ui/input';
 import {
@@ -259,55 +267,55 @@ export default function GestaoConselhoNotas({
     }
 
 
-function submeterAlteracao(event) {
-    event.preventDefault();
+    function submeterAlteracao(event) {
+        event.preventDefault();
 
-    if (!notaSelecionada || !campoActual) {
-        return;
+        if (!notaSelecionada || !campoActual) {
+            return;
+        }
+
+        const valor = formularioAlteracao.data.alteracoes[campoActual.key];
+
+        if (valor === undefined || valor === '') {
+            return;
+        }
+
+        if (!formularioAlteracao.data.motivo.trim()) {
+            return;
+        }
+
+        if (!window.confirm(
+            'Confirma o registo desta alteração? A decisão será gravada imediatamente e ficará no histórico imutável.',
+        )) {
+            return;
+        }
+
+        formularioAlteracao.transform((dados) => ({
+            ...dados,
+            alteracoes: {
+                [campoActual.key]: dados.alteracoes[campoActual.key],
+            },
+        }));
+
+        formularioAlteracao.post(
+            alterar({
+                turma: turma.id,
+                nota: notaSelecionada.id,
+            }).url,
+            {
+                preserveScroll: true,
+
+                onSuccess: () => {
+                    cancelarAlteracao();
+                },
+
+                onError: (errors) => {
+                    console.error('[ConselhoNotas] onError:', errors);
+                },
+
+            },
+        );
     }
-
-    const valor = formularioAlteracao.data.alteracoes[campoActual.key];
-
-    if (valor === undefined || valor === '') {
-        return;
-    }
-
-    if (!formularioAlteracao.data.motivo.trim()) {
-        return;
-    }
-
-    if (!window.confirm(
-        'Confirma o registo desta alteração? A decisão será gravada imediatamente e ficará no histórico imutável.',
-    )) {
-        return;
-    }
-
-    formularioAlteracao.transform((dados) => ({
-        ...dados,
-        alteracoes: {
-            [campoActual.key]: dados.alteracoes[campoActual.key],
-        },
-    }));
-
-formularioAlteracao.post(
-    alterar({
-        turma: turma.id,
-        nota: notaSelecionada.id,
-    }).url,
-    {
-        preserveScroll: true,
-
-        onSuccess: () => {
-            cancelarAlteracao();
-        },
-
-        onError: (errors) => {
-            console.error('[ConselhoNotas] onError:', errors);
-        },
-
-    },
-);
-}
 
 
     function submeterReversao(event) {
@@ -356,19 +364,28 @@ formularioAlteracao.post(
 
             <div className="flex flex-col gap-6 p-4 md:p-6">
                 <div className="flex flex-col gap-4">
-                    <div>
-                        <Button variant="ghost" size="sm" asChild>
-                            <Link href={conselhoNotasIndex.url()}>
-                                <ArrowLeft className="mr-2 size-4" />
-                                Voltar ao Conselho de Notas
-                            </Link>
-                        </Button>
-                    </div>
+                    <Breadcrumb>
+                        <BreadcrumbList className="flex-wrap">
+                            <BreadcrumbItem>
+                                <BreadcrumbPage className="text-sm font-semibold text-secondary">
+                                    <Link href={conselhoNotasIndex().url}>
+                                        Conselho de Notas
+                                    </Link>
+                                </BreadcrumbPage>
+                            </BreadcrumbItem>
+
+                            <BreadcrumbSeparator />
+
+                            <BreadcrumbItem>
+                                <BreadcrumbPage className="line-clamp-2 text-sm font-semibold text-primary">
+                                    {turma.nome ?? 'Turma'}
+                                </BreadcrumbPage>
+                            </BreadcrumbItem>
+                        </BreadcrumbList>
+                    </Breadcrumb>
 
                     <div>
-                        <h1 className="text-xl font-bold tracking-tight">
-                            Gestão do Conselho de Notas
-                        </h1>
+
 
                         <p className="text-sm text-muted-foreground">
                             {turma.nome}

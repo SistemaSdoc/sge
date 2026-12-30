@@ -193,81 +193,116 @@ class PrepareAlunoShow
         ];
     }
 
-    /**
-     * Histórico importado, agrupado por inscrição/classe do próprio aluno.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function historicoAcademico(Aluno $aluno): array
-    {
-        $notasHistoricas = HistoricoNota::query()
-            ->where('aluno_id', $aluno->id)
-            ->get(['id', 'turma_aluno_id']);
 
-        $resultadosHistoricos = HistoricoResultado::query()
-            ->where('aluno_id', $aluno->id)
-            ->get([
-                'id',
-                'turma_aluno_id',
-                'resultado_final',
-                'quadro_honra',
-            ]);
+/**
+ * Histórico importado, agrupado por inscrição/classe do próprio aluno.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+private function historicoAcademico(Aluno $aluno): array
+{
+    $notasHistoricas = HistoricoNota::query()
+        ->where('aluno_id', $aluno->id)
+        ->with('disciplina')
+        ->get([
+            'id',
+            'turma_aluno_id',
+            'disciplina_id',
+            'mt1',
+            'mt2',
+            'mt3',
+            'mfd',
+        ]);
 
-        $inscricaoIds = $notasHistoricas->pluck('turma_aluno_id')
-            ->merge($resultadosHistoricos->pluck('turma_aluno_id'))
-            ->filter()
-            ->unique()
-            ->values();
+    $resultadosHistoricos = HistoricoResultado::query()
+        ->where('aluno_id', $aluno->id)
+        ->get([
+            'id',
+            'turma_aluno_id',
+            'resultado_final',
+            'quadro_honra',
+        ]);
 
-        if ($inscricaoIds->isEmpty()) {
-            return [];
-        }
+    $inscricaoIds = $notasHistoricas->pluck('turma_aluno_id')
+        ->merge($resultadosHistoricos->pluck('turma_aluno_id'))
+        ->filter()
+        ->unique()
+        ->values();
 
-        $inscricoes = TurmaAluno::query()
-            ->where('aluno_id', $aluno->id)
-            ->whereIn('id', $inscricaoIds)
-            ->with([
-                'turma.cursoClasseTurno.cursoClasse.classe',
-                'turma.anoLectivo',
-            ])
-            ->get()
-            ->keyBy('id');
-
-        return $inscricaoIds
-            ->map(function ($inscricaoId) use ($inscricoes, $notasHistoricas, $resultadosHistoricos) {
-                $inscricao = $inscricoes->get($inscricaoId);
-
-                if (! $inscricao || ! $inscricao->turma) {
-                    return null;
-                }
-
-                $turma = $inscricao->turma;
-                $resultado = $resultadosHistoricos->firstWhere(
-                    'turma_aluno_id',
-                    $inscricaoId,
-                );
-
-                $nomeClasse = $turma->cursoClasseTurno
-                    ?->cursoClasse
-                    ?->classe
-                    ?->nome;
-
-                return [
-                    'id' => (string) $inscricaoId,
-                    'classe' => $nomeClasse ?? 'Classe não identificada',
-                    'ano_lectivo' => $turma->anoLectivo?->nome ?? 'Ano lectivo não identificado',
-                    'resultado' => $resultado?->resultado_final ?? $inscricao->resultado,
-                    'status' => $resultado?->resultado_final ?? $inscricao->situacao,
-                    'disciplinas_count' => $notasHistoricas
-                        ->where('turma_aluno_id', $inscricaoId)
-                        ->count(),
-                    'quadro_honra' => $resultado?->quadro_honra,
-                ];
-            })
-            ->filter()
-            ->sortByDesc('ano_lectivo')
-            ->values()
-            ->all();
+    if ($inscricaoIds->isEmpty()) {
+        return [];
     }
+
+    $notasPorInscricao = $notasHistoricas->groupBy('turma_aluno_id');
+
+    $inscricoes = TurmaAluno::query()
+        ->where('aluno_id', $aluno->id)
+        ->whereIn('id', $inscricaoIds)
+        ->with([
+            'turma.cursoClasseTurno.cursoClasse.classe',
+            'turma.anoLectivo',
+        ])
+        ->get()
+        ->keyBy('id');
+
+    return $inscricaoIds
+        ->map(function ($inscricaoId) use (
+            $inscricoes,
+            $notasPorInscricao,
+            $resultadosHistoricos
+        ) {
+            $inscricao = $inscricoes->get($inscricaoId);
+
+            if (! $inscricao || ! $inscricao->turma) {
+                return null;
+            }
+
+            $turma = $inscricao->turma;
+
+            $resultado = $resultadosHistoricos->firstWhere(
+                'turma_aluno_id',
+                $inscricaoId,
+            );
+
+            $nomeClasse = $turma->cursoClasseTurno
+                ?->cursoClasse
+                ?->classe
+                ?->nome;
+
+            $classificacoes = $notasPorInscricao
+                ->get($inscricaoId, collect())
+                ->map(fn (HistoricoNota $nota) => [
+                    'id' => (string) $nota->id,
+                    'disciplina' => $nota->disciplina?->nome
+                        ?? 'Disciplina não identificada',
+                    'mt1' => $nota->mt1,
+                    'mt2' => $nota->mt2,
+                    'mt3' => $nota->mt3,
+                    'mfd' => $nota->mfd,
+                ])
+                ->sortBy('disciplina')
+                ->values()
+                ->all();
+
+            return [
+                'id' => (string) $inscricaoId,
+                'classe' => $nomeClasse ?? 'Classe não identificada',
+                'ano_lectivo' => $turma->anoLectivo?->nome
+                    ?? 'Ano lectivo não identificado',
+                'resultado' => $resultado?->resultado_final
+                    ?? $inscricao->resultado,
+                'status' => $resultado?->resultado_final
+                    ?? $inscricao->situacao,
+                'disciplinas_count' => count($classificacoes),
+                'quadro_honra' => $resultado?->quadro_honra,
+                'classificacoes' => $classificacoes,
+            ];
+        })
+        ->filter()
+        ->sortByDesc('ano_lectivo')
+        ->values()
+        ->all();
+}
+
 
 }
