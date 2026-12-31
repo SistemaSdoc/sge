@@ -20,14 +20,15 @@ class VerificadorPropinaService
             'aluno_id' => $aluno->id,
         ]);
 
-        // Todas as turmas
         $turmas = $aluno->turmas()
             ->wherePivot('is_historico', false)
             ->with(['anoLectivo', 'cursoClasseTurno.cursoClasse'])
             ->get();
 
         if ($turmas->isEmpty()) {
-            Log::debug('[VerificadorPropinaService] SEM TURMAS', ['aluno_id' => $aluno->id]);
+            Log::debug('[VerificadorPropinaService] SEM TURMAS', [
+                'aluno_id' => $aluno->id,
+            ]);
 
             return [];
         }
@@ -42,6 +43,7 @@ class VerificadorPropinaService
 
         foreach ($turmas as $turma) {
             $anoLectivo = $turma->anoLectivo;
+
             if (! $anoLectivo) {
                 continue;
             }
@@ -52,22 +54,37 @@ class VerificadorPropinaService
                 ?? $turma->cursoClasseTurno?->curso_classe_id
                 ?? null;
 
-            $classeId = $turma->classe_id
-                ?? $turma->cursoClasseTurno?->cursoClasse?->classe_id
-                ?? null;
+            // Sem uma associação de curso e classe não é possível
+            // determinar com segurança a propina aplicável.
+            if (! $cursoClasseId) {
+                Log::warning(
+                    '[VerificadorPropinaService] TURMA SEM CURSO_CLASSE',
+                    [
+                        'aluno_id' => $aluno->id,
+                        'turma_id' => $turma->id,
+                    ]
+                );
 
-            $inicioAno = Carbon::parse($anoLectivo->data_inicio)->startOfMonth();
-            $fimAno = Carbon::parse($anoLectivo->data_fim)->startOfMonth();
+                continue;
+            }
 
-            // Usa o created_at do pivot (entrada nesta turma) como início
-            // em vez do data_matricula global do aluno
+            $inicioAno = Carbon::parse($anoLectivo->data_inicio)
+                ->startOfMonth();
+
+            $fimAno = Carbon::parse($anoLectivo->data_fim)
+                ->startOfMonth();
+
+            // Usa a data de entrada nesta turma como início da cobrança.
             $entradaNaTurma = $turma->pivot->created_at
                 ? Carbon::parse($turma->pivot->created_at)->startOfMonth()
                 : $inicioAno;
 
-            $inicio = $entradaNaTurma->lt($inicioAno) ? $inicioAno : $entradaNaTurma;
+            $inicio = $entradaNaTurma->lt($inicioAno)
+                ? $inicioAno
+                : $entradaNaTurma;
 
             $fim = Carbon::now()->startOfMonth();
+
             if ($fim->gt($fimAno)) {
                 $fim = $fimAno;
             }
@@ -76,52 +93,52 @@ class VerificadorPropinaService
                 continue;
             }
 
-            $query = ItemPagavel::query()
+            // Apenas propinas associadas exactamente ao curso e classe
+            // da turma actual. Não incluir itens universais nem itens
+            // pertencentes a outras classes ou cursos.
+            $itensAplicaveis = ItemPagavel::query()
                 ->where('instituicao_id', $aluno->user->instituicao_id)
-                ->ativos();
-
-            if ($cursoClasseId || $classeId) {
-                $query->where(function ($q) use ($cursoClasseId, $classeId) {
-                    $q->whereNull('curso_classe_id');
-                    if ($cursoClasseId) {
-                        $q->orWhere('curso_classe_id', $cursoClasseId);
-                    }
-                    if ($classeId) {
-                        $q->orWhereExists(function ($sub) use ($classeId) {
-                            $sub->from('curso_classe')
-                                ->whereColumn('curso_classe.id', 'itens_pagaveis.curso_classe_id')
-                                ->where('curso_classe.classe_id', $classeId);
-                        });
-                    }
-                });
-            } else {
-                $query->whereNull('curso_classe_id');
-            }
-
-            $itensAplicaveis = $query->get()->filter(fn ($item) => $this->ehItemDeBloqueio($item));
+                ->where('curso_classe_id', $cursoClasseId)
+                ->ativos()
+                ->get()
+                ->filter(fn (ItemPagavel $item) => $this->ehItemDeBloqueio($item));
 
             foreach ($itensAplicaveis as $item) {
-                $pagosDoItem = $pagamentosExistentes->get($item->id, collect());
+                $pagosDoItem = $pagamentosExistentes->get(
+                    $item->id,
+                    collect()
+                );
 
                 if ($item->frequencia === 'mensal') {
                     $pendencias = $pendencias->merge(
-                        $this->pendenciasMensais($item, $pagosDoItem, $inicio, $fim)
+                        $this->pendenciasMensais(
+                            $item,
+                            $pagosDoItem,
+                            $inicio,
+                            $fim
+                        )
                     );
-                } else {
-                    $anoCorrente = $anoLectivo->data_inicio->year;
-                    $jaPago = $pagosDoItem->where('ano', $anoCorrente)->isNotEmpty();
-                    if (! $jaPago) {
-                        $pendencias->push([
-                            'item_pagavel_id' => $item->id,
-                            'nome' => $item->nome,
-                            'frequencia' => $item->frequencia,
-                            'mes' => null,
-                            'ano' => $anoCorrente,
-                            'valor_base' => (float) $item->valor,
-                            'multa' => 0.0,
-                            'valor' => (float) $item->valor,
-                        ]);
-                    }
+
+                    continue;
+                }
+
+                $anoCorrente = Carbon::parse($anoLectivo->data_inicio)->year;
+
+                $jaPago = $pagosDoItem
+                    ->where('ano', $anoCorrente)
+                    ->isNotEmpty();
+
+                if (! $jaPago) {
+                    $pendencias->push([
+                        'item_pagavel_id' => $item->id,
+                        'nome' => $item->nome,
+                        'frequencia' => $item->frequencia,
+                        'mes' => null,
+                        'ano' => $anoCorrente,
+                        'valor_base' => (float) $item->valor,
+                        'multa' => 0.0,
+                        'valor' => (float) $item->valor,
+                    ]);
                 }
             }
         }
@@ -145,6 +162,7 @@ class VerificadorPropinaService
     private function ehItemDeBloqueio(ItemPagavel $item): bool
     {
         $nome = Str::lower(Str::ascii($item->nome));
+
         foreach (self::TERMOS_BLOQUEIO as $termo) {
             if (Str::contains($nome, $termo)) {
                 return true;
@@ -154,8 +172,12 @@ class VerificadorPropinaService
         return false;
     }
 
-    private function pendenciasMensais(ItemPagavel $item, Collection $pagos, Carbon $inicio, Carbon $fim): Collection
-    {
+    private function pendenciasMensais(
+        ItemPagavel $item,
+        Collection $pagos,
+        Carbon $inicio,
+        Carbon $fim
+    ): Collection {
         $pendencias = collect();
         $cursor = $inicio->copy();
 
@@ -163,7 +185,10 @@ class VerificadorPropinaService
             $mes = $cursor->month;
             $ano = $cursor->year;
 
-            $pago = $pagos->contains(fn ($p) => (int) $p->mes === $mes && (int) $p->ano === $ano);
+            $pago = $pagos->contains(
+                fn ($pagamento) => (int) $pagamento->mes === $mes
+                    && (int) $pagamento->ano === $ano
+            );
 
             if (! $pago) {
                 $valores = $this->valorComMulta($item, $mes, $ano);
@@ -187,16 +212,15 @@ class VerificadorPropinaService
     }
 
     /**
-     * Calcula o valor a pagar por um item mensal (ex: propina) num mês/ano
-     * específico, já incluindo a multa por atraso se aplicável. Usado tanto
-     * no cálculo de pendências (pendenciasMensais) como no fluxo de
-     * registo de pagamento (PagamentoController), para que os dois locais
-     * nunca fiquem dessincronizados quanto ao valor correto a cobrar.
+     * Calcula o valor de um item mensal, incluindo eventual multa.
      *
      * @return array{valor_base: float, multa: float, valor: float}
      */
-    public function valorComMulta(ItemPagavel $item, int $mes, int $ano): array
-    {
+    public function valorComMulta(
+        ItemPagavel $item,
+        int $mes,
+        int $ano
+    ): array {
         $valorBase = (float) $item->valor;
         $multa = $this->calcularMulta($item, $mes, $ano);
 
@@ -208,16 +232,13 @@ class VerificadorPropinaService
     }
 
     /**
-     * Calcula a multa por atraso de um item mensal (ex: propina) num
-     * mês/ano específico. Se o item não tiver multa_dias_tolerancia ou
-     * multa_valor configurados, não há multa (retorna 0).
-     *
-     * Exemplo: multa_dias_tolerancia = 10 significa que o pagamento
-     * pode ser feito até ao dia 10 do próprio mês sem multa. A partir
-     * do dia 11 (inclusive), a multa passa a ser cobrada.
+     * Calcula a multa por atraso de um item mensal.
      */
-    private function calcularMulta(ItemPagavel $item, int $mes, int $ano): float
-    {
+    private function calcularMulta(
+        ItemPagavel $item,
+        int $mes,
+        int $ano
+    ): float {
         if (! $item->multa_dias_tolerancia || ! $item->multa_valor) {
             return 0.0;
         }
@@ -240,7 +261,9 @@ class VerificadorPropinaService
             'valor_multa_configurado' => (float) $item->multa_valor,
         ]);
 
-        return $aplicaMulta ? (float) $item->multa_valor : 0.0;
+        return $aplicaMulta
+            ? (float) $item->multa_valor
+            : 0.0;
     }
 
     public function statusAlunos(Collection $alunos): Collection
