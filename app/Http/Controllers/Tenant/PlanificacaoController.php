@@ -561,6 +561,8 @@ class PlanificacaoController extends Controller
                     ->whereColumn('curso_classe.classe_id', 'planificacoes.classe_id')
                     ->whereColumn('classe_turno_disciplina.disciplina_id', 'planificacoes.disciplina_id')
                     ->whereColumn('curso_classe.curso_tutelado_id', 'planificacoes.curso_id')
+                    ->whereColumn('turma_aluno.ano_lectivo_id', 'turmas.ano_lectivo_id')
+                    ->whereColumn('classe_turno_disciplina.ano_lectivo_id', 'planificacoes.ano_letivo_id')
                     // CORREÇÃO PRINCIPAL:
                     // Só matrículas no MESMO ano letivo da planificação.
                     // turma_aluno → ano_lectivo_id (com "c")

@@ -117,14 +117,17 @@ class NotificacaoPlanificacaoService
                         ->join('curso_classe', 'curso_classe_turno.curso_classe_id', '=', 'curso_classe.id')
                         ->join('classe_turno_disciplina', 'classe_turno_disciplina.curso_classe_turno_id', '=', 'curso_classe_turno.id')
                         ->whereColumn('turma_aluno.aluno_id', 'alunos.id')
-                        // aluno ativo na turma
+                        // Matrícula ativa no mesmo ano letivo da turma e planificação
                         ->where('turma_aluno.activo', true)
-                        // mesma classe
+                        ->whereColumn('turma_aluno.ano_lectivo_id', 'turmas.ano_lectivo_id')
+                        ->where('turma_aluno.ano_lectivo_id', $planificacao->ano_letivo_id)
+                        // Mesma classe
                         ->where('curso_classe.classe_id', $planificacao->classe_id)
-                        // mesma disciplina na grelha
+                        // Mesmo curso
+                        ->where('curso_classe.curso_tutelado_id', $planificacao->curso_id)
+                        // Disciplina pertencente à grelha do mesmo ano letivo
                         ->where('classe_turno_disciplina.disciplina_id', $planificacao->disciplina_id)
-                        // mesmo curso
-                        ->where('curso_classe.curso_tutelado_id', $planificacao->curso_id);
+                        ->where('classe_turno_disciplina.ano_lectivo_id', $planificacao->ano_letivo_id);
                 });
             })
             ->where('instituicao_id', $planificacao->instituicao_id)

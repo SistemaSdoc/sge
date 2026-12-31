@@ -37,7 +37,7 @@ class PlanificacaoPolicy
      *
      * - Director/Subdirector/Secretaria/SuperAdmin: tudo
      * - Professor: só das disciplinas que leciona (na classe)
-     * - Aluno: só da sua classe atual (turma ativa)
+     * - Aluno: só com matrícula ativa no mesmo ano letivo, curso e classe, e disciplina na respetiva grelha.
      */
     public function view(User $user, Planificacao $planificacao): bool
     {
@@ -63,7 +63,7 @@ class PlanificacaoPolicy
                 return false;
             }
 
-            return $this->alunoEstaNaClasse($aluno, $planificacao->classe_id);
+            return $this->alunoPodeConsultarPlanificacao($aluno, $planificacao);
         }
 
         return false;
@@ -109,15 +109,21 @@ class PlanificacaoPolicy
             ->exists();
     }
 
-    private function alunoEstaNaClasse($aluno, string $classeId): bool
+    private function alunoPodeConsultarPlanificacao($aluno, Planificacao $planificacao): bool
     {
         return DB::table('turma_aluno')
             ->join('turmas', 'turma_aluno.turma_id', '=', 'turmas.id')
             ->join('curso_classe_turno', 'turmas.curso_classe_turno_id', '=', 'curso_classe_turno.id')
             ->join('curso_classe', 'curso_classe_turno.curso_classe_id', '=', 'curso_classe.id')
+            ->join('classe_turno_disciplina', 'classe_turno_disciplina.curso_classe_turno_id', '=', 'curso_classe_turno.id')
             ->where('turma_aluno.aluno_id', $aluno->id)
             ->where('turma_aluno.activo', true)
-            ->where('curso_classe.classe_id', $classeId)
+            ->whereColumn('turma_aluno.ano_lectivo_id', 'turmas.ano_lectivo_id')
+            ->where('turma_aluno.ano_lectivo_id', $planificacao->ano_letivo_id)
+            ->where('curso_classe.classe_id', $planificacao->classe_id)
+            ->where('curso_classe.curso_tutelado_id', $planificacao->curso_id)
+            ->where('classe_turno_disciplina.disciplina_id', $planificacao->disciplina_id)
+            ->where('classe_turno_disciplina.ano_lectivo_id', $planificacao->ano_letivo_id)
             ->exists();
     }
 }

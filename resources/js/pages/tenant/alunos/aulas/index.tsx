@@ -1,5 +1,4 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -13,6 +12,10 @@ import {
   Search,
   XCircle,
 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
+import { EmptyState } from '@/components/empty-state';
+import { Badge } from '@/components/ui/badge';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -22,8 +25,6 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import {
   Card,
   CardAction,
@@ -32,10 +33,9 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { EmptyState } from '@/components/empty-state';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { formatarDataHumana } from '@/utils/format-date';
-import { index as mobileHeaderParent } from '@/actions/App/Http/Controllers/Tenant/DashboardController';
 import { setMobileHeader } from '@/utils/mobile-header';
 
 interface Slot {
@@ -98,6 +98,7 @@ function segundaDaSemana(dataStr: string): Date {
   const diff = day === 0 ? -6 : 1 - day;
   const monday = new Date(d);
   monday.setDate(monday.getDate() + diff);
+
   return monday;
 }
 
@@ -105,6 +106,7 @@ function toISODate(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
+
   return `${y}-${m}-${day}`;
 }
 
@@ -116,6 +118,7 @@ function labelSemanaCurta(de: Date): string {
 
   if (mesmoMes) {
     const mes = ate.toLocaleDateString('pt-BR', { month: 'short' });
+
     return `${de.getDate()}–${ate.getDate()} ${mes}`;
   }
 
@@ -127,6 +130,7 @@ function labelSemanaCurta(de: Date): string {
     day: 'numeric',
     month: 'short',
   });
+
   return `${deLabel}–${ateLabel}`;
 }
 
@@ -139,6 +143,7 @@ function labelSemanaCompleta(de: Date): string {
 
   if (mesmoMes) {
     const mes = ate.toLocaleDateString('pt-BR', { month: 'long' });
+
     return `${de.getDate()} a ${ate.getDate()} de ${mes} de ${ano}`;
   }
 
@@ -150,6 +155,7 @@ function labelSemanaCompleta(de: Date): string {
     day: 'numeric',
     month: 'short',
   });
+
   return `${deLabel} a ${ateLabel} de ${ano}`;
 }
 
@@ -162,7 +168,10 @@ export default function Index({ agenda = [], filtros }: Props) {
 
   const filtrosAplicados = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    if (!termo) return agenda;
+
+    if (!termo) {
+      return agenda;
+    }
 
     return agenda
       .map((dia) => ({
@@ -172,7 +181,11 @@ export default function Index({ agenda = [], filtros }: Props) {
             (item.slot.disciplina_nome ?? '').toLowerCase().includes(termo) ||
             (item.slot.turma_nome ?? '').toLowerCase().includes(termo) ||
             (item.aula?.titulo ?? '').toLowerCase().includes(termo) ||
-            (item.aula?.sumario ?? '').toLowerCase().includes(termo),
+            (item.aula?.conteudo_previsto ?? '')
+              .toLowerCase()
+              .includes(termo) ||
+            (item.aula?.sumario ?? '').toLowerCase().includes(termo) ||
+            (item.aula?.tpc ?? '').toLowerCase().includes(termo),
         ),
       }))
       .filter((dia) => dia.aulas.length > 0);
@@ -187,12 +200,12 @@ export default function Index({ agenda = [], filtros }: Props) {
   };
 
   const irParaHoje = () => {
-    const hoje = new Date();
-    const segunda = segundaDaSemana(toISODate(hoje));
-    const domingo = new Date(segunda);
-    domingo.setDate(domingo.getDate() + 6);
-    irParaSemana(toISODate(segunda), toISODate(domingo));
+    const hoje = toISODate(new Date());
+    irParaSemana(hoje, hoje);
   };
+
+  const hojeISO = toISODate(new Date());
+  const estaNoDiaDeHoje = filtros.de === hojeISO && filtros.ate === hojeISO;
 
   const semanasPag = useMemo(() => {
     const hojeISO = toISODate(new Date());
@@ -228,6 +241,7 @@ export default function Index({ agenda = [], filtros }: Props) {
         segunda,
       });
     }
+
     return lista;
   }, [filtros.de, filtros.ate]);
 
@@ -245,9 +259,15 @@ export default function Index({ agenda = [], filtros }: Props) {
     irParaSemana(toISODate(base), toISODate(fim));
   };
 
-  const totalAulas = agenda.reduce((acc, d) => acc + d.aulas.length, 0);
+  const totalAulas = agenda.reduce((acc, dia) => acc + dia.aulas.length, 0);
+  const backUrl = mobileHeaderParent().url;
 
-  setMobileHeader({ title: 'Sumários', backUrl: mobileHeaderParent().url });
+  useEffect(() => {
+    setMobileHeader({
+      title: 'Sumários',
+      backUrl,
+    });
+  }, [backUrl]);
 
   return (
     <>
@@ -294,6 +314,7 @@ export default function Index({ agenda = [], filtros }: Props) {
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label="Pesquisar aulas"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
                 placeholder="Buscar por disciplina, título ou sumário…"
@@ -325,8 +346,13 @@ export default function Index({ agenda = [], filtros }: Props) {
               <Button
                 variant="outline"
                 size="sm"
+                aria-current={estaNoDiaDeHoje ? 'date' : undefined}
                 onClick={irParaHoje}
-                className="hover:cursor-pointer"
+                className={cn(
+                  'hover:cursor-pointer',
+                  estaNoDiaDeHoje &&
+                    'border-foreground bg-foreground text-background hover:bg-foreground/90 hover:text-background',
+                )}
               >
                 Hoje
               </Button>
@@ -344,18 +370,20 @@ export default function Index({ agenda = [], filtros }: Props) {
 
           <CardContent className="p-0!">
             <div className="flex flex-wrap items-center gap-1 px-4 py-3">
-              {semanasPag.map((s, i) => (
+              {semanasPag.map((semana) => (
                 <button
-                  key={i}
-                  onClick={() => irParaSemana(s.de, s.ate)}
+                  key={semana.de}
+                  type="button"
+                  aria-current={semana.isAtual ? 'date' : undefined}
+                  onClick={() => irParaSemana(semana.de, semana.ate)}
                   className={cn(
                     'min-w-17 border px-2 py-1.5 text-center text-[11px] font-medium transition-all',
-                    s.isAtual
+                    semana.isAtual
                       ? 'border-foreground bg-foreground text-background'
                       : 'border-border bg-background text-muted-foreground hover:border-foreground/40 hover:bg-muted hover:text-foreground',
                   )}
                 >
-                  {s.label}
+                  {semana.label}
                 </button>
               ))}
             </div>
@@ -443,8 +471,11 @@ function CardAulaAluno({
   const { slot, aula, estado } = item;
 
   const cancelada = estado === 'cancelado';
-  const temSumario = aula?.tem_sumario && aula?.estado === 'publicado';
-  const temPrevisto = aula?.conteudo_previsto && aula?.estado === 'publicado';
+  const aulaPublicada =
+    !cancelada && aula?.estado === 'publicado' ? aula : null;
+
+  const temSumario = Boolean(aulaPublicada?.tem_sumario);
+  const temPrevisto = Boolean(aulaPublicada?.conteudo_previsto?.trim());
 
   return (
     <div
@@ -495,8 +526,8 @@ function CardAulaAluno({
         )}
       </div>
 
-      {aula?.titulo && (
-        <p className="mt-2 text-sm font-medium">{aula.titulo}</p>
+      {aulaPublicada?.titulo && (
+        <p className="mt-2 text-sm font-medium">{aulaPublicada.titulo}</p>
       )}
 
       <div className="mt-2 space-y-2">
@@ -507,7 +538,7 @@ function CardAulaAluno({
               Conteúdo previsto
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {aula.conteudo_previsto}
+              {aulaPublicada?.conteudo_previsto}
             </p>
           </div>
         )}
@@ -518,17 +549,21 @@ function CardAulaAluno({
               <FileText className="size-3" />
               Sumário
             </p>
-            <p className="mt-1 text-sm whitespace-pre-wrap">{aula.sumario}</p>
+            <p className="mt-1 text-sm whitespace-pre-wrap">
+              {aulaPublicada?.sumario}
+            </p>
           </div>
         )}
 
-        {temSumario && aula?.tpc && (
+        {temSumario && aulaPublicada?.tpc && (
           <div className="border bg-muted/50 p-2">
             <p className="flex items-center gap-1.5 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
               <BookOpen className="size-3" />
               Trabalho para casa
             </p>
-            <p className="mt-1 text-sm whitespace-pre-wrap">{aula.tpc}</p>
+            <p className="mt-1 text-sm whitespace-pre-wrap">
+              {aulaPublicada?.tpc}
+            </p>
           </div>
         )}
 
@@ -551,7 +586,7 @@ function CardAulaAluno({
         )}
       </div>
 
-      {(temSumario || temPrevisto) && aula && (
+      {(temSumario || temPrevisto) && aulaPublicada && (
         <div className="mt-2 flex justify-end border-t pt-2">
           <Button
             variant="ghost"
@@ -559,7 +594,12 @@ function CardAulaAluno({
             asChild
             className="hover:cursor-pointer"
           >
-            <Link href={`/dashboard/aulas/${aula.id}`}>
+            <Link
+              href={
+                aulaPublicada.urls?.ver ??
+                `/dashboard/aulas/${aulaPublicada.id}`
+              }
+            >
               Ver detalhes
               <Eye className="ml-1.5 size-4" />
             </Link>

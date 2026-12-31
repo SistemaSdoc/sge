@@ -144,8 +144,13 @@ class AulaController extends Controller
         $aluno = $user->aluno;
         abort_unless($aluno, 403, 'Perfil de aluno não encontrado.');
 
-        $de = $request->date('de') ?? Carbon::today()->startOfWeek(Carbon::MONDAY);
-        $ate = $request->date('ate') ?? Carbon::today()->endOfWeek(Carbon::SUNDAY);
+        $hoje = Carbon::today();
+
+        $de = ($request->date('de') ?? $hoje->copy()->startOfWeek(Carbon::MONDAY))
+            ->startOfDay();
+
+        $ate = ($request->date('ate') ?? $hoje->copy()->endOfWeek(Carbon::SUNDAY))
+            ->startOfDay();
         $turmaIds = $this->turmasDoAluno($aluno->id);
 
         $slots = ClasseTurnoDisciplinaHorario::query()
@@ -176,7 +181,7 @@ class AulaController extends Controller
                 ->sortBy('hora_inicio')
                 ->values();
 
-            if ($slotsDoDia->isEmpty()) {
+            if ($slotsDoDia->isEmpty() && ! $cursor->isToday()) {
                 $cursor->addDay();
 
                 continue;
@@ -200,7 +205,7 @@ class AulaController extends Controller
                 'data_humana' => $cursor->translatedFormat('l, d \d\e F'),
                 'dia_semana' => $diaSemana,
                 'is_hoje' => $cursor->isToday(),
-                'is_passado' => $cursor->isPast(),
+                'is_passado' => $cursor->lt($hoje),
                 'aulas' => $aulasDoDia,
             ];
 
