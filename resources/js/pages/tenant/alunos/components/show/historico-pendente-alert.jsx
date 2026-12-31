@@ -13,7 +13,6 @@ import {
 export function HistoricoPendenteAlert({
   aluno,
   pendentes = [],
-  iniciarHistoricoFn,
 }) {
   const nomes = pendentes.map((p) => p.classe).join(', ');
   const emCurso = pendentes.filter((p) => p.em_curso); // pode haver vários
@@ -54,12 +53,9 @@ export function HistoricoPendenteAlert({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              const returnTo = new URL(window.location.href);
-              returnTo.searchParams.set('iniciar_historico', '1');
-
-              iniciarHistoricoFn(`${returnTo.pathname}${returnTo.search}`);
-            }}
+            onClick={() =>
+              router.visit(`/dashboard/historico/${aluno.id}/iniciar`)
+            }
           >
             Iniciar lançamento
             {semTurma.length > 1

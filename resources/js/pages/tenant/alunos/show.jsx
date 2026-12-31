@@ -1,12 +1,9 @@
-import { router, usePage } from '@inertiajs/react';
-import { useCallback, useEffect } from 'react';
+import { usePage } from '@inertiajs/react';
 import { AlunoHeader } from './components/show/aluno-header';
 import { AlunoSidebar } from './components/show/aluno-sidebar';
 import { AlunoActivity } from './components/show/aluno-activity';
 import { AlunoNotas } from './components/show/aluno-notas';
 import { HistoricoPendenteAlert } from './components/show/historico-pendente-alert';
-import { useDialog } from '@/hooks/use-dialog';
-import Preencher from '../preencher-historico/components/preencher-modal';
 import { setMobileHeader } from '@/utils/mobile-header';
 import { index as mobileHeaderDestination } from '@/routes/tenant/dashboard/alunos';
 
@@ -14,61 +11,7 @@ export default function Show() {
   const {
     aluno,
     historicoPendente = [],
-    classesFaltando = [],
-    anosLectivos = [],
   } = usePage().props;
-
-  const { openForm, closeDialog } = useDialog();
-
-  // Chamado pelo botão "Iniciar" — pendente sem turma_aluno ainda
-  const abrirModal = useCallback(
-    (alunoData, e, pendente) => {
-      e?.stopPropagation?.();
-      openForm({
-        title: 'Preencher Histórico Académico',
-        description: '',
-        size: 'lg',
-        content: (
-          <Preencher
-            aluno={alunoData}
-            classesFaltando={classesFaltando.filter((c) => !c.em_curso)}
-            cursoClasseIdInicial={pendente?.curso_classe_id ?? null}
-            anosLectivos={anosLectivos}
-            onCancel={() => closeDialog()}
-            onSuccess={() => {
-              closeDialog();
-              router.reload();
-            }}
-          />
-        ),
-      });
-    },
-    [anosLectivos, classesFaltando, closeDialog, openForm],
-  );
-
-
-
-  useEffect(() => {
-    const url = new URL(window.location.href);
-
-    if (url.searchParams.get('iniciar_historico') !== '1') {
-      return;
-    }
-
-    const pendente = classesFaltando.find((classe) => !classe.em_curso);
-
-    if (!pendente) {
-      return;
-    }
-
-    url.searchParams.delete('iniciar_historico');
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${url.pathname}${url.search}`,
-    );
-    abrirModal(aluno, null, pendente);
-  }, [aluno, abrirModal, classesFaltando]);
 
   setMobileHeader({
     title: aluno?.nome ?? 'Aluno',
@@ -83,7 +26,6 @@ export default function Show() {
         <HistoricoPendenteAlert
           aluno={aluno}
           pendentes={historicoPendente}
-          iniciarHistoricoFn={(url) => router.visit(url)}
         />
       )}
 

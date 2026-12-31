@@ -1087,7 +1087,9 @@ Route::get('lancar-notas', [LancarNotasController::class, 'index'])
                 ->name('inscricoes.store');
 
             // 2FA de notas desativado temporariamente; middleware preservado para reativação.
-            Route::get('historico/{aluno}/lancar', [PreencherHistoricoController::class, 'create'])
+            Route::get('historico/{aluno}/iniciar', [PreencherHistoricoController::class, 'iniciar'])
+    ->name('preencher-historico.iniciar');
+Route::get('historico/{aluno}/lancar', [PreencherHistoricoController::class, 'create'])
                 // ->middleware('notes.two-factor:history')
                 ->name('preencher-historico.create');
 

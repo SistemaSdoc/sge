@@ -36,6 +36,89 @@ class PreencherHistoricoController extends Controller
      * A turma histórica já foi criada pelo método confirmar().
      * Aqui listamos todas as disciplinas dessa turma e as notas já lançadas.
      */
+    public function iniciar(Request $request, Aluno $aluno)
+    {
+        Gate::authorize('manageHistorico', $aluno);
+
+        $aluno->loadMissing([
+            'inscricao.candidato:id,nome',
+            'inscricao.cursoClasseTurno.cursoClasse',
+        ]);
+
+        $cursoTuteladoId = $aluno->inscricao?->cursoClasseTurno
+            ?->cursoClasse?->curso_tutelado_id;
+
+        abort_unless($cursoTuteladoId, 403, 'Não foi possível identificar o curso do aluno.');
+
+        $classesFaltando = collect($this->service->obterClassesFaltando($aluno))
+            ->filter(fn (array $classe) => ! $classe['em_curso'])
+            ->filter(fn (array $classe) => \App\Models\Tenant\CursoClasse::query()
+                ->whereKey($classe['curso_classe_id'])
+                ->where('curso_tutelado_id', $cursoTuteladoId)
+                ->exists())
+            ->values()
+            ->all();
+
+        abort_if(empty($classesFaltando), 404, 'Não existem classes históricas pendentes para este aluno.');
+
+        $anosLectivos = \App\Models\Central\AnoLectivo::query()
+            ->where('activo', false)
+            ->orderBy('data_fim', 'desc')
+            ->limit(5)
+            ->get()
+            ->map(fn ($anoLectivo) => [
+                'id' => $anoLectivo->id,
+                'nome' => $anoLectivo->nome,
+            ])
+            ->toArray();
+
+        $turnos = Inertia::optional(
+            fn () => $request->filled('ano_lectivo_id') && $request->filled('curso_classe_id')
+                ? \App\Models\Tenant\CursoClasseTurno::query()
+                    ->where('curso_classe_id', $request->query('curso_classe_id'))
+                    ->whereHas(
+                        'cursoClasse',
+                        fn ($query) => $query->where('curso_tutelado_id', $cursoTuteladoId),
+                    )
+                    ->with('turno:id,nome')
+                    ->get()
+                    ->map(fn ($cursoClasseTurno) => [
+                        'id' => $cursoClasseTurno->id,
+                        'turno_nome' => $cursoClasseTurno->turno?->nome,
+                    ])
+                : []
+        );
+
+        $turmasPorTurno = Inertia::optional(
+            fn () => $request->filled('ano_lectivo_id') && $request->filled('curso_classe_turno_id')
+                ? Turma::query()
+                    ->where('ano_lectivo_id', $request->query('ano_lectivo_id'))
+                    ->where('curso_classe_turno_id', $request->query('curso_classe_turno_id'))
+                    ->whereHas(
+                        'cursoClasseTurno.cursoClasse',
+                        fn ($query) => $query->where('curso_tutelado_id', $cursoTuteladoId),
+                    )
+                    ->get()
+                    ->map(fn ($turma) => [
+                        'id' => $turma->id,
+                        'nome' => $turma->nome,
+                    ])
+                : []
+        );
+
+        return Inertia::render('tenant/preencher-historico/iniciar', [
+            'aluno' => [
+                'id' => $aluno->id,
+                'matricula' => $aluno->matricula,
+                'nome' => $aluno->inscricao?->candidato?->nome,
+            ],
+            'classesFaltando' => $classesFaltando,
+            'anosLectivos' => $anosLectivos,
+            'turnos' => $turnos,
+            'turmasPorTurno' => $turmasPorTurno,
+        ]);
+    }
+
     public function create(Request $request, Aluno $aluno)
     {
         Gate::authorize('manageHistorico', $aluno);
