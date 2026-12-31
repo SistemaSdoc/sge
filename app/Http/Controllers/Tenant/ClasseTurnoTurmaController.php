@@ -498,6 +498,7 @@ class ClasseTurnoTurmaController extends Controller
         Request $request,
         Instituicao $instituicao,
         CursoTutelado $cursoTutelado,
+    TenantAuditLogger $auditLogger,
         CursoClasse $cursoClasse,
         CursoClasseTurno $cursoClasseTurno,
         Turma $turma
